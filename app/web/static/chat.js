@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const messages = $('chatMessages'), input = $('chatInput'), welcome = messages.innerHTML;
   let conversation = null, busy = false, controller = null;
-  const draftKey = () => `arby-chat-draft:${root.dataset.user}:${conversation?.id || 'new'}`;
+  const draftKey = () => `arby-chat-draft:${root.dataset.user}:${document.body.dataset.kitchen}:${conversation?.id || 'new'}`;
   const status = (text = '', error = false) => { $('chatStatus').textContent = text; $('chatStatus').dataset.error = String(error); };
   const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = text; return n; };
   const escape = text => String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -122,7 +122,7 @@
       controller = new AbortController(); setBusy(true);
       const selection = {}; root.querySelectorAll('[data-context]').forEach(c => selection[c.dataset.context] = c.checked);
       conversation = await api(`/api/conversations/${conversation.id}/messages`, { method: 'POST', signal: controller.signal, body: JSON.stringify({ message: text, model_id: $('chatModel').value, context: selection }) });
-      input.value = ''; saveDraft(); try { localStorage.removeItem(`arby-chat-draft:${root.dataset.user}:new`); } catch {}
+      input.value = ''; saveDraft(); try { localStorage.removeItem(`arby-chat-draft:${root.dataset.user}:${document.body.dataset.kitchen}:new`); } catch {}
       render(); await history(); status();
     } catch (error) { status(error.name === 'AbortError' ? 'Stopped waiting. The provider may still finish and save the reply. Reopen this conversation before sending again. No proposed changes are applied automatically.' : error.message, error.name !== 'AbortError'); }
     finally { controller = null; setBusy(false); input.focus(); }

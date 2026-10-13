@@ -43,6 +43,14 @@ def register_workspace(app, get_agent):
             guard = file_lock(root)
             guard.__enter__()
             g.workspace_guard = guard
+            # Re-read membership inside this transaction so a simultaneous
+            # revocation cannot race a shared-kitchen write.
+            from app.core.households import Households
+            owner = os.path.basename(root)
+            if owner != current_user.id:
+                role = Households(os.path.abspath(os.path.join(app.root_path,'../..'))).access(current_user.id,owner)
+                if not role or role != g.get('kitchen_role'):
+                    raise ValueError('Your kitchen access changed. Reload before continuing.')
             if not request.path.startswith(('/settings','/api/passkeys','/household','/logout','/api/conversations')):
                 from app.core.backups import create
                 create(get_agent(), 'Daily safety backup', daily=True)
