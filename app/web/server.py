@@ -27,6 +27,7 @@ from app.core.review_manager import ReviewManager
 from app.core.user_manager import UserManager, User
 from app.web.security import install_security
 from app.web.recovery import install_recovery
+from app.web.admin_access import is_admin, is_owner, confirm_admin_password
 from app.core.storage import write_json, read_json, file_lock
 
 load_dotenv()
@@ -73,7 +74,7 @@ def inject_version():
     except:
         git_hash = "local"
         
-    return dict(app_version="v1.0.18", git_hash=git_hash)
+    return dict(app_version="v1.0.19", git_hash=git_hash)
 
 # --- DYNAMIC AGENT HELPER ---
 def get_agent():
@@ -132,7 +133,7 @@ def register():
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if not session.get('is_admin'):
+        if not is_admin():
             flash('Admin access required', 'error')
             return redirect(url_for('admin_login'))
         return f(*args, **kwargs)
@@ -140,20 +141,25 @@ def admin_required(f):
 
 @app.route('/admin/login', methods=['GET', 'POST'])
 def admin_login():
+    if is_admin():
+        return redirect(url_for('admin_dashboard'))
     if request.method == 'POST':
         password = request.form.get('password')
-        import secrets
-        configured_password = os.environ.get('ADMIN_PASSWORD')
-        if configured_password and password and secrets.compare_digest(password.encode('utf-8'), configured_password.encode('utf-8')):
+        if confirm_admin_password(user_manager, password):
             session['is_admin'] = True
+            if is_owner() and user_manager.verify_login(current_user.email, password):
+                session['admin_owner'] = current_user.id
+            else:
+                session.pop('admin_owner', None)
             return redirect(url_for('admin_dashboard'))
         else:
             flash('Invalid administrator password', 'error')
-    return render_template('admin_login.html')
+    return render_template('admin_login.html', owner_login=is_owner())
 
 @app.route('/admin/logout', methods=['POST'])
 def admin_logout():
     session.pop('is_admin', None)
+    session.pop('admin_owner', None)
     return redirect(url_for('login'))
 
 @app.route('/admin')
@@ -416,8 +422,8 @@ def health_check():
         if not isinstance(read_json(user_manager.users_file, None), list):
             raise ValueError('Account store unavailable.')
     except Exception:
-        return {"status": "unavailable", "version": "1.0.18"}, 503
-    return {"status": "healthy", "version": "1.0.18"}
+        return {"status": "unavailable", "version": "1.0.19"}, 503
+    return {"status": "healthy", "version": "1.0.19"}
 
 @app.route('/settings', methods=['GET', 'POST'])
 @login_required

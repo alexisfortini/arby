@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="pro-page">
+    <a href="{{ '/admin' if admin_session else '/settings?tab=account' }}">← {{ 'Admin portal' if admin_session else 'Account settings' }}</a>
+    <h1>Recovery email</h1>
+    <p class="pro-lead">Connect an email service so people can reset their Arby password. This setup applies to every account on this server.</p>
+    {% if error %}<div class="pro-card" role="alert"><h2>Check your setup</h2><p>{{ error }}</p><p class="pro-hint">Your settings were not changed. Re-enter any new SMTP credential and your confirmation password.</p></div>{% endif %}
+    <section class="pro-card" aria-labelledby="recoveryStatusTitle">
+        <h2 id="recoveryStatusTitle">{{ 'Ready for recovery requests' if recovery_ready else ('Recovery email is off' if not mail_fields.enabled else 'Setup needed') }}</h2>
+        {% if recovery_ready %}<p>A sending account is configured. You can review or replace it below.</p>
+        {% else %}<p>You can finish this later. Choose a mailbox or an email service that provides SMTP access, then enter its settings here.</p>{% endif %}
+        {% if not public_url_ready %}<p class="pro-hint">The server also needs its public Arby URL configured before it can send recovery links.</p>{% endif %}
+        <p class="pro-hint">{{ 'Last successful connection check: ' ~ connection_checked if connection_checked else 'Connection has not been checked for the current setup.' }} A connection check does not verify inbox delivery.</p>
+    </section>
+    <form method="post" action="/admin/recovery-email" class="pro-card">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <h2>Sending account</h2>
+        <p class="pro-hint">Use the SMTP details from your email provider. Arby does not create or purchase an email-service account.</p>
+        <label class="pro-check"><input type="checkbox" name="enabled" {% if mail_fields.enabled %}checked{% endif %}> Enable password-recovery email</label>
+        <div class="pro-grid">
+            <div><label for="mailSender">Sender email</label><input id="mailSender" name="sender" type="email" autocomplete="email" maxlength="254" value="{{ mail_fields.sender }}" placeholder="hello@your-domain.com"><p class="pro-hint">Use an address your provider permits you to send from.</p></div>
+            <div><label for="mailUsername">SMTP username</label><input id="mailUsername" name="username" autocomplete="off" spellcheck="false" maxlength="512" value="{{ mail_fields.username }}"><p class="pro-hint">Leave blank to use the sender email, or enter your provider’s separate SMTP username.</p></div>
+            <div><label for="mailHost">SMTP hostname</label><input id="mailHost" name="host" autocomplete="off" spellcheck="false" maxlength="253" value="{{ mail_fields.host }}" placeholder="smtp.your-provider.com"></div>
+            <div><label for="mailPort">Secure connection</label><select id="mailPort" name="port"><option value="465" {% if mail_fields.port|string == '465' %}selected{% endif %}>Port 465 · TLS</option><option value="587" {% if mail_fields.port|string == '587' %}selected{% endif %}>Port 587 · STARTTLS</option></select></div>
+        </div>
+        <label for="mailCredential">SMTP password or API key</label>
+        <input id="mailCredential" name="mail_password" type="password" autocomplete="new-password" maxlength="4096" aria-describedby="mailCredentialHint" placeholder="{{ 'Leave blank to keep the saved credential' if credential_saved else 'Enter your provider’s SMTP credential' }}">
+        <p id="mailCredentialHint" class="pro-hint">{% if credential_saved %}A credential is saved. {% endif %}Use a mailbox app password or an API key supported by your provider’s SMTP service. Saved credentials are encrypted and never displayed.</p>
+        <label for="mailOwnerPassword">Confirm with your Arby owner or administrator password</label>
+        <input id="mailOwnerPassword" name="password" type="password" autocomplete="current-password" required>
+        <button class="workspace-button" type="submit">Save email setup</button>
+        <p class="pro-hint">Saving does not send an email. Turning recovery off retains the saved setup for later.</p>
+    </form>
+    <section class="pro-card">
+        <h2>Check the saved connection</h2>
+        <p>Check that Arby can connect securely and sign in to your SMTP service. Save changes above first.</p>
+        <form method="post" action="/admin/recovery-email/check">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="mailCheckPassword">Arby owner or administrator password</label>
+            <input id="mailCheckPassword" name="password" type="password" autocomplete="current-password" required {% if not credential_saved %}disabled{% endif %}>
+            <button class="workspace-button" type="submit" {% if not credential_saved %}disabled{% endif %}>Check connection</button>
+            <p class="pro-hint">No email will be sent. After setup, use Forgot password on the sign-in page to request a real recovery link.</p>
+        </form>
+    </section>
+</div>
+{% endblock %}

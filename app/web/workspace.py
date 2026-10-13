@@ -35,6 +35,7 @@ def register_workspace(app, get_agent):
     def serialize_writes():
         # AI drafting never holds the kitchen lock; applying a reviewed change does.
         independent = ('workspace.chat_message', 'workspace.recipe_draft', 'api_generate_plan_stream',
+                       'admin_login', 'admin_logout', 'recovery_mail_settings', 'recovery_mail_check',
                        'api_agent_chat', 'estimate_cost_endpoint', 'test_model_endpoint', 'test_all_models_endpoint',
                        'enhancements.scale', 'enhancements.import_review')
         if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and current_user.is_authenticated and request.endpoint not in independent:
@@ -51,7 +52,7 @@ def register_workspace(app, get_agent):
                 role = Households(os.path.abspath(os.path.join(app.root_path,'../..'))).access(current_user.id,owner)
                 if not role or role != g.get('kitchen_role'):
                     raise ValueError('Your kitchen access changed. Reload before continuing.')
-            if not request.path.startswith(('/settings','/api/passkeys','/household','/logout','/api/conversations')):
+            if not request.path.startswith(('/settings','/admin','/api/passkeys','/household','/logout','/api/conversations')):
                 from app.core.backups import create
                 create(get_agent(), 'Daily safety backup', daily=True)
             # Validate persisted JSON before legacy handlers can substitute empty

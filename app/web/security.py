@@ -66,7 +66,7 @@ def install_security(app, base_dir):
             expected = session.get('csrf_token', '')
             if not expected or not secrets.compare_digest(str(supplied).encode('utf-8'), str(expected).encode('utf-8')):
                 return error_response('Your session changed or expired. Reload this page and try again.', 400)
-            if request.endpoint in ('login', 'register', 'admin_login', 'forgot_password', 'reset_password', 'passkeys.login_options', 'passkeys.login_verify', 'passkeys.register_options'):
+            if request.endpoint in ('login', 'register', 'admin_login', 'forgot_password', 'reset_password', 'recovery_mail_settings', 'recovery_mail_check', 'passkeys.login_options', 'passkeys.login_verify', 'passkeys.register_options'):
                 key = (request.remote_addr, request.endpoint)
                 now = time.time()
                 from app.core.storage import file_lock, read_json, write_json
@@ -89,7 +89,7 @@ def install_security(app, base_dir):
         response.headers['X-Frame-Options'] = 'SAMEORIGIN'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['Permissions-Policy'] = 'camera=(self), microphone=(), geolocation=()'
-        if current_user.is_authenticated or request.path in ('/login', '/forgot-password', '/reset-password'):
+        if current_user.is_authenticated or request.path.startswith('/admin') or request.path in ('/login', '/forgot-password', '/reset-password'):
             response.headers['Cache-Control'] = 'no-store'
         if request.path == '/reset-password':
             response.headers['Referrer-Policy'] = 'no-referrer'

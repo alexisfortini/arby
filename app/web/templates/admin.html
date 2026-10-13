@@ -5,13 +5,19 @@
     <div class="flex items-center justify-between mb-8">
         <div>
             <h1 class="text-3xl font-bold text-slate-800">Admin Dashboard</h1>
-            <p class="text-slate-500">Manage all user accounts and storage resources.</p>
+            <p class="text-slate-500">Manage accounts, storage, and server email.</p>
         </div>
         <form action="{{ url_for('admin_logout') }}" method="post"><button type="submit"
             class="px-4 py-2 bg-slate-200 text-slate-700 rounded-xl hover:bg-slate-300 transition-all font-semibold text-sm">
             Logout
         </button></form>
     </div>
+
+    <section class="pro-card">
+        <h2>Recovery email</h2>
+        <p>Connect a sending mailbox or SMTP service for password-reset links. Review the saved setup and check its connection.</p>
+        <a href="/admin/recovery-email" class="workspace-button mt-4 inline-flex">Set up recovery email</a>
+    </section>
 
     <div class="bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden">
         <div class="overflow-x-auto">

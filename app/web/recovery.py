@@ -5,11 +5,13 @@ import base64
 import hashlib
 import re
 import ssl
+from datetime import datetime, timezone
+from cryptography.fernet import InvalidToken
 from email.message import EmailMessage
 from urllib.parse import urlparse
-from flask import request, render_template, redirect, flash, url_for, current_app, abort
-from flask_login import current_user, login_required
-from app.core.storage import read_json, write_json
+from flask import request, render_template, redirect, flash, url_for, current_app
+from app.core.storage import read_json, write_json, file_lock
+from app.web.admin_access import is_admin, is_owner, confirm_admin_password
 
 def mail_cipher():
     from cryptography.fernet import Fernet
@@ -17,18 +19,50 @@ def mail_cipher():
     if isinstance(secret,str): secret=secret.encode()
     return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret+b':recovery-mail').digest()))
 
-def mail_config(base_dir):
+def saved_mail_config(base_dir):
     config=read_json(os.path.join(base_dir,'state','recovery_mail.json'),{})
-    if config.get('password'):
+    if config:
+        return {**config, 'source': 'saved', 'enabled': config.get('enabled', True),
+                'username': config.get('username') or config.get('sender', '')}
+    return {'sender':os.environ.get('EMAIL_SENDER',''),'password':os.environ.get('EMAIL_PASSWORD',''),
+            'username':os.environ.get('SMTP_USERNAME') or os.environ.get('EMAIL_SENDER',''),
+            'host':os.environ.get('SMTP_HOST',''),'port':os.environ.get('SMTP_PORT','465'),
+            'enabled':True,'source':'environment'}
+
+def mail_config(base_dir):
+    config=saved_mail_config(base_dir)
+    if config.get('password') and config['source']=='saved':
         config['password']=mail_cipher().decrypt(config['password'].encode()).decode()
-        return config
-    return {'sender':os.environ.get('EMAIL_SENDER'),'password':os.environ.get('EMAIL_PASSWORD'),
-            'host':os.environ.get('SMTP_HOST','smtp.gmail.com'),'port':int(os.environ.get('SMTP_PORT','465'))}
+    config['host']=config.get('host') or 'smtp.gmail.com'
+    config['port']=int(config['port'])
+    return config
+
+def recovery_url_ready():
+    parsed=urlparse(os.environ.get('ARBY_PUBLIC_URL',''))
+    return bool(parsed.scheme in ('http','https') and parsed.netloc and not parsed.username and not parsed.password)
 
 def recovery_status(base_dir):
-    parsed=urlparse(os.environ.get('ARBY_PUBLIC_URL',''))
-    config=mail_config(base_dir)
-    return bool(config.get('sender') and config.get('password') and parsed.scheme in ('http','https') and parsed.netloc and not parsed.username and not parsed.password)
+    try:
+        config=mail_config(base_dir)
+    except (InvalidToken, ValueError):
+        return False
+    return bool(config.get('enabled') and config.get('sender') and config.get('password') and recovery_url_ready())
+
+def open_mail_connection(config):
+    context=ssl.create_default_context()
+    smtp=None
+    try:
+        if config['port']==465:
+            smtp=smtplib.SMTP_SSL(config['host'],465,timeout=15,context=context)
+        else:
+            smtp=smtplib.SMTP(config['host'],587,timeout=15)
+            smtp.starttls(context=context)
+        smtp.login(config['username'],config['password'])
+        return smtp
+    except Exception:
+        if smtp:
+            smtp.close()
+        raise
 
 def install_recovery(app, user_manager):
     def mail_available():
@@ -36,22 +70,88 @@ def install_recovery(app, user_manager):
 
     @app.context_processor
     def recovery_owner():
-        return {'recovery_admin':current_user.is_authenticated and current_user.id == os.environ.get('ARBY_OWNER_ID')}
+        return {'recovery_admin':is_owner() or is_admin()}
 
+    @app.route('/admin/recovery-email', methods=['GET','POST'])
     @app.route('/settings/security/mail', methods=['POST'])
-    @login_required
     def recovery_mail_settings():
-        if current_user.id != os.environ.get('ARBY_OWNER_ID'): abort(403)
-        if not user_manager.verify_login(current_user.email,request.form.get('password')): raise ValueError('Enter your current Arby password.')
-        sender=request.form.get('sender','').strip(); host=request.form.get('host','').strip(); port=int(request.form.get('port',465))
-        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',sender) or not re.fullmatch(r'[A-Za-z0-9.-]+',host) or port not in (465,587): raise ValueError('Enter a sender email, SMTP hostname, and port 465 or 587.')
-        path=os.path.join(user_manager.state_dir,'recovery_mail.json'); previous=read_json(path,{})
-        credential=request.form.get('mail_password','')
-        if not credential and not previous.get('password'): raise ValueError('Enter a mailbox app password or SMTP key.')
-        password=mail_cipher().encrypt(credential.encode()).decode() if credential else previous['password']
-        write_json(path,{'sender':sender,'host':host,'port':port,'password':password})
-        flash('Recovery mailbox saved. Users can request a link from Forgot password.','success')
-        return redirect('/settings/security')
+        if not (is_owner() or is_admin()):
+            return redirect(url_for('admin_login'))
+        error=None
+        path=os.path.join(user_manager.state_dir,'recovery_mail.json')
+        config=saved_mail_config(user_manager.base_dir)
+        fields={key:config.get(key,'') for key in ('sender','username','host','port','enabled')}
+        if config.get('password') and not fields['host']:
+            fields['host']='smtp.gmail.com'
+        if request.method=='POST':
+            fields={key:request.form.get(key,'').strip() for key in ('sender','username','host','port')}
+            fields['enabled']='enabled' in request.form
+            try:
+                if not confirm_admin_password(user_manager,request.form.get('password')):
+                    raise ValueError('Enter your current owner password or the server administrator password.')
+                fields['port']=int(fields['port'] or 465)
+                fields['username']=fields['username'] or fields['sender']
+                supplied=any(fields[key] for key in ('sender','username','host'))
+                if fields['enabled'] or supplied:
+                    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',fields['sender']) or len(fields['sender'])>254:
+                        raise ValueError('Enter a valid sender email address.')
+                    if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?',fields['host']) or fields['port'] not in (465,587):
+                        raise ValueError('Enter an SMTP hostname and choose port 465 or 587.')
+                    if len(fields['username'])>512 or any(ord(c)<32 for c in fields['username']):
+                        raise ValueError('Enter the SMTP username supplied by your email service.')
+                with file_lock(path):
+                    previous=saved_mail_config(user_manager.base_dir)
+                    credential=request.form.get('mail_password','')
+                    if len(credential)>4096:
+                        raise ValueError('The SMTP credential is too long.')
+                    if credential:
+                        encrypted=mail_cipher().encrypt(credential.encode()).decode()
+                    elif previous['source']=='environment' and previous.get('password'):
+                        encrypted=mail_cipher().encrypt(previous['password'].encode()).decode()
+                    else:
+                        encrypted=previous.get('password','')
+                    if fields['enabled'] and not encrypted:
+                        raise ValueError('Enter a mailbox app password or an SMTP credential from your email service.')
+                    if fields['enabled'] and encrypted:
+                        try:
+                            mail_cipher().decrypt(encrypted.encode())
+                        except InvalidToken:
+                            raise ValueError('The saved credential can no longer be unlocked. Enter it again.') from None
+                    write_json(path,{**fields,'password':encrypted})
+                flash('Recovery email settings saved.' if fields['enabled'] else 'Recovery email is turned off. Your saved setup is retained.','success')
+                return redirect('/admin/recovery-email')
+            except ValueError as exc:
+                error=str(exc)
+        return render_template('admin_recovery_email.html',mail_fields=fields,
+                               credential_saved=bool(config.get('password')),connection_checked=config.get('checked_at'),
+                               recovery_ready=mail_available(),public_url_ready=recovery_url_ready(),
+                               admin_session=is_admin(),error=error),400 if error else 200
+
+    @app.post('/admin/recovery-email/check')
+    def recovery_mail_check():
+        if not (is_owner() or is_admin()):
+            return redirect(url_for('admin_login'))
+        if not confirm_admin_password(user_manager,request.form.get('password')):
+            flash('Enter your current owner password or the server administrator password.','error')
+            return redirect('/admin/recovery-email')
+        path=os.path.join(user_manager.state_dir,'recovery_mail.json')
+        try:
+            with file_lock(path):
+                config=mail_config(user_manager.base_dir)
+                if not config.get('password') or not config.get('sender') or config['port'] not in (465,587):
+                    raise ValueError('Save your SMTP setup first.')
+                with open_mail_connection(config):
+                    pass
+                saved=read_json(path,{})
+                if saved:
+                    saved['checked_at']=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+                    write_json(path,saved)
+            flash('Secure connection and SMTP sign-in succeeded. No email was sent; inbox delivery has not been verified.','success')
+        except InvalidToken:
+            flash('The saved credential can no longer be unlocked. Enter it again and save.','error')
+        except (OSError,smtplib.SMTPException,ValueError):
+            flash('Could not connect or sign in. Check the saved hostname, port, username, and SMTP credential.','error')
+        return redirect('/admin/recovery-email')
 
     @app.route('/forgot-password', methods=['GET', 'POST'])
     def forgot_password():
@@ -71,10 +171,7 @@ def install_recovery(app, user_manager):
                     message['To'] = user_manager.get_user_by_email(request.form.get('email')).email
                     message.set_content(f'Reset your Arby password using this single-use link (expires in 30 minutes):\n\n{base}/reset-password?token={token}\n\nIf you did not request this, ignore this email.')
                     try:
-                        smtp_class=smtplib.SMTP_SSL if config['port']==465 else smtplib.SMTP
-                        with smtp_class(config['host'], config['port'], timeout=15) as smtp:
-                            if config['port']==587: smtp.starttls(context=ssl.create_default_context())
-                            smtp.login(config['sender'], config['password'])
+                        with open_mail_connection(config) as smtp:
                             smtp.send_message(message)
                     except (OSError, smtplib.SMTPException):
                         app.logger.warning('Password recovery mail could not be delivered. Check SMTP configuration.')

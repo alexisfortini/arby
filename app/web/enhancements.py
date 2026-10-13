@@ -31,6 +31,9 @@ def register_enhancements(app, get_agent, user_manager, base_dir):
         owner, role = selection()
         g.kitchen_owner, g.kitchen_role = owner,role
         if request.method not in ('POST','PUT','PATCH','DELETE') or role == 'owner': return
+        # Server administration has its own authorization, independent of the selected kitchen.
+        if request.path.startswith('/admin'):
+            return
         personal = request.path.startswith(('/settings/account/', '/settings/sessions/', '/settings/models/', '/api/passkeys/', '/household','/settings/security/')) or request.path in ('/logout','/settings','/settings/notifications') or (request.path.startswith('/api/conversations') and '/proposals/' not in request.path)
         if role == 'viewer' and not personal:
             abort(403, description='Your household role is view only. Ask the kitchen owner for editing access.')

@@ -3,8 +3,8 @@
 {% block content %}
 <div class="auth-layout">
     <div class="auth-story">
-        <h1>Admin Terminal</h1>
-        <p>Restricted access area.</p>
+        <h1>Admin portal</h1>
+        <p>Manage Arby’s accounts and recovery-email setup.</p>
         {% include 'auth_art.html' %}
     </div>
     <div class="auth-card glass">
@@ -12,20 +12,20 @@
         <form action="{{ url_for('admin_login') }}" method="POST">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div>
-                <label for="password" class="block text-sm font-medium text-slate-400 mb-1">Administrative
-                    Password</label>
+                <label for="password" class="block text-sm font-medium text-slate-400 mb-1">{{ 'Your Arby owner password' if owner_login else 'Administrator password' }}</label>
                 <input type="password" name="password" id="password" required autofocus
                     class="w-full px-4 py-3 rounded-xl bg-white/50 border border-slate-200 focus:ring-2 focus:ring-orange-400 outline-none transition-all font-mono" autocomplete="current-password">
             </div>
 
             <button type="submit"
                 class="auth-submit arby-primary">
-                Enter Console
+                Open admin portal
             </button>
         </form>
 
         <div class="auth-footnote">
-            <a href="/" class="text-slate-500 text-sm hover:text-slate-300">← Back to Safety</a>
+            {% if not owner_login %}<p class="mb-3">App owner? <a href="/login?next=%2Fadmin%2Flogin">Sign in to your Arby account first</a>, then use your account password here.</p>{% endif %}
+            <a href="/" class="text-slate-500 text-sm hover:text-slate-300">← Back to Arby</a>
         </div>
     </div>
 </div>

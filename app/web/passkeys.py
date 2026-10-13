@@ -48,7 +48,7 @@ def install_passkeys(app,user_manager,base_dir):
     def security_page():
         keys = [dict(id=key,name=row['name'],created=row['created']) for key,row in read_json(keys_path,{}).items() if row['user']==current_user.id]
         from app.web.recovery import recovery_status
-        return render_template('security_settings.html',passkeys=keys,recovery_ready=recovery_status(base_dir),mail_configured=bool(read_json(os.path.join(base_dir,'state','recovery_mail.json'),{}).get('password')))
+        return render_template('security_settings.html',passkeys=keys,recovery_ready=recovery_status(base_dir))
 
     @bp.post('/api/passkeys/register/options')
     @login_required
