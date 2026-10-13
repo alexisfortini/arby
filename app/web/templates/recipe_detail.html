@@ -34,7 +34,7 @@
                 <div class="flex items-center gap-1 mt-2" id="ratingContainer">
                     {% for i in range(1, 6) %}
                     <button onclick="rateRecipe('{{ recipe.id }}', {{ i }})"
-                        class="text-2xl transition hover:scale-110 focus:outline-none star-btn" data-value="{{ i }}">
+                        aria-label="Rate {{ i }} stars" class="text-2xl transition hover:scale-110 star-btn" data-value="{{ i }}">
                         {% if recipe.rating and recipe.rating >= i %}★{% else %}☆{% endif %}
                     </button>
                     {% endfor %}
@@ -59,7 +59,7 @@
                     Edit
                 </a>
                 <form action="/library/delete/{{ recipe.id }}" method="POST"
-                    onsubmit="return confirm('Delete this recipe? This cannot be undone.');">
+                    onsubmit="return confirm('Move this recipe to Recently deleted? You can restore it from the library.');">
                     <button type="submit"
                         class="bg-white border border-red-200 text-red-500 px-4 py-2 rounded-lg font-medium hover:bg-red-100 transition">
                         Delete
@@ -69,6 +69,10 @@
             </div>
         </div>
 
+        <p class="text-sm text-slate-500">{{ recipe.servings | default(2) }} servings · {{ recipe.prep_minutes | default(0) }} min prep · {{ recipe.cook_minutes | default(0) }} min cook</p>
+        {% if recipe.source != 'ghost' %}<div class="recipe-toolbar"><a href="/library/edit/{{ recipe.id }}" class="workspace-button">Edit manually or with AI</a><form method="post" action="/library/duplicate/{{ recipe.id }}"><button class="workspace-button">Duplicate</button></form><a class="workspace-button" href="/library/revisions/{{ recipe.id }}">Version history</a><a class="workspace-button" href="/library/export/{{ recipe.id }}">Export recipe</a><a class="workspace-button" href="/chat?prompt={{ ('Help me adapt the recipe ' ~ recipe.name ~ ' (ID: ' ~ recipe.id ~ '). Ask what I want to change.') | urlencode }}">Ask Arby</a></div>{% endif %}
+        {% if recipe.tags %}<p class="text-xs text-slate-500 mb-5">{{ recipe.tags | join(' · ') }}</p>{% endif %}
+        {% if recipe.notes %}<section class="bg-stone-50 rounded-xl p-5 mb-6"><h2 class="font-bold text-sm mb-2">Notes</h2><p class="text-sm whitespace-pre-wrap">{{ recipe.notes }}</p></section>{% endif %}
         <div class="grid md:grid-cols-3 gap-8">
             <!-- Ingredients -->
             <div class="md:col-span-1">

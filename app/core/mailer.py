@@ -8,9 +8,11 @@ import markdown
 class Mailer:
     def __init__(self, config=None):
         self.config = config or {}
-        self.sender = self.config.get("EMAIL_SENDER") or os.environ.get("EMAIL_SENDER")
-        self.password = self.config.get("EMAIL_PASSWORD") or os.environ.get("EMAIL_PASSWORD")
-        self.receivers = self.config.get("EMAIL_RECEIVER") or os.environ.get("EMAIL_RECEIVER")
+        # A logged-in user's mail settings must not inherit another account's mailbox.
+        env = os.environ if os.environ.get('ARBY_ALLOW_ENV_KEYS') == 'true' else {}
+        self.sender = self.config.get("EMAIL_SENDER") or env.get("EMAIL_SENDER")
+        self.password = self.config.get("EMAIL_PASSWORD") or env.get("EMAIL_PASSWORD")
+        self.receivers = self.config.get("EMAIL_RECEIVER") or env.get("EMAIL_RECEIVER")
     
     def send_detailed_plan(self, plan_dict):
         if not self.sender or not self.password:

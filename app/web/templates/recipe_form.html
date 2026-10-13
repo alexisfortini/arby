@@ -4,20 +4,37 @@
 
 <div class="max-w-2xl mx-auto">
     <div class="mb-4">
-        <a href="/library" class="text-slate-500 hover:text-slate-800 text-sm">← Cancel</a>
+        <a href="{{ '/calendar?date=' ~ meal_date if meal_date else '/library' }}" class="text-slate-500 hover:text-slate-800 text-sm">← Cancel</a>
     </div>
 
     <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
         <h1 class="text-2xl font-bold text-slate-800 mb-6">
-            {% if recipe %}Edit Recipe{% else %}Add New Recipe{% endif %}
+            {% if meal_date %}Edit scheduled meal{% elif recipe %}Edit recipe{% else %}Create a recipe{% endif %}
         </h1>
 
-        <form method="POST" enctype="multipart/form-data">
+        {% if meal_date %}<p class="text-sm text-slate-500 mb-6">{{ meal_date }} · {{ meal_type | title }}. These edits apply to this meal only.</p>{% endif %}
+        <details class="recipe-ai-panel"><summary class="font-semibold text-sm cursor-pointer">Draft or revise with AI</summary>
+          <p class="text-xs text-slate-500 mt-3">Shares this recipe and your kitchen preferences with the AI provider you select. You choose which changes to use.</p>
+          <div class="recipe-ai-shortcuts"><button type="button" data-recipe-prompt="Make this recipe vegetarian. Preserve its character and explain substitutions in the notes.">Make vegetarian</button><button type="button" data-recipe-prompt="Scale this recipe to 4 servings. Adjust ingredient quantities and explain any cooking-time changes.">Scale to 4 servings</button><button type="button" data-recipe-prompt="Simplify this recipe for a weeknight. Keep the main flavors and explain the changes.">Simplify for a weeknight</button></div>
+          <label for="recipePrompt" class="block text-sm mt-3">Describe your recipe or the changes you want</label>
+          <textarea id="recipePrompt" rows="3" maxlength="12000" placeholder="Make this vegetarian, scale it to four servings, or create something new…"></textarea>
+          <label for="recipeModel" class="sr-only">AI model for recipe draft</label><select id="recipeModel" class="workspace-button" {% if not editor_models %}disabled{% endif %}>{% for model in editor_models %}<option value="{{ model.id }}" {% if model.id == editor_default_model %}selected{% endif %}>{{ model.name }}</option>{% else %}<option>No provider connected</option>{% endfor %}</select>
+          <button type="button" id="draftRecipe" class="workspace-button" {% if not editor_models %}disabled{% endif %}>Generate a draft</button>
+          {% if not editor_models %}<p class="text-sm mt-3">Manual editing is ready. <a href="/settings?tab=models" class="underline">Connect an AI provider</a> to generate a draft.</p>{% endif %}
+          <p id="recipeAIStatus" class="text-sm mt-3" role="status" aria-live="polite"></p>
+          <div id="recipeAIPreview" class="recipe-ai-preview" hidden><p class="text-sm font-semibold">Choose the changes to use</p><div id="recipeAIContent"></div><div class="recipe-toolbar"><button type="button" id="acceptRecipeDraft" class="workspace-button">Apply selected changes</button><button type="button" id="dismissRecipeDraft" class="workspace-button">Discard draft</button></div><p class="text-xs text-slate-500">Your recipe is saved only when you select Save below.</p></div>
+          <button type="button" id="undoRecipeDraft" class="workspace-button mt-3" hidden>Undo applied AI changes</button>
+        </details>
+        <form method="POST" enctype="multipart/form-data" id="recipeEditor" data-draft-key="{{ meal_date ~ ':' ~ meal_type if meal_date else (recipe.id if recipe else 'new') }}" data-meal="{{ 'true' if meal_date else 'false' }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="revision" value="{{ recipe.revision | default(1) if recipe else 1 }}">
+            {% if meal_date %}<input type="hidden" name="meal_version" value="{{ meal_version }}"><input type="hidden" name="date" value="{{ meal_date }}"><input type="hidden" name="meal_type" value="{{ meal_type }}">{% endif %}
+            <p id="recipeDraftStatus" class="text-xs text-slate-500 mb-4" role="status"></p>
             <div class="space-y-6">
                 <!-- Name -->
                 <div>
-                    <label class="block text-sm font-semibold text-slate-700 mb-2">Recipe Name</label>
-                    <input type="text" name="name" value="{{ recipe.name if recipe else request.args.get('name', '') }}"
+                    <label for="recipe_name" class="block text-sm font-semibold text-slate-700 mb-2">Recipe Name</label>
+                    <input id="recipe_name" type="text" name="name" maxlength="200" value="{{ recipe.name if recipe else request.args.get('name', '') }}"
                         required
                         class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500">
                 </div>
@@ -25,20 +42,14 @@
                 <!-- Category & Source -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 mb-2">Category</label>
-                        <select name="category"
-                            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500">
-                            {% for cat in categories %}
-                            <option value="{{ cat }}" {% if recipe and recipe.category==cat %}selected{% endif %}>
-                                {{ cat }}
-                            </option>
-                            {% endfor %}
-                        </select>
+                        <label for="recipe_category" class="block text-sm font-semibold text-slate-700 mb-2">Category</label>
+                        <input id="recipe_category" type="text" name="category" list="category-list" value="{{ recipe.category if recipe else 'Main' }}" maxlength="120" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+                        <datalist id="category-list">{% for cat in categories %}<option value="{{ cat }}">{% endfor %}</datalist>
                     </div>
 
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 mb-2">Recipe Source</label>
-                        <select name="source"
+                        <label for="recipe_source" class="block text-sm font-semibold text-slate-700 mb-2">Recipe Source</label>
+                        <select id="recipe_source" name="source"
                             class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500">
                             <option value="chef" {% if recipe and recipe.source=='chef' or (recipe and
                                 recipe.source=='arby' ) %}selected{% endif %}>Chef's (Arby)</option>
@@ -53,8 +64,8 @@
                 <!-- Protein -->
                 <div class="grid grid-cols-1 gap-6">
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 mb-2">Protein / Diet</label>
-                        <input type="text" name="protein" list="protein-list"
+                        <label for="recipe_protein" class="block text-sm font-semibold text-slate-700 mb-2">Protein / Diet</label>
+                        <input id="recipe_protein" type="text" name="protein" list="protein-list"
                             value="{{ recipe.protein if recipe else '' }}" placeholder="e.g. Chicken, Beef, Keto..."
                             class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500">
                         <datalist id="protein-list">
@@ -76,13 +87,13 @@
                     {% endif %}
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <span class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Upload File</span>
-                            <input type="file" name="image_file" accept="image/*"
+                            <label for="recipe_image_file" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Upload file (up to 10 MB)</label>
+                            <input type="file" id="recipe_image_file" name="image_file" accept="image/jpeg,image/png,image/gif,image/webp"
                                 class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100 cursor-pointer">
                         </div>
                         <div>
-                            <span class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Or Image URL</span>
-                            <input type="url" name="image_url" value="{{ recipe.image_url if recipe and recipe.image_url else '' }}"
+                            <label for="recipe_image_url" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Or image URL (clear to remove)</label>
+                            <input type="text" id="recipe_image_url" name="image_url" value="{{ recipe.image_url if recipe and recipe.image_url else '' }}"
                                 placeholder="https://example.com/photo.jpg"
                                 class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-green-500">
                         </div>
@@ -91,27 +102,41 @@
 
                 <!-- Ingredients -->
                 <div>
-                    <label class="block text-sm font-semibold text-slate-700 mb-2">Ingredients (one per line)</label>
-                    <textarea name="ingredients" rows="6" required
+                    <label for="recipe_ingredients" class="block text-sm font-semibold text-slate-700 mb-2">Ingredients (one per line)</label>
+                    <textarea id="recipe_ingredients" name="ingredients" rows="6"
                         class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 font-mono text-sm">{% if recipe %}{{ recipe.ingredients | join('\n') }}{% endif %}</textarea>
                 </div>
 
                 <!-- Instructions -->
                 <div>
-                    <label class="block text-sm font-semibold text-slate-700 mb-2">Instructions (one per line)</label>
-                    <textarea name="instructions" rows="6" required
+                    <label for="recipe_instructions" class="block text-sm font-semibold text-slate-700 mb-2">Instructions (one per line)</label>
+                    <textarea id="recipe_instructions" name="instructions" rows="6"
                         class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 font-mono text-sm">{% if recipe %}{{ recipe.instructions | join('\n') }}{% endif %}</textarea>
                 </div>
 
-                <div class="pt-4 flex justify-end">
-                    <button type="submit"
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {% for key, label, min, max, default in [('servings','Servings',0.25,1000,default_servings | default(2)),('prep_minutes','Prep (minutes)',0,10080,0),('cook_minutes','Cook (minutes)',0,10080,0)] %}
+                  <div><label for="recipe_{{ key }}" class="block text-sm font-semibold mb-2">{{ label }}</label><input id="recipe_{{ key }}" type="number" name="{{ key }}" min="{{ min }}" max="{{ max }}" step="{{ 0.25 if key == 'servings' else 1 }}" value="{{ recipe.get(key,default) if recipe else default }}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3" required></div>
+                  {% endfor %}
+                </div>
+                <div><label for="recipe_tags" class="block text-sm font-semibold mb-2">Tags (comma separated)</label><input id="recipe_tags" name="tags" value="{{ recipe.tags | default([]) | join(', ') if recipe else '' }}" placeholder="Weeknight, freezer friendly, family favorite" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3"></div>
+                <div><label for="recipe_notes" class="block text-sm font-semibold mb-2">Notes, substitutions, and reminders</label><textarea id="recipe_notes" name="notes" rows="4" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">{{ recipe.notes | default('') if recipe else '' }}</textarea></div>
+                <div class="recipe-scale-tools"><label for="recipeUnits">Ingredient units</label> <select id="recipeUnits"><option value="original">Keep original units</option><option value="metric">Metric · g, kg, ml, l</option><option value="us">US · oz, lb, cups, spoons</option></select><label class="pro-check"><input type="checkbox" id="autoScaleRecipe" checked> Scale ingredient quantities when servings change</label><button type="button" id="undoRecipeScale" class="workspace-button" hidden>Undo scaling</button><p id="recipeScaleStatus" role="status">Cooking times and instructions stay editable. Quantities without a clear leading number stay unchanged.</p></div>
+                <p class="text-xs text-slate-500">Start with a name and add details whenever you’re ready.</p>
+                <div class="recipe-save-bar">
+                    <p id="recipeSaveStatus" class="text-sm" role="status" aria-live="polite"></p>
+                    <div class="flex gap-3 flex-wrap justify-end">
+                    {% if recipe and not meal_date %}<button type="submit" name="save_mode" value="copy" class="workspace-button">Save as a copy</button>{% endif %}
+                    <button type="submit" id="saveRecipeButton"
                         class="bg-green-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-green-700 transition shadow-lg shadow-green-200">
-                        Save Recipe
+                        {{ 'Save scheduled meal' if meal_date else 'Save recipe' }}
                     </button>
+                    </div>
                 </div>
             </div>
         </form>
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='recipe-editor.js') }}" defer></script>
 {% endblock %}

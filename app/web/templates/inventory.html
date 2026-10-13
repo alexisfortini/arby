@@ -149,10 +149,10 @@
             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
                 <i data-lucide="search" class="w-4 h-4"></i>
             </span>
-            <input type="text" x-model="search" placeholder="Search ingredients, brands..."
+            <input type="search" x-model="search" aria-label="Search pantry" placeholder="Search ingredients, brands…"
                 class="block w-full pl-10 pr-4 py-2.5 border border-stone-200 rounded-xl bg-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all shadow-sm">
         </div>
-        <select x-model="sortBy"
+        <select x-model="sortBy" aria-label="Sort pantry"
             class="block w-full sm:w-44 px-3.5 py-2.5 border border-stone-200 rounded-xl bg-white text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all shadow-sm">
             <option value="name">Sort: Name (A-Z)</option>
             <option value="newest">Sort: Recently Added</option>
@@ -192,6 +192,7 @@
                             <div x-show="item.size_value" class="text-[10px] text-stone-400 mt-0.5 font-medium"
                                 x-text="'(' + item.size_value + ' ' + item.size_unit + ')'"></div>
                         </div>
+                        <button type="button" @click.stop="quickIncrementByItem(item, -1)" :disabled="item.quantity <= 0" aria-label="Use one from inventory" title="Use 1" class="w-10 h-10 flex items-center justify-center bg-stone-50 text-stone-500 rounded-xl border border-stone-200"><i data-lucide="minus" class="w-4 h-4"></i></button>
                         <!-- Isolated Touch Target for Quick Increment -->
                         <button type="button" @click.stop="quickIncrementByItem(item)"
                             aria-label="Add one to inventory"
@@ -212,7 +213,7 @@
                     <i data-lucide="package-open" class="w-6 h-6"></i>
                 </div>
                 <h3 class="text-sm font-bold text-slate-800 mb-1" x-text="search ? 'No matching ingredients found' : 'Your pantry is empty'"></h3>
-                <p class="text-xs text-stone-400 max-w-xs mx-auto" x-text="search ? 'Try clearing your search or checking another category.' : 'Scan a grocery photo or paste your receipt above to get started.'"></p>
+                <p class="text-xs text-stone-400 max-w-xs mx-auto" x-text="search ? 'Try clearing your search or checking another category.' : 'Use Manual Add to enter an ingredient. You can also scan a photo or paste a receipt with AI.'"></p>
             </div>
         </template>
     </div>
@@ -250,7 +251,7 @@
                 <div class="grid grid-cols-2 gap-4 bg-stone-50 p-3.5 rounded-xl border border-stone-200/70">
                     <div>
                         <label for="modal_quantity" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Quantity</label>
-                        <input type="number" step="0.1" name="quantity" id="modal_quantity"
+                        <input type="number" step="any" min="0" name="quantity" id="modal_quantity"
                             class="w-full bg-white border border-stone-200 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" required>
                     </div>
                     <div>
@@ -307,16 +308,20 @@
 </div>
 
 <script>
+    let pantryReturnFocus = null;
+    function focusPantryModal() {
+        pantryReturnFocus = document.activeElement;
+        document.getElementById('modal_item').focus();
+    }
     function openEditModalFromItem(item) {
-        const rawItems = {{ items_raw | tojson | safe }};
-        const index = rawItems.findIndex(i => JSON.stringify(i) === JSON.stringify(item));
+        const index = item.id;
 
         document.getElementById('editForm').action = '/pantry/edit/' + index;
         document.getElementById('deleteForm').action = '/pantry/delete/' + index;
 
         document.getElementById('modal_item').value = item.item || '';
         document.getElementById('modal_brand').value = item.brand || '';
-        document.getElementById('modal_quantity').value = item.quantity || '';
+        document.getElementById('modal_quantity').value = item.quantity ?? 0;
         document.getElementById('modal_unit').value = item.unit || '';
         document.getElementById('modal_size_value').value = item.size_value || '';
         document.getElementById('modal_size_unit').value = item.size_unit || '';
@@ -326,6 +331,7 @@
         document.getElementById('deleteBtn').classList.remove('hidden');
         document.getElementById('pantryModalTitle').innerText = "Edit Item";
         document.getElementById('editModal').classList.remove('hidden');
+        focusPantryModal();
         renderLucide();
     }
 
@@ -339,11 +345,12 @@
         document.getElementById('modal_unit').value = 'count';
         document.getElementById('modal_size_value').value = '';
         document.getElementById('modal_size_unit').value = '';
-        document.getElementById('modal_purchase_date').value = new Date().toISOString().split('T')[0];
+        document.getElementById('modal_purchase_date').value = window.localDateISO();
         document.getElementById('modal_expiry_date').value = '';
 
         document.getElementById('pantryModalTitle').innerText = "Add Manual Item";
         document.getElementById('editModal').classList.remove('hidden');
+        focusPantryModal();
         renderLucide();
     }
 
@@ -354,7 +361,9 @@
     }
 
     function closeEditModal() {
+        if (document.getElementById('editModal').classList.contains('hidden')) return;
         document.getElementById('editModal').classList.add('hidden');
+        pantryReturnFocus?.focus();
     }
 
     function deleteItem() {
@@ -363,28 +372,36 @@
         }
     }
 
-    function quickIncrementByItem(item) {
-        const rawItems = {{ items_raw | tojson | safe }};
-        const index = rawItems.findIndex(i => JSON.stringify(i) === JSON.stringify(item));
+    function quickIncrementByItem(item, delta = 1) {
+        const index = item.id;
 
-        fetch('/pantry/increment/' + index, { method: 'POST' })
+        fetch('/pantry/increment/' + index, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({delta}) })
             .then(r => r.json())
             .then(data => {
+                if (data.status !== 'ok') throw new Error(data.message || 'Could not update quantity.');
                 if (data.status === 'ok') {
                     item.quantity = data.new_quantity;
                     if (window.showToast) {
-                        window.showToast(`+1 ${item.item} (${item.quantity} ${item.unit})`);
+                        window.showToast(`${delta > 0 ? "+1" : "−1"} ${item.item} (${item.quantity} ${item.unit})`);
                     }
                 }
             })
-            .catch(err => console.error(err));
+            .catch(() => window.showToast('Could not update this pantry item. Please try again.', 'error'));
     }
 
     document.getElementById('editModal').addEventListener('click', function(e) {
         if (e.target === this) closeEditModal();
     });
     document.addEventListener('keydown', function(e) {
+        const modal = document.getElementById('editModal');
+        if (modal.classList.contains('hidden')) return;
         if (e.key === 'Escape') closeEditModal();
+        if (e.key === 'Tab') {
+            const controls = [...modal.querySelectorAll('button:not([disabled]), input:not([type="hidden"]), select, textarea, a[href]')].filter(el => el.getClientRects().length);
+            const first = controls[0], last = controls[controls.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+        }
     });
 </script>
 

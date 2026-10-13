@@ -1,3 +1,6 @@
+from app.core.storage import path_exists
+from app.core.storage import read_json
+from app.core.storage import write_json
 import os
 import json
 import google.genai as genai
@@ -97,19 +100,17 @@ class ReviewManager:
         filename = f"{safe_name}.md"
         path = os.path.join(self.recipes_dir, filename)
         
-        with open(path, 'w') as f:
+        with open(path, 'w', encoding='utf-8') as f:
             f.write(content)
             
     def _add_to_blacklist(self, item):
         """Adds an item to the blacklist json."""
-        if os.path.exists(self.blacklist_file):
-            with open(self.blacklist_file, 'r') as f:
-                data = json.load(f)
+        if path_exists(self.blacklist_file):
+            data = read_json(self.blacklist_file, None)
         else:
             data = []
             
         if item not in data:
             data.append(item)
             
-        with open(self.blacklist_file, 'w') as f:
-            json.dump(data, f, indent=4)
+        write_json(self.blacklist_file, data)

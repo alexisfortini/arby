@@ -2,11 +2,12 @@
 
 {% block content %}
 
+<div class="recipe-toolbar"><a class="workspace-button" href="/calendar/planning">Planning tools · repeat, leftovers, templates</a></div>
 <!-- Header & Controls -->
 <div class="flex flex-col space-y-3 mb-6">
     <!-- Box 1: Navigation & View Control -->
     <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/80 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+        <div class="calendar-heading flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
             <div>
                 <h1 class="text-lg sm:text-xl font-black text-slate-800 tracking-tight">{{ date_range_label }}</h1>
                 <p class="text-[11px] text-slate-400 font-medium">{{ month_name }} {{ year }}</p>
@@ -42,74 +43,17 @@
         </div>
     </div>
 
-    <!-- Box 2: Plan Settings & Generation -->
-    <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200/80 flex flex-col gap-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-            <!-- Schedule Settings -->
-            <div class="flex flex-col gap-1.5">
-                <span class="text-[11px] font-bold uppercase text-stone-400 tracking-wider">Next Auto-Run Schedule</span>
-                <div class="flex items-center gap-3 bg-stone-50 px-3.5 py-2.5 rounded-xl border border-stone-200/70 justify-between sm:justify-start">
-                    <select id="calRunDay" onchange="saveCalSettings(true)"
-                        class="bg-transparent border-none p-0 text-xs sm:text-sm font-bold text-slate-700 focus:ring-0 cursor-pointer flex-grow sm:flex-grow-0">
-                        {% for d in days_data %}
-                        <option value="{{ d.day }}" {% if run_day==d.day or (next_run_iso and next_run_iso==d.day) %}selected{% endif %}>{{ d.label }}</option>
-                        {% endfor %}
-                    </select>
-                    <div class="flex items-center gap-2">
-                        <span class="text-stone-300 font-light mx-1">|</span>
-                        <input type="time" id="calRunTime" value="{{ run_time }}" onchange="saveCalSettings(true)"
-                            class="bg-transparent border-none p-0 text-xs sm:text-sm font-bold text-slate-700 focus:ring-0 cursor-pointer w-[95px] text-right">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Auto Run Toggle -->
-            <div class="flex items-center justify-between sm:justify-end gap-3 pt-1 sm:pt-0">
-                <div class="flex flex-col sm:items-end">
-                    <span class="text-[11px] font-bold uppercase text-stone-400 tracking-wider">Auto-Schedule</span>
-                    <span id="scheduleStatusText" class="text-xs font-semibold {% if schedule_enabled %}text-emerald-600{% else %}text-stone-400{% endif %}">
-                        {{ "Active" if schedule_enabled else "Paused" }}
-                    </span>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" id="scheduleToggle" class="sr-only peer" {% if schedule_enabled %}checked{% endif %} onchange="toggleSchedule()">
-                    <div class="w-11 h-6 bg-stone-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
-                </label>
-            </div>
+    <!-- Manual planning controls -->
+    <div class="calendar-plan-bar glass">
+        <div class="calendar-plan-intro"><h2>Plan your next meals</h2><p>Choose your dates, then review a draft before saving.</p></div>
+        <div class="calendar-plan-fields">
+            <label for="settingsStartDate">Start date<input type="date" id="settingsStartDate" value="{{ default_start_date }}" min="{{ today_iso }}"></label>
+            <label for="calDurationRange">Days to plan<select id="calDurationRange">{% for count in range(1, 8) %}<option value="{{ count }}" {% if count == duration_days %}selected{% endif %}>{{ count }} {{ 'day' if count == 1 else 'days' }}</option>{% endfor %}</select></label>
+            <button type="button" onclick="openModelModal()" class="plan-button arby-primary"><i data-lucide="sparkles" aria-hidden="true"></i>Plan with AI</button>
         </div>
-
-        <div class="pt-3 border-t border-stone-100 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-            <!-- Horizon (Number of Days) -->
-            <div class="flex flex-col gap-1.5">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase text-stone-400 tracking-wider">Plan Horizon</span>
-                    <span class="text-xs font-bold text-orange-600 bg-orange-50 border border-orange-200/80 px-2 py-0.5 rounded-md"><span id="calDurationDisplay">{{ duration_days }}</span> Days</span>
-                </div>
-                <div class="flex items-center gap-4 bg-stone-50 px-3.5 py-2.5 rounded-xl border border-stone-200/70">
-                    <input type="range" id="calDurationRange" min="1" max="7" value="{{ duration_days }}"
-                        class="w-full h-1.5 bg-stone-200 rounded-lg appearance-none cursor-pointer accent-orange-600"
-                        oninput="previewHorizon(this.value)"
-                        onchange="saveCalSettings(false)">
-                </div>
-            </div>
-
-            <!-- Action Group & Next Run Info -->
-            <div class="flex items-center justify-between sm:justify-end gap-4">
-                <div class="flex flex-col text-left sm:text-right">
-                    <span class="text-[10px] font-bold uppercase text-stone-400 tracking-wider">Next Run Date</span>
-                    <span id="nextRunDisplay" class="text-xs font-bold {% if schedule_enabled and next_run != 'OFF' %}text-orange-600{% else %}text-stone-400{% endif %} whitespace-nowrap">{{ next_run }}</span>
-                </div>
-                <button onclick="openModelModal()"
-                    class="inline-flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white px-5 py-2.5 rounded-xl shadow-md shadow-orange-600/20 font-bold text-xs uppercase tracking-wider transition-all min-h-[44px]">
-                    <i data-lucide="sparkles" class="w-4 h-4"></i>
-                    <span>Generate Plan</span>
-                </button>
-            </div>
-        </div>
+        <p class="calendar-plan-hint">Add any meal manually in the calendar below. AI plans can fill empty slots or replace meals you choose.</p>
     </div>
 </div>
-
-
 
 <!-- Calendar Grid -->
 {% set grid_cols = 'grid-cols-7' %}
@@ -119,7 +63,7 @@
 
 <div class="bg-white rounded-2xl shadow-sm border border-stone-200/80 overflow-hidden">
     <div class="overflow-x-auto">
-        <div class="min-w-[620px] sm:min-w-0">
+        <div class="{{ 'min-w-0' if view_mode == 'day' else 'min-w-[620px] sm:min-w-0' }}">
             <!-- Headers -->
             <div class="grid {{ grid_cols }} border-b border-stone-200/80 bg-stone-50/80">
                 {% set headers_count = 7 %}
@@ -166,161 +110,11 @@
 
                     <!-- Meal Slots -->
                     <div class="space-y-2">
-                        <!-- Breakfast -->
-                        <div class="group/slot relative h-16 rounded-xl overflow-hidden transition-all">
-                            {% if day.content.breakfast %}
-                            <div class="slot-meal-card h-full w-full px-2.5 py-1.5 rounded-xl cursor-pointer shadow-sm flex flex-col justify-center transition-all hover:ring-2 hover:ring-orange-400
-                                {% if day.content.breakfast.completed %} bg-emerald-50 border border-emerald-200 text-emerald-950 border-l-4 border-l-emerald-500
-                                {% elif is_target_breakfast %} bg-orange-50 border border-orange-200 text-orange-950 border-l-4 border-l-orange-500
-                                {% else %} bg-white border border-stone-200 text-slate-700 border-l-4 border-l-stone-300 hover:border-l-orange-400 {% endif %}"
-                                data-date="{{ day.date_iso }}"
-                                data-meal="breakfast"
-                                data-name="{{ day.content.breakfast.name|e }}"
-                                data-recipe-id="{{ day.content.breakfast.recipe_id or '' }}"
-                                data-completed="{{ 'true' if day.content.breakfast.completed else 'false' }}"
-                                onclick="handleSlotCardClick(this)">
-                                
-                                <div class="flex items-center justify-between gap-1 mb-0.5">
-                                    <span class="text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 text-slate-500">
-                                        <i data-lucide="coffee" class="w-3 h-3 text-stone-400"></i>
-                                        <span>Breakfast</span>
-                                    </span>
-                                    {% if day.content.breakfast.completed %}
-                                    <span class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Cooked</span>
-                                    {% endif %}
-                                    <span class="slot-plan-tag text-[8px] font-bold uppercase px-1 py-0.5 rounded bg-orange-100 text-orange-700 {% if not is_target_breakfast %}hidden{% endif %}" title="Will be planned by auto-schedule">Plan</span>
-                                </div>
-                                <span class="font-medium leading-tight text-[11px] line-clamp-2 {% if day.content.breakfast.completed %}line-through text-slate-400{% else %}text-slate-800{% endif %}">
-                                    {{ day.content.breakfast.name }}
-                                </span>
-                            </div>
-                            {% else %}
-                            <div class="slot-plan-active-box slot-container h-full w-full flex items-center justify-between border border-dashed rounded-xl px-2 py-1 transition-colors {% if day_config.breakfast %}bg-orange-50/50 border-orange-300{% else %}border-stone-200 hover:bg-stone-50{% endif %} {% if not is_active_plan_day %}hidden{% endif %}"
-                                data-slot-day="{{ day.day_name }}" data-slot-meal="breakfast">
-                                <button type="button" onclick="toggleSlot('{{ day.day_name }}', 'breakfast', '{{ day.date_iso }}', this)"
-                                    title="Toggle automated planning for this slot"
-                                    class="slot-toggle-btn flex-1 h-full flex items-center justify-center text-[9px] font-bold uppercase tracking-wider {% if day_config.breakfast %}text-orange-600 font-extrabold{% else %}text-stone-300 hover:text-stone-500{% endif %}">
-                                    {{ "Plan Active" if day_config.breakfast else "Off" }}
-                                </button>
-                                <button type="button" onclick="openSlotModal('{{ day.date_iso }}', 'breakfast', '', '', false)"
-                                    title="Assign meal or pick from cookbook"
-                                    class="p-1 rounded text-stone-300 hover:text-orange-600 hover:bg-stone-200/50 transition opacity-0 group-hover/slot:opacity-100">
-                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                                </button>
-                            </div>
-                            <div onclick="openSlotModal('{{ day.date_iso }}', 'breakfast', '', '', false)"
-                                class="slot-neutral-add-box h-full w-full border border-dashed border-stone-200/80 rounded-xl px-2 py-1 flex items-center justify-center cursor-pointer hover:bg-stone-50 hover:border-stone-300 transition-colors group/empty {% if is_active_plan_day %}hidden{% endif %}">
-                                <span class="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-stone-300 group-hover/empty:text-stone-500 transition-colors">
-                                    <i data-lucide="plus" class="w-3 h-3"></i>
-                                    <span>Add</span>
-                                </span>
-                            </div>
-                            {% endif %}
-                        </div>
-
-                        <!-- Lunch -->
-                        <div class="group/slot relative h-16 rounded-xl overflow-hidden transition-all">
-                            {% if day.content.lunch %}
-                            <div class="slot-meal-card h-full w-full px-2.5 py-1.5 rounded-xl cursor-pointer shadow-sm flex flex-col justify-center transition-all hover:ring-2 hover:ring-orange-400
-                                {% if day.content.lunch.completed %} bg-emerald-50 border border-emerald-200 text-emerald-950 border-l-4 border-l-emerald-500
-                                {% elif is_target_lunch %} bg-orange-50 border border-orange-200 text-orange-950 border-l-4 border-l-orange-500
-                                {% else %} bg-white border border-stone-200 text-slate-700 border-l-4 border-l-stone-300 hover:border-l-orange-400 {% endif %}"
-                                data-date="{{ day.date_iso }}"
-                                data-meal="lunch"
-                                data-name="{{ day.content.lunch.name|e }}"
-                                data-recipe-id="{{ day.content.lunch.recipe_id or '' }}"
-                                data-completed="{{ 'true' if day.content.lunch.completed else 'false' }}"
-                                onclick="handleSlotCardClick(this)">
-                                
-                                <div class="flex items-center justify-between gap-1 mb-0.5">
-                                    <span class="text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 text-slate-500">
-                                        <i data-lucide="utensils" class="w-3 h-3 text-stone-400"></i>
-                                        <span>Lunch</span>
-                                    </span>
-                                    {% if day.content.lunch.completed %}
-                                    <span class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Cooked</span>
-                                    {% endif %}
-                                    <span class="slot-plan-tag text-[8px] font-bold uppercase px-1 py-0.5 rounded bg-orange-100 text-orange-700 {% if not is_target_lunch %}hidden{% endif %}" title="Will be planned by auto-schedule">Plan</span>
-                                </div>
-                                <span class="font-medium leading-tight text-[11px] line-clamp-2 {% if day.content.lunch.completed %}line-through text-slate-400{% else %}text-slate-800{% endif %}">
-                                    {{ day.content.lunch.name }}
-                                </span>
-                            </div>
-                            {% else %}
-                            <div class="slot-plan-active-box slot-container h-full w-full flex items-center justify-between border border-dashed rounded-xl px-2 py-1 transition-colors {% if day_config.lunch %}bg-orange-50/50 border-orange-300{% else %}border-stone-200 hover:bg-stone-50{% endif %} {% if not is_active_plan_day %}hidden{% endif %}"
-                                data-slot-day="{{ day.day_name }}" data-slot-meal="lunch">
-                                <button type="button" onclick="toggleSlot('{{ day.day_name }}', 'lunch', '{{ day.date_iso }}', this)"
-                                    title="Toggle automated planning for this slot"
-                                    class="slot-toggle-btn flex-1 h-full flex items-center justify-center text-[9px] font-bold uppercase tracking-wider {% if day_config.lunch %}text-orange-600 font-extrabold{% else %}text-stone-300 hover:text-stone-500{% endif %}">
-                                    {{ "Plan Active" if day_config.lunch else "Off" }}
-                                </button>
-                                <button type="button" onclick="openSlotModal('{{ day.date_iso }}', 'lunch', '', '', false)"
-                                    title="Assign meal or pick from cookbook"
-                                    class="p-1 rounded text-stone-300 hover:text-orange-600 hover:bg-stone-200/50 transition opacity-0 group-hover/slot:opacity-100">
-                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                                </button>
-                            </div>
-                            <div onclick="openSlotModal('{{ day.date_iso }}', 'lunch', '', '', false)"
-                                class="slot-neutral-add-box h-full w-full border border-dashed border-stone-200/80 rounded-xl px-2 py-1 flex items-center justify-center cursor-pointer hover:bg-stone-50 hover:border-stone-300 transition-colors group/empty {% if is_active_plan_day %}hidden{% endif %}">
-                                <span class="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-stone-300 group-hover/empty:text-stone-500 transition-colors">
-                                    <i data-lucide="plus" class="w-3 h-3"></i>
-                                    <span>Add</span>
-                                </span>
-                            </div>
-                            {% endif %}
-                        </div>
-
-                        <!-- Dinner -->
-                        <div class="group/slot relative h-16 rounded-xl overflow-hidden transition-all">
-                            {% if day.content.dinner %}
-                            <div class="slot-meal-card h-full w-full px-2.5 py-1.5 rounded-xl cursor-pointer shadow-sm flex flex-col justify-center transition-all hover:ring-2 hover:ring-orange-400
-                                {% if day.content.dinner.completed %} bg-emerald-50 border border-emerald-200 text-emerald-950 border-l-4 border-l-emerald-500
-                                {% elif is_target_dinner %} bg-orange-50 border border-orange-200 text-orange-950 border-l-4 border-l-orange-500
-                                {% else %} bg-white border border-stone-200 text-slate-700 border-l-4 border-l-stone-300 hover:border-l-orange-400 {% endif %}"
-                                data-date="{{ day.date_iso }}"
-                                data-meal="dinner"
-                                data-name="{{ day.content.dinner.name|e }}"
-                                data-recipe-id="{{ day.content.dinner.recipe_id or '' }}"
-                                data-completed="{{ 'true' if day.content.dinner.completed else 'false' }}"
-                                onclick="handleSlotCardClick(this)">
-                                
-                                <div class="flex items-center justify-between gap-1 mb-0.5">
-                                    <span class="text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 text-slate-500">
-                                        <i data-lucide="moon" class="w-3 h-3 text-stone-400"></i>
-                                        <span>Dinner</span>
-                                    </span>
-                                    {% if day.content.dinner.completed %}
-                                    <span class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Cooked</span>
-                                    {% endif %}
-                                    <span class="slot-plan-tag text-[8px] font-bold uppercase px-1 py-0.5 rounded bg-orange-100 text-orange-700 {% if not is_target_dinner %}hidden{% endif %}" title="Will be planned by auto-schedule">Plan</span>
-                                </div>
-                                <span class="font-medium leading-tight text-[11px] line-clamp-2 {% if day.content.dinner.completed %}line-through text-slate-400{% else %}text-slate-800{% endif %}">
-                                    {{ day.content.dinner.name }}
-                                </span>
-                            </div>
-                            {% else %}
-                            <div class="slot-plan-active-box slot-container h-full w-full flex items-center justify-between border border-dashed rounded-xl px-2 py-1 transition-colors {% if day_config.dinner %}bg-orange-50/50 border-orange-300{% else %}border-stone-200 hover:bg-stone-50{% endif %} {% if not is_active_plan_day %}hidden{% endif %}"
-                                data-slot-day="{{ day.day_name }}" data-slot-meal="dinner">
-                                <button type="button" onclick="toggleSlot('{{ day.day_name }}', 'dinner', '{{ day.date_iso }}', this)"
-                                    title="Toggle automated planning for this slot"
-                                    class="slot-toggle-btn flex-1 h-full flex items-center justify-center text-[9px] font-bold uppercase tracking-wider {% if day_config.dinner %}text-orange-600 font-extrabold{% else %}text-stone-300 hover:text-stone-500{% endif %}">
-                                    {{ "Plan Active" if day_config.dinner else "Off" }}
-                                </button>
-                                <button type="button" onclick="openSlotModal('{{ day.date_iso }}', 'dinner', '', '', false)"
-                                    title="Assign meal or pick from cookbook"
-                                    class="p-1 rounded text-stone-300 hover:text-orange-600 hover:bg-stone-200/50 transition opacity-0 group-hover/slot:opacity-100">
-                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                                </button>
-                            </div>
-                            <div onclick="openSlotModal('{{ day.date_iso }}', 'dinner', '', '', false)"
-                                class="slot-neutral-add-box h-full w-full border border-dashed border-stone-200/80 rounded-xl px-2 py-1 flex items-center justify-center cursor-pointer hover:bg-stone-50 hover:border-stone-300 transition-colors group/empty {% if is_active_plan_day %}hidden{% endif %}">
-                                <span class="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-stone-300 group-hover/empty:text-stone-500 transition-colors">
-                                    <i data-lucide="plus" class="w-3 h-3"></i>
-                                    <span>Add</span>
-                                </span>
-                            </div>
-                            {% endif %}
-                        </div>
+                        {% for slot in meal_slots %}
+                        {% set meal = day.content.get(slot) %}
+                        {% if meal %}<button type="button" onclick="handleSlotCardClick(this)" class="slot-meal-card w-full text-left px-3 py-3 rounded-xl border border-stone-200 bg-white hover:ring-2 hover:ring-orange-400" data-date="{{ day.date_iso }}" data-meal="{{ slot }}" data-name="{{ meal.name|e }}" data-recipe-id="{{ meal.recipe_id or '' }}" data-completed="{{ 'true' if meal.completed else 'false' }}"><span class="block text-[10px] uppercase tracking-wide text-orange-600">{{ slot }}{% if meal.is_leftover %} · Leftovers{% endif %}{% if meal.completed %} · Cooked{% endif %}</span><span class="block text-xs font-semibold mt-1 {% if meal.completed %}line-through{% endif %}">{{ meal.name }}</span></button>
+                        {% else %}<button type="button" class="w-full text-xs text-left px-3 py-3 rounded-xl border border-dashed border-stone-200" onclick="openSlotModal('{{ day.date_iso }}', '{{ slot }}', '', '', false)">+ {{ slot | title }}</button>{% endif %}
+                        {% endfor %}
                     </div>
                 </div>
                 {% endfor %}
@@ -332,7 +126,7 @@
 {% include "modal_generate.html" %}
 
 <!-- Slot Edit / Action Modal -->
-<div id="slotModal" class="fixed inset-0 bg-stone-900/60 hidden z-50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm">
+<div role="dialog" aria-modal="true" aria-labelledby="slotModalTitle" id="slotModal" class="fixed inset-0 bg-stone-900/60 hidden z-50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm">
     <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-stone-200 overflow-hidden scale-100 transition-all flex flex-col max-h-[92vh]">
         <!-- Header -->
         <div class="p-4 sm:p-5 border-b border-stone-100 flex justify-between items-center bg-stone-50/80 flex-shrink-0">
@@ -340,7 +134,7 @@
                 <h3 id="slotModalTitle" class="text-base font-bold text-slate-800">Assign Meal</h3>
                 <p id="slotModalSubtitle" class="text-xs text-slate-500 font-medium"></p>
             </div>
-            <button onclick="closeSlotModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-stone-200/60 transition-colors">
+            <button type="button" aria-label="Close meal editor" onclick="closeSlotModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-stone-200/60 transition-colors">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>
         </div>
@@ -374,8 +168,8 @@
                 <div class="space-y-2.5">
                     <div class="relative">
                         <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-3 text-stone-400 pointer-events-none"></i>
-                        <input type="text" id="slotRecipeSearch" oninput="filterSlotCookbook()" placeholder="Search recipes by name, ingredient, protein..." class="w-full pl-10 pr-9 py-2 bg-stone-50 hover:bg-stone-100/60 focus:bg-white border border-stone-200 rounded-xl text-xs font-medium text-slate-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition">
-                        <button type="button" id="slotRecipeSearchClear" onclick="clearSlotSearch()" class="hidden absolute right-3 top-2 text-stone-400 hover:text-stone-600 p-0.5">
+                        <input type="search" id="slotRecipeSearch" aria-label="Search recipes for this meal" oninput="filterSlotCookbook()" placeholder="Search recipes by name, ingredient, protein…" class="w-full pl-10 pr-9 py-2 bg-stone-50 hover:bg-stone-100/60 focus:bg-white border border-stone-200 rounded-xl text-xs font-medium text-slate-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition">
+                        <button type="button" aria-label="Clear recipe search" id="slotRecipeSearchClear" onclick="clearSlotSearch()" class="hidden absolute right-3 top-2 text-stone-400 hover:text-stone-600 p-0.5">
                             <i data-lucide="x" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
@@ -404,13 +198,16 @@
             <!-- TAB 2: Custom Meal Entry -->
             <div id="slotTabCustom" class="space-y-4 hidden">
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Meal Title</label>
+                    <label for="slotMealName" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Meal Title</label>
                     <input type="text" id="slotMealName" placeholder="e.g. Lemon Herb Roasted Chicken" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-orange-500">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Ingredients (one per line)</label>
+                    <label for="slotMealIngredients" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Ingredients (one per line)</label>
                     <textarea id="slotMealIngredients" rows="4" placeholder="2 chicken breasts&#10;1 lemon&#10;2 tbsp olive oil" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-700 focus:ring-2 focus:ring-orange-500"></textarea>
+                    <label for="slotMealInstructions" class="block text-xs font-bold text-slate-600 mt-4 mb-2">Instructions (one per line)</label><textarea id="slotMealInstructions" rows="4" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-sm"></textarea>
+                    <a id="fullMealEditor" href="#" class="workspace-button mt-3">Open full editor · servings, notes, and AI</a>
+
                 </div>
 
                 <div class="flex items-center justify-between pt-2">
@@ -429,15 +226,13 @@
             <div id="slotTabSwap" class="space-y-4 hidden">
                 <p class="text-xs text-slate-500">Swap this meal with any other slot in your schedule.</p>
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Target Date</label>
+                    <label for="swapTargetDate" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Target Date</label>
                     <input type="date" id="swapTargetDate" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Target Meal Slot</label>
+                    <label for="swapTargetMeal" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Target Meal Slot</label>
                     <select id="swapTargetMeal" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700">
-                        <option value="dinner">Dinner</option>
-                        <option value="lunch">Lunch</option>
-                        <option value="breakfast">Breakfast</option>
+                        {% for slot in meal_slots %}<option value="{{ slot }}">{{ slot | title }}</option>{% endfor %}
                     </select>
                 </div>
             </div>
@@ -459,12 +254,31 @@
 </div>
 
 <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.slot-meal-card, .slot-neutral-add-box').forEach(card => {
+            card.setAttribute('role', 'button'); card.tabIndex = 0;
+            card.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); } });
+        });
+    });
+    document.addEventListener('keydown', event => {
+        const modal = document.getElementById('slotModal');
+        if (modal.classList.contains('hidden')) return;
+        if (event.key === 'Escape') closeSlotModal();
+        if (event.key === 'Tab') {
+            const nodes = [...modal.querySelectorAll('button:not(:disabled),a[href],input,textarea,select')].filter(n => n.offsetParent !== null);
+            const first = nodes[0], last = nodes[nodes.length-1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        }
+    });
     const cookbookData = {{ recipes|tojson|safe if recipes else '[]' }};
     let currentPlanStartDate = ('{{ plan_start_date }}' && '{{ plan_start_date }}' !== 'None') ? '{{ plan_start_date }}' : '{{ today_date }}';
     let weeklySchedule = {{ (config.schedule or {})|tojson|safe }};
     let currentSlotTab = 'library';
     let slotActiveCategory = 'ALL';
     let slotSelectedRecipe = null;
+    let slotOriginalMeal = null;
+    let slotPreviousFocus = null;
 
     function escapeHtml(str) {
         if (!str) return '';
@@ -513,7 +327,7 @@
             const proteinBadge = r.protein ? `<span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">${escapeHtml(r.protein)}</span>` : '';
             
             const imgHtml = r.image_url 
-                ? `<img src="${r.image_url}" alt="${escapeHtml(r.name)}" class="w-12 h-12 rounded-lg object-cover flex-shrink-0 bg-stone-100 border border-stone-200">`
+                ? `<img src="${escapeHtml(r.image_url)}" alt="${escapeHtml(r.name)}" class="w-12 h-12 rounded-lg object-cover flex-shrink-0 bg-stone-100 border border-stone-200">`
                 : `<div class="w-12 h-12 rounded-lg bg-gradient-to-br from-amber-50 to-orange-100 border border-orange-200/70 flex items-center justify-center text-orange-500 flex-shrink-0">
                     <i data-lucide="utensils" class="w-5 h-5"></i>
                    </div>`;
@@ -604,12 +418,16 @@
         renderSlotRecipeGrid();
     }
 
-    function openSlotModal(dateStr, mealType, mealName, recipeId, isCompleted) {
+    async function openSlotModal(dateStr, mealType, mealName, recipeId, isCompleted) {
+        slotOriginalMeal = null;
+        slotPreviousFocus = document.activeElement;
         document.getElementById('slotModalDate').value = dateStr;
         document.getElementById('slotModalMealType').value = mealType;
         document.getElementById('slotModalRecipeId').value = recipeId || '';
         document.getElementById('slotMealName').value = mealName || '';
         document.getElementById('slotMealIngredients').value = '';
+        document.getElementById('slotMealInstructions').value = '';
+        document.getElementById('fullMealEditor').href = '/calendar/edit?date=' + dateStr + '&meal_type=' + mealType;
         document.getElementById('slotMealCompleted').checked = isCompleted || false;
         
         document.getElementById('slotModalTitle').innerText = mealName ? 'Edit Meal Slot' : 'Assign Meal';
@@ -653,12 +471,25 @@
         }
 
         document.getElementById('slotModal').classList.remove('hidden');
+        document.getElementById('slotRecipeSearch').focus();
+        try {
+            const response = await fetch('/api/calendar/meal?date=' + dateStr + '&meal_type=' + mealType);
+            if (!response.ok) throw new Error('Could not load this meal. Close this window and try again.');
+            const saved = await response.json();
+            if (document.getElementById('slotModalDate').value === dateStr && document.getElementById('slotModalMealType').value === mealType) {
+                slotOriginalMeal = saved;
+                document.getElementById('slotMealIngredients').value = (saved.ingredients || []).join('\n');
+                document.getElementById('slotMealInstructions').value = (saved.instructions || []).join('\n');
+            }
+        } catch (error) { window.showToast(error.message, 'error'); document.getElementById('btnSlotPrimaryAction').disabled = true; }
+
         renderSlotRecipeGrid();
         renderLucide();
     }
 
     function closeSlotModal() {
         document.getElementById('slotModal').classList.add('hidden');
+        slotPreviousFocus?.focus();
     }
 
     function switchSlotTab(tab) {
@@ -706,6 +537,7 @@
     }
 
     function commitSlotAction() {
+        if (slotOriginalMeal === null) { window.showToast('Meal details are still loading. Try again in a moment.', 'info'); return; }
         if (currentSlotTab === 'library') {
             if (!slotSelectedRecipe) {
                 if (window.showToast) window.showToast('Please select a recipe from the library', 'error');
@@ -721,7 +553,9 @@
                 body: JSON.stringify({
                     date: dateStr,
                     meal_type: mealType,
+                    expected_meal: slotOriginalMeal,
                     meal_data: {
+                        ...r,
                         name: r.name,
                         recipe_id: r.id,
                         ingredients: r.ingredients || [],
@@ -775,9 +609,11 @@
             body: JSON.stringify({
                 date: dateStr,
                 meal_type: mealType,
+                expected_meal: slotOriginalMeal,
                 meal_data: {
                     name: name,
                     ingredients: ingredients,
+                    instructions: document.getElementById('slotMealInstructions').value.split('\n').map(s => s.trim()).filter(Boolean),
                     recipe_id: recipeId || null,
                     completed: completed,
                     source: recipeId ? 'library' : 'manual'
@@ -941,21 +777,11 @@
         }
 
         const toggle = document.getElementById('scheduleToggle');
-        let isEnabled = toggle ? toggle.checked : true;
+        let isEnabled = toggle ? toggle.checked : false;
         if (forcedEnabled !== null) {
             isEnabled = forcedEnabled;
             if (toggle) toggle.checked = isEnabled;
-        } else {
-            // If dragging the slider while paused, automatically activate the schedule
-            if (toggle && !toggle.checked) {
-                toggle.checked = true;
-                isEnabled = true;
-                const statusText = document.getElementById('scheduleStatusText');
-                if (statusText) {
-                    statusText.innerText = "Active";
-                    statusText.className = "text-xs font-semibold text-emerald-600";
-                }
-            }
+
         }
 
         const activeDates = isEnabled ? computeDatesFromStart(currentPlanStartDate, daysNum) : new Set();

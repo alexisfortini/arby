@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
+<div class="recipe-toolbar"><a class="workspace-button" href="/library/import-review">Import link, photo, or text</a><a class="workspace-button" href="/library/trash">Recently deleted</a><a class="workspace-button" href="/settings?tab=data">Import / export</a></div>
 
 <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
     <h1 class="text-2xl font-bold text-slate-800">Cookbook Library</h1>
@@ -19,7 +20,7 @@
 
 <div class="mb-6 flex justify-between items-center">
     <div class="flex bg-white rounded-lg border border-slate-200 p-1">
-        <button onclick="setView('grid')" id="gridBtn"
+        <button onclick="setView('grid')" id="gridBtn" aria-label="Grid view" title="Grid view"
             class="p-2 rounded text-slate-400 hover:text-slate-800 transition-colors">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -27,7 +28,7 @@
                 </path>
             </svg>
         </button>
-        <button onclick="setView('list')" id="listBtn"
+        <button onclick="setView('list')" id="listBtn" aria-label="List view" title="List view"
             class="p-2 rounded text-slate-400 hover:text-slate-800 transition-colors">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16">
@@ -57,11 +58,11 @@
 <!-- Search & Filter -->
 <form method="GET" class="mb-6">
     <div class="flex flex-col md:flex-row gap-4">
-        <input type="text" name="q" placeholder="Search recipes or ingredients..."
+        <input type="search" name="q" aria-label="Search recipes" placeholder="Search recipes or ingredients…"
             value="{{ request.args.get('q', '') }}"
             class="flex-grow bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500">
 
-        <select name="category" onchange="this.form.submit()"
+        <select name="category" aria-label="Filter recipes by category" onchange="this.form.submit()"
             class="bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 min-w-[150px]">
             <option value="">All Categories</option>
             {% for cat in categories %}
@@ -69,7 +70,7 @@
             {% endfor %}
         </select>
 
-        <select name="protein" onchange="this.form.submit()"
+        <select name="protein" aria-label="Filter recipes by protein" onchange="this.form.submit()"
             class="bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 min-w-[150px]">
             <option value="">All Proteins</option>
             {% for prot in proteins %}
@@ -189,7 +190,7 @@
     }
 
     function getSelectedIds() {
-        return Array.from(document.querySelectorAll('.recipe-checkbox:checked')).map(cb => cb.value);
+        return [...new Set(Array.from(document.querySelectorAll('.recipe-checkbox:checked')).map(cb => cb.value))];
     }
 
     function batchDelete() {
@@ -200,7 +201,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ids: ids })
-        }).then(() => location.reload());
+        }).then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Could not save the change.'); location.reload(); }).catch(error => window.showToast(error.message, 'error'));
     }
 
     function openBatchEdit() {
@@ -222,7 +223,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ids: ids, updates: updates })
-        }).then(() => location.reload());
+        }).then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Could not save the change.'); location.reload(); }).catch(error => window.showToast(error.message, 'error'));
     }
 </script>
 
@@ -420,8 +421,8 @@
         </div>
     </div>
     {% else %}
-    <div class="col-span-full text-center py-12 text-slate-400">
-        <div class="text-4xl mb-4">📖</div>
+    <div class="library-empty glass col-span-full text-center py-12 text-slate-400">
+        <div class="empty-state-icon"><i data-lucide="book-open" aria-hidden="true"></i></div>
         <p>No recipes found. Try syncing or adding one!</p>
     </div>
     {% endfor %}

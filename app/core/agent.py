@@ -1,3 +1,6 @@
+from app.core.storage import path_exists
+from app.core.storage import read_text, write_text
+from app.core.storage import write_json, read_json
 import os
 import json
 import time
@@ -16,12 +19,13 @@ from app.core.schemas import WeeklyPlan, DayPlan, MealDetail, PantryRecommendati
 from app.core.model_manager import ModelManager
 
 class ArbyAgent:
-    def __init__(self, base_dir, user_id, original_env=None):
+    def __init__(self, base_dir, user_id, original_env=None, kitchen_id=None):
         self.base_dir = base_dir
         self.user_id = user_id
         self.original_env = original_env
         # Strict User Isolation
-        self.user_state_dir = os.path.join(base_dir, 'state', 'users', user_id)
+        self.personal_state_dir = os.path.join(base_dir, 'state', 'users', user_id)
+        self.user_state_dir = os.path.join(base_dir, 'state', 'users', kitchen_id or user_id)
         
         # Ensure user dir exists (in case created manually or migration lag)
         os.makedirs(self.user_state_dir, exist_ok=True)
@@ -32,20 +36,19 @@ class ArbyAgent:
         
         # Ideas and Prefs are also strictly isolated
         self.ideas_file = os.path.join(self.user_state_dir, 'ideas.txt')
-        self.pref_file = os.path.join(self.user_state_dir, 'preferences.json')
+        self.pref_file = os.path.join(self.personal_state_dir, 'preferences.json')
 
         # Load Prefs early for Model Manager
         user_keys = {}
         prefs = {}
-        if os.path.exists(self.pref_file):
+        if path_exists(self.pref_file):
             try:
-                with open(self.pref_file, 'r') as f:
-                    data = json.load(f)
-                    if isinstance(data, dict):
-                        prefs = data
-                        user_keys = prefs.get('api_keys', {})
-                    else:
-                        print(f"DEBUG: Prefs file {self.pref_file} is not a dict.")
+                data = read_json(self.pref_file, None)
+                if isinstance(data, dict):
+                    prefs = data
+                    user_keys = prefs.get('api_keys', {})
+                else:
+                    print(f'DEBUG: Prefs file {self.pref_file} is not a dict.')
             except Exception as e:
                 print(f"DEBUG: Error loading prefs at {self.pref_file}: {e}")
 
@@ -78,16 +81,9 @@ class ArbyAgent:
         self.blacklist_file = os.path.join(self.user_state_dir, 'blacklist.json')
 
     def load_history(self):
-        if os.path.exists(self.history_file):
-            try:
-                with open(self.history_file, 'r') as f:
-                    data = json.load(f)
-                    if isinstance(data, list):
-                        return data
-                    print(f"DEBUG: History file {self.history_file} is not a list.")
-            except Exception as e:
-                print(f"DEBUG: Error loading history at {self.history_file}: {e}")
-        return []
+        history = read_json(self.history_file, [])
+        if not isinstance(history, list): raise ValueError('Meal history needs repair. The saved file has been preserved.')
+        return history
 
     def save_history(self, plan_dict):
         history = self.load_history()
@@ -122,26 +118,20 @@ class ArbyAgent:
         }
         history.append(entry)
         
-        # Keep history manageable (e.g. last 100 plans)
-        if len(history) > 100:
-            history = history[-100:]
             
-        with open(self.history_file, 'w') as f:
-            json.dump(history, f, indent=4)
+        write_json(self.history_file, history)
 
     def clear_history(self):
         """Safely clears the history file."""
-        with open(self.history_file, 'w') as f:
-            json.dump([], f, indent=4)
+        write_json(self.history_file, [])
 
     def construct_prompt(self, start_date=None, duration=None, target_slots=None, chef_user_ratio=50, ideas_override=None):
         """Constructs the system and user prompts based on current state."""
         # Load Preferences
         pref_path = self.pref_file
         prefs = {}
-        if os.path.exists(pref_path):
-            with open(pref_path, 'r') as f:
-                prefs = json.load(f)
+        if path_exists(pref_path):
+            prefs = read_json(pref_path, None)
         
         data_ctx = prefs.get('data_context', {
             "use_inventory": True,
@@ -151,6 +141,7 @@ class ArbyAgent:
             "use_cookbook": True
         })
         long_term_prefs = prefs.get('long_term_preferences', "No long-term preferences set.")
+        long_term_prefs += f"\nHousehold: {prefs.get('household_size', 2)} people. Default recipe yield: {prefs.get('default_servings', 2)} servings. Include yield and scale quantities accordingly."
 
         # 1. Sync & Inventory & Config
         inventory_summary = "Not provided."
@@ -203,11 +194,10 @@ class ArbyAgent:
         
         # User Ideas
         user_ideas = ideas_override if ideas_override is not None else "No specific cravings."
-        if user_ideas == "No specific cravings." and data_ctx.get('use_ideas') and os.path.exists(self.ideas_file):
-            with open(self.ideas_file, 'r') as f:
-                content = f.read().strip()
-                if content:
-                    user_ideas = content
+        if user_ideas == "No specific cravings." and data_ctx.get('use_ideas') and path_exists(self.ideas_file):
+            content = read_text(self.ideas_file).strip()
+            if content:
+                user_ideas = content
                     
         past_meals = "Not provided."
         if data_ctx.get('use_history'):
@@ -220,15 +210,14 @@ class ArbyAgent:
         
         # Cookbook Context
         cookbook_summary = "Not provided (Disabled in settings)."
-        if data_ctx.get('use_cookbook', True) and os.path.exists(self.cookbook_file):
+        if data_ctx.get('use_cookbook', True) and path_exists(self.cookbook_file):
             try:
-                with open(self.cookbook_file, 'r') as f:
-                    cookbook_data = json.load(f)
-                    recipes_list = []
-                    for r in cookbook_data:
-                        rating_str = f" ({r.get('rating')} stars)" if r.get('rating') and r.get('rating') > 0 else ""
-                        recipes_list.append(f"- {r['name']}{rating_str} ({r.get('protein', 'Veg')}) [ID: {r.get('id')}]")
-                    cookbook_summary = "\n".join(recipes_list[:60])
+                cookbook_data = read_json(self.cookbook_file, None)
+                recipes_list = []
+                for r in cookbook_data:
+                    rating_str = f" ({r.get('rating')} stars)" if r.get('rating') and r.get('rating') > 0 else ''
+                    recipes_list.append(f"- {r['name']}{rating_str} ({r.get('protein', 'Veg')}) [ID: {r.get('id')}]")
+                cookbook_summary = '\n'.join(recipes_list[:60])
             except:
                 cookbook_summary = "Error loading cookbook library."
         
@@ -502,19 +491,13 @@ class ArbyAgent:
         }
 
     def load_custom_groceries(self):
-        p = os.path.join(self.user_state_dir, 'custom_groceries.json')
-        if os.path.exists(p):
-            try:
-                with open(p, 'r') as f:
-                    return json.load(f)
-            except:
-                return []
-        return []
+        items = read_json(os.path.join(self.user_state_dir, 'custom_groceries.json'), [])
+        if not isinstance(items, list): raise ValueError('Grocery data needs repair. The saved file has been preserved.')
+        return items
 
     def save_custom_groceries(self, items):
         p = os.path.join(self.user_state_dir, 'custom_groceries.json')
-        with open(p, 'w') as f:
-            json.dump(items, f, indent=4)
+        write_json(p, items)
 
     def add_custom_groceries(self, new_items):
         existing = self.load_custom_groceries()

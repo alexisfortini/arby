@@ -1,6 +1,9 @@
 import json
 import os
 import time
+import uuid
+import math
+from app.core.storage import read_json, write_json, transaction
 from datetime import datetime
 from pydantic import BaseModel
 
@@ -32,30 +35,68 @@ class InventoryManager:
         self.inventory_file = inventory_file
         self.model_manager = model_manager
 
+    @transaction('inventory_file')
     def load_inventory(self):
-        if os.path.exists(self.inventory_file):
-            with open(self.inventory_file, 'r') as f:
-                return json.load(f)
-        return []
+        items = read_json(self.inventory_file, [])
+        changed = False
+        for item in items:
+            if not item.get('id'):
+                item['id'] = str(uuid.uuid4())
+                changed = True
+        if changed:
+            self.save_inventory(items)
+        return items
 
     def save_inventory(self, items):
-        with open(self.inventory_file, 'w') as f:
-            json.dump(items, f, indent=4)
+        write_json(self.inventory_file, items)
 
+    @staticmethod
+    def validate_item(data):
+        data = dict(data)
+        data['item'] = str(data.get('item') or '').strip()
+        data['unit'] = str(data.get('unit') or 'ct').strip().lower()
+        if not data['item'] or len(data['item']) > 200:
+            raise ValueError('Enter an ingredient name (up to 200 characters).')
+        try:
+            data['quantity'] = float(data.get('quantity', 1))
+        except (ValueError, TypeError):
+            raise ValueError('Quantity must be a number.')
+        if not math.isfinite(data['quantity']) or data['quantity'] < 0:
+            raise ValueError('Quantity must be zero or greater.')
+        for field in ('purchase_date', 'expiry_date'):
+            if data.get(field):
+                datetime.strptime(data[field], '%Y-%m-%d')
+        if data.get('size_value') not in (None, ''):
+            data['size_value'] = float(data['size_value'])
+            if not math.isfinite(data['size_value']) or data['size_value'] < 0:
+                raise ValueError('Package size must be zero or greater.')
+        return data
+
+    @staticmethod
+    def resolve_index(items, identifier):
+        if isinstance(identifier, int):
+            return identifier
+        return next((i for i, item in enumerate(items) if item.get('id') == identifier), -1)
+
+    @transaction('inventory_file')
     def delete_item(self, index):
         inventory = self.load_inventory()
+        index = self.resolve_index(inventory, index)
         if 0 <= index < len(inventory):
             del inventory[index]
             self.save_inventory(inventory)
             return True
         return False
 
+    @transaction('inventory_file')
     def update_item(self, index, data):
         inventory = self.load_inventory()
+        index = self.resolve_index(inventory, index)
         if 0 <= index < len(inventory):
             # Preserve fields not in data if needed, or strictly overwrite? 
             # We'll merge data into existing
-            inventory[index].update(data)
+            data.pop('id', None)
+            inventory[index].update(self.validate_item({**inventory[index], **data}))
             self.save_inventory(inventory)
             return True
         return False
@@ -65,6 +106,7 @@ class InventoryManager:
             return s
         return " ".join([word.capitalize() for word in s.split()])
 
+    @transaction('inventory_file')
     def parse_and_add(self, natural_language_input):
         """Uses Gemini to parse natural language ingredients into structured JSON."""
         
@@ -109,7 +151,7 @@ class InventoryManager:
                 
                 # Given we want to be smart:
                 for existing in inventory:
-                    if existing['item'].lower() == item_name.lower() and existing['unit'].lower() == item.get('unit', '').lower():
+                    if existing['item'].lower() == item_name.lower() and existing['unit'].lower() == item.get('unit', '').lower() and (existing.get('brand') or '').lower() == (brand_name or '').lower():
                         existing['quantity'] += item.get('quantity', 0)
                         existing['updated_on'] = datetime.now().strftime("%Y-%m-%d")
                         match_found = True
@@ -129,11 +171,14 @@ class InventoryManager:
                         "added_on": datetime.now().strftime("%Y-%m-%d")
                     }
                     inventory.append(entry)
-                
+            self.save_inventory([self.validate_item(item) for item in inventory])
+            return len(new_items)
+
         except Exception as e:
             print(f"Error parsing ingredients: {e}")
             return 0
 
+    @transaction('inventory_file')
     def parse_image(self, image_path, mime_type=None):
         """Uploads image to Librarian (Gemini) and extracts pantry items."""
         # 1. Determine Model (Librarian)
@@ -214,7 +259,7 @@ class InventoryManager:
                     inventory.append(entry)
                 count += 1
                 
-            self.save_inventory(inventory)
+            self.save_inventory([self.validate_item(item) for item in inventory])
             return count
             
         except Exception as e:
@@ -223,13 +268,16 @@ class InventoryManager:
             traceback.print_exc()
             return 0
 
+    @transaction('inventory_file')
     def add_item(self, item_data):
         """Adds a single item manually to the inventory."""
         try:
             inventory = self.load_inventory()
+            item_data = self.validate_item(item_data)
             
             # Basic validation/defaults
             entry = {
+                "id": str(uuid.uuid4()),
                 "item": self._title_case(item_data.get('item', 'Unknown Item')),
                 "brand": self._title_case(item_data.get('brand')) if item_data.get('brand') else None,
                 "quantity": float(item_data.get('quantity', 1)),
@@ -314,12 +362,13 @@ class InventoryManager:
                     if existing['unit'].lower() == new_item.unit.lower():
                         existing['quantity'] += new_item.quantity
                     else:
-                        existing['quantity'] = new_item.quantity
-                        existing['unit'] = new_item.unit.lower()
+                        # Keep quantities in unlike units as separate pantry entries.
+                        existing = None
                     
-                    existing['updated_on'] = datetime.now().strftime("%Y-%m-%d")
-                    self.save_inventory(inventory)
-                    return True, f"Updated {existing['item']} in pantry."
+                    if existing:
+                        existing['updated_on'] = datetime.now().strftime("%Y-%m-%d")
+                        self.save_inventory(inventory)
+                        return True, f"Updated {existing['item']} in pantry."
             
             # 3. Add as new
             entry = {

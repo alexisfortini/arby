@@ -4,13 +4,11 @@
 
 
 
-<script src="//unpkg.com/alpinejs" defer></script>
-
-<div class="max-w-xl mx-auto" x-data="{ tab: '{{ active_tab }}' }">
-    <div class="mb-6 flex items-center justify-between">
+<div class="settings-layout mx-auto" x-data="{ tab: '{{ active_tab }}' }">
+    <div class="settings-heading mb-6 flex items-center justify-between">
         <h1 class="text-2xl font-bold text-slate-800">Settings</h1>
         <div class="flex items-center gap-4">
-            <a href="/logout" onclick="return confirm('Are you sure you want to sign out?');"
+            <form action="/logout" method="post"><button type="submit"
                 class="text-red-500 hover:text-red-700 text-sm font-bold flex items-center gap-1">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -18,7 +16,7 @@
                     </path>
                 </svg>
                 Sign Out
-            </a>
+            </button></form>
             <a href="/help" class="text-blue-600 hover:text-blue-700 text-sm font-bold flex items-center gap-1">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -31,29 +29,30 @@
         </div>
     </div>
 
+    <div class="recipe-toolbar"><a class="workspace-button" href="/household">Household sharing</a><a class="workspace-button" href="/settings/security">Passkeys &amp; recovery</a><a class="workspace-button" href="/settings/backups">Backups &amp; restore</a></div>
     <!-- Tabs Header -->
-    <div class="flex gap-1 bg-slate-100 p-1 rounded-xl mb-6 overflow-x-auto">
-        <button @click="tab = 'models'"
+    <div class="settings-tabs flex gap-1 bg-slate-100 p-1 rounded-xl mb-6 overflow-x-auto" aria-label="Settings sections">
+        <button @click="tab = 'models'; window.history.replaceState({}, '', '/settings?tab=models')"
             :class="tab === 'models' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
             class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
             Models
         </button>
-        <button @click="tab = 'data'"
+        <button @click="tab = 'data'; window.history.replaceState({}, '', '/settings?tab=data')"
             :class="tab === 'data' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
             class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
             Data
         </button>
-        <button @click="tab = 'system'"
+        <button @click="tab = 'system'; window.history.replaceState({}, '', '/settings?tab=system')"
             :class="tab === 'system' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
             class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
             System
         </button>
-        <button @click="tab = 'account'"
+        <button @click="tab = 'account'; window.history.replaceState({}, '', '/settings?tab=account')"
             :class="tab === 'account' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
             class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
             Account
         </button>
-        <button @click="tab = 'notifications'"
+        <button @click="tab = 'notifications'; window.history.replaceState({}, '', '/settings?tab=notifications')"
             :class="tab === 'notifications' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
             class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
             Notifications
@@ -75,7 +74,7 @@
                     CONTROL</span>
             </div>
             <p class="text-slate-500 text-sm mb-6">
-                Enter your **API Keys** below to enable each provider.
+                Connect the providers you want Arby to use. Saved keys are hidden.
             </p>
 
             <form method="POST">
@@ -94,7 +93,7 @@
                         </div>
                     </div>
                     <input type="{% if display_keys.google.val == '***' %}password{% else %}text{% endif %}"
-                        name="gemini_key" placeholder="e.g. AIzam..."
+                        aria-label="Google Gemini API key" name="gemini_key" placeholder="e.g. AIzam..."
                         class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
                         value="{{ display_keys.google.val }}">
                     <p class="text-xs text-slate-400 mt-1">Recommended. Handles PDF cookbooks and advanced logic.
@@ -116,10 +115,10 @@
                         </div>
                     </div>
                     <input type="{% if display_keys.openai.val == '***' %}password{% else %}text{% endif %}"
-                        name="openai_key" placeholder="e.g. sk-..."
+                        aria-label="OpenAI API key" name="openai_key" placeholder="e.g. sk-..."
                         class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 font-mono text-sm"
                         value="{{ display_keys.openai.val }}">
-                    <p class="text-xs text-slate-400 mt-1">Unlocks GPT-4o and o1-mini.</p>
+                    <p class="text-xs text-slate-400 mt-1">Enables your available OpenAI models.</p>
                 </div>
 
                 <!-- Anthropic -->
@@ -137,10 +136,10 @@
                         </div>
                     </div>
                     <input type="{% if display_keys.anthropic.val == '***' %}password{% else %}text{% endif %}"
-                        name="anthropic_key" placeholder="e.g. sk-ant-..."
+                        aria-label="Anthropic API key" name="anthropic_key" placeholder="e.g. sk-ant-..."
                         class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500 font-mono text-sm"
                         value="{{ display_keys.anthropic.val }}">
-                    <p class="text-xs text-slate-400 mt-1">Unlocks Claude 3.5 Sonnet & Haiku.</p>
+                    <p class="text-xs text-slate-400 mt-1">Enables your available Anthropic models.</p>
                 </div>
 
                 <!-- xAI -->
@@ -157,11 +156,11 @@
                             {% endif %}
                         </div>
                     </div>
-                    <input type="{% if display_keys.xai.val == '***' %}password{% else %}text{% endif %}" name="xai_key"
+                    <input type="{% if display_keys.xai.val == '***' %}password{% else %}text{% endif %}" aria-label="xAI API key" name="xai_key"
                         placeholder="e.g. xai-..."
                         class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-slate-500 font-mono text-sm"
                         value="{{ display_keys.xai.val }}">
-                    <p class="text-xs text-slate-400 mt-1">Unlocks Grok Beta.</p>
+                    <p class="text-xs text-slate-400 mt-1">Enables your available xAI models.</p>
                 </div>
 
                 <div class="pt-4 border-t border-slate-100 flex justify-end">
@@ -292,10 +291,10 @@
             <!-- List -->
             <div class="space-y-4 mb-8">
                 {% for model in models %}
-                <div class="bg-slate-50 rounded-xl border border-slate-100 p-4">
-                    <div class="flex items-center justify-between mb-3">
+                <div class="model-card bg-slate-50 rounded-xl border border-slate-100 p-4">
+                    <div class="model-card-heading flex items-center justify-between mb-3">
                         <div class="flex flex-col gap-0.5">
-                            <div class="flex items-center gap-3">
+                            <div class="model-card-meta flex items-center gap-3">
                                 <div class="text-sm font-bold text-slate-700 flex items-center gap-2">
                                     {{ model.name }}
                                     {% if model.is_core %}
@@ -374,7 +373,7 @@
 
                     <!-- Cost Configuration -->
                     <form action="/settings/models/cost" method="POST"
-                        class="flex gap-4 items-center text-xs text-slate-500 bg-white p-2 rounded-lg border border-slate-100">
+                        class="model-card-rates flex gap-4 items-center text-xs text-slate-500 bg-white p-2 rounded-lg border border-slate-100">
                         <input type="hidden" name="model_id" value="{{ model.id }}">
                         <div class="flex items-center gap-1">
                             <span>Input $/1M:</span>
@@ -573,7 +572,7 @@
                 </div>
 
                 <div class="md:col-span-1">
-                    <label class="block text-xs font-semibold text-slate-500 mb-1">Display Name</label>
+                    <label for="profile_name" class="block text-xs font-semibold text-slate-500 mb-1">Display Name</label>
                     <input type="text" name="name" placeholder="e.g. My Custom Model" required
                         class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                 </div>
@@ -606,6 +605,13 @@
 
     <!-- Data Tab -->
     <div x-show="tab === 'data'" class="space-y-6">
+        <section class="glass rounded-2xl p-6"><h2 class="text-lg font-bold mb-4">Your kitchen preferences</h2>
+          <form action="/settings/kitchen" method="post" class="space-y-4"><div class="grid sm:grid-cols-2 gap-4"><label class="text-sm">People in your household<input name="household_size" type="number" min="1" max="100" value="{{ prefs.household_size | default(2) }}" required class="block w-full mt-2 rounded-xl p-3 bg-slate-50 border border-slate-200"></label><label class="text-sm">Default recipe servings<input name="default_servings" type="number" min="0.25" max="100" step="0.25" value="{{ prefs.default_servings | default(2) }}" required class="block w-full mt-2 rounded-xl p-3 bg-slate-50 border border-slate-200"></label></div><label class="block text-sm">Dietary needs, allergies, dislikes, budget, and cooking preferences<textarea name="long_term_preferences" rows="5" maxlength="20000" class="block w-full mt-2 rounded-xl p-3 bg-slate-50 border border-slate-200">{{ prefs.long_term_preferences | default('') }}</textarea></label><button class="workspace-button">Save preferences</button></form>
+        </section>
+        <section class="glass rounded-2xl p-6"><h2 class="text-lg font-bold mb-3">Your data, portable</h2><p class="text-sm text-slate-500 mb-4">Download your recipes, pantry, calendar, history, conversations, and kitchen preferences. Account passwords and provider keys are excluded.</p><a class="workspace-button" href="/settings/export">Download kitchen data</a>
+          <form action="/library/import" method="post" enctype="multipart/form-data" class="mt-5"><label for="recipeImport" class="block text-sm font-semibold mb-2">Import recipes from an Arby JSON export</label><input id="recipeImport" name="recipe_file" type="file" accept=".json,application/json" required class="text-sm max-w-full"><button class="workspace-button mt-3">Import as new recipes</button><p class="text-xs text-slate-500 mt-2">Existing recipes stay unchanged. You can also import the recipe library from a kitchen export.</p></form>
+        </section>
+
         <!-- Input Data Controls -->
         <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
             <div class="flex items-center justify-between mb-4">
@@ -627,7 +633,7 @@
                     <!-- Pantry Inventory -->
                     <div
                         class="flex items-start gap-3 p-4 rounded-2xl bg-white border border-slate-100 group shadow-sm">
-                        <input type="checkbox" name="use_inventory"
+                        <input type="checkbox" name="use_inventory" aria-label="Share pantry with meal planner"
                             class="mt-1 rounded border-slate-300 text-blue-500 focus:ring-blue-500" {% if
                             prefs.data_context.use_inventory %}checked{% endif %}>
                         <div class="flex-1">
@@ -646,7 +652,7 @@
                     <!-- Cookbook Library -->
                     <div
                         class="flex items-start gap-3 p-4 rounded-2xl bg-white border border-slate-100 group shadow-sm">
-                        <input type="checkbox" name="use_cookbook"
+                        <input type="checkbox" name="use_cookbook" aria-label="Share recipe library with meal planner"
                             class="mt-1 rounded border-slate-300 text-blue-500 focus:ring-blue-500" {% if
                             prefs.data_context.use_cookbook !=False %}checked{% endif %}>
                         <div class="flex-1">
@@ -666,7 +672,7 @@
                     <!-- Meal History -->
                     <div
                         class="flex items-start gap-3 p-4 rounded-2xl bg-white border border-slate-100 group shadow-sm">
-                        <input type="checkbox" name="use_history"
+                        <input type="checkbox" name="use_history" aria-label="Share meal history with meal planner"
                             class="mt-1 rounded border-slate-300 text-blue-500 focus:ring-blue-500" {% if
                             prefs.data_context.use_history %}checked{% endif %}>
                         <div class="flex-1">
@@ -684,7 +690,7 @@
                                 <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Plans
                                     To
                                     Include:</span>
-                                <input type="number" name="history_depth" value="{{ prefs.history_depth or 10 }}"
+                                <input type="number" name="history_depth" aria-label="Past meals to include" value="{{ prefs.history_depth or 10 }}"
                                     min="1" max="100"
                                     class="w-16 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 font-bold">
                             </div>
@@ -785,12 +791,12 @@
                 </form>
 
                 <form action="/settings/data/delete" method="POST"
-                    onsubmit="return confirm('DANGER: This will wipe ALL your data (Pantry, Recipes, History, Ideas). Are you absolutely sure?');">
+                    onsubmit="return confirm('Reset pantry, recipes, calendar, groceries, history, and dietary preferences? Your account, conversations, and model/email settings will be kept. Download an export first.');">
                     <input type="hidden" name="target" value="all">
                     <button type="submit"
                         class="w-full bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700 transition shadow-lg shadow-red-200 flex items-center justify-center gap-2">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        <span>Wipe All Data</span>
+                        <span>Reset Kitchen Data</span>
                     </button>
                 </form>
             </div>
@@ -836,7 +842,7 @@
     </div>
 
     <!-- Account Tab -->
-    <div x-show="tab === 'account'" class="space-y-6">
+    <div x-show="tab === 'account'" class="space-y-6"><section class="glass rounded-2xl p-6"><h2 class="text-lg font-bold mb-3">Account security</h2><p class="text-sm text-slate-500 mb-4">Password changes and recovery revoke old sessions. You can also sign out every other device now.</p><form action="/settings/sessions/revoke" method="post" class="flex flex-wrap items-end gap-3"><label class="text-sm">Current password<input name="current_password" type="password" autocomplete="current-password" required class="block mt-2 bg-slate-50 border border-slate-200 rounded-xl p-3"></label><button class="workspace-button">Sign out other devices</button></form></section>
         <!-- Profile Update -->
         <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
             <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
@@ -846,22 +852,23 @@
             <form action="/settings/account/update" method="POST">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-500 mb-1">Display Name</label>
-                        <input type="text" name="name" value="{{ current_user.name }}" required
+                        <label for="profile_name" class="block text-xs font-semibold text-slate-500 mb-1">Display Name</label>
+                        <input type="text" id="profile_name" name="name" autocomplete="name" maxlength="120" value="{{ current_user.name }}" required
                             class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-500 mb-1">Email Address</label>
-                        <input type="email" name="email" value="{{ current_user.email }}" required
+                        <label for="profile_email" class="block text-xs font-semibold text-slate-500 mb-1">Email Address</label>
+                        <input type="email" id="profile_email" name="email" autocomplete="email" value="{{ current_user.email }}" required
                             class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                     <div class="md:col-span-2">
                         <label class="block text-xs font-semibold text-slate-500 mb-1">New Password
                             (Optional)</label>
-                        <input type="password" name="password" placeholder="Leave blank to keep current password"
+                        <input type="password" name="password" aria-label="New password" autocomplete="new-password" minlength="12" maxlength="256" placeholder="Leave blank to keep current password"
                             class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                 </div>
+                <div class="mb-5"><label for="account-current-password" class="block text-sm font-semibold mb-2">Current password</label><input id="account-current-password" type="password" name="current_password" autocomplete="current-password" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3"><p class="text-xs text-slate-500 mt-2">Required when changing your email or password. New passwords need at least 12 characters.</p></div>
                 <div class="flex justify-end">
                     <button type="submit"
                         class="bg-blue-600 text-white font-bold px-8 py-3 rounded-2xl hover:bg-blue-700 transition shadow-lg shadow-blue-200">
@@ -880,8 +887,9 @@
             <p class="text-red-700/70 text-sm mb-6">
                 Permanently delete your account and all associated data. This action is irreversible.
             </p>
-            <form action="/settings/account/delete" method="POST" class="flex gap-4 items-center">
-                <input type="text" name="confirmation" placeholder="Type DELETE to confirm" required
+            <form action="/settings/account/delete" method="POST" class="flex flex-wrap gap-4 items-center">
+                <input type="password" name="current_password" autocomplete="current-password" aria-label="Current password to delete account" placeholder="Current password" required class="w-full bg-white border border-red-200 rounded-xl px-4 py-3">
+                <input type="text" name="confirmation" aria-label="Type DELETE to confirm account deletion" placeholder="Type DELETE to confirm" required
                     class="flex-1 bg-white border border-red-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 text-red-600 placeholder-red-300">
                 <button type="submit"
                     class="bg-red-600 text-white font-bold px-6 py-3 rounded-xl hover:bg-red-700 transition shadow-lg shadow-red-200">

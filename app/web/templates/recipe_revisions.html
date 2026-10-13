@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="max-w-3xl mx-auto">
+  <a href="/library/view/{{ recipe.id }}" class="text-sm text-slate-500">← Back to recipe</a>
+  <h1 class="text-3xl font-bold mt-5">Recipe history</h1><p class="text-slate-500 mt-2 mb-6">{{ recipe.name }} · Current revision {{ recipe.revision }}. Up to 20 previous versions are kept.</p>
+  {% for previous in revisions %}
+  <details class="glass rounded-2xl p-5 mb-4"><summary class="cursor-pointer font-semibold">Revision {{ previous.revision | default(1) }} · {{ previous.name }} <span class="text-xs text-slate-500">{{ previous.updated_at | default('Original version', true) }}</span></summary>
+    <div class="grid md:grid-cols-2 gap-6 mt-5"><div><h2 class="font-bold mb-3">Ingredients</h2><ul class="list-disc pl-5 space-y-2 text-sm">{% for line in previous.ingredients %}<li>{{ line }}</li>{% endfor %}</ul></div><div><h2 class="font-bold mb-3">Instructions</h2><ol class="list-decimal pl-5 space-y-2 text-sm">{% for line in previous.instructions %}<li>{{ line }}</li>{% endfor %}</ol></div></div>
+    <p class="mt-4 text-sm whitespace-pre-wrap">{{ previous.notes | default('') }}</p>
+    <form method="post" class="mt-5" onsubmit="return confirm('Restore this version as a new revision? Your current version will be kept in history.')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ previous.revision | default(1) }}"><input type="hidden" name="current_revision" value="{{ recipe.revision }}"><button class="workspace-button">Restore this version</button></form>
+  </details>
+  {% else %}<div class="glass rounded-2xl p-8 text-slate-500">Previous versions will appear here when you save edits.</div>{% endfor %}
+</section>
+{% endblock %}

@@ -1,3 +1,6 @@
+from app.core.storage import path_exists
+from app.core.storage import read_json
+from app.core.storage import write_json
 import os
 import json
 import time
@@ -135,6 +138,7 @@ class GeminiProvider:
                 system_instruction=system_instruction
             )
         )
+        return response.text
     def upload_file(self, file_path, mime_type=None):
         if not file_path:
             raise ValueError("No file path provided")
@@ -348,6 +352,9 @@ class ModelManager:
         
         # Helper to get from original or current env
         def get_env(name):
+            allowed = {'GEMINI_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'XAI_API_KEY', 'EMAIL_SENDER', 'EMAIL_PASSWORD'}
+            if os.environ.get('ARBY_ALLOW_ENV_KEYS') != 'true' or name not in allowed:
+                return None
             if self.original_env and name in self.original_env:
                 val = self.original_env[name]
                 if val: return val
@@ -355,7 +362,7 @@ class ModelManager:
         
         # 1. Check for ${VAR} pattern - Explicit pointer
         import re
-        match = re.search(r'\$\{(.+?)\}', key_string)
+        match = re.fullmatch(r'\$\{([A-Z0-9_]+)\}', key_string)
         if match:
             env_name = match.group(1)
             val = get_env(env_name)
@@ -391,17 +398,15 @@ class ModelManager:
         return key_string
 
     def save_config(self, config):
-        with open(self.config_path, 'w') as f:
-            json.dump(config, f, indent=4)
+        write_json(self.config_path, config)
 
     def load_config(self):
-        if os.path.exists(self.config_path):
+        if path_exists(self.config_path):
             try:
-                with open(self.config_path, 'r') as f:
-                    data = json.load(f)
-                    if isinstance(data, dict):
-                        return data
-                    return {"custom_models": [], "hidden_ids": []}
+                data = read_json(self.config_path, None)
+                if isinstance(data, dict):
+                    return data
+                return {'custom_models': [], 'hidden_ids': []}
             except Exception as e:
                 print(f"DEBUG: Error loading model config at {self.config_path}: {e}")
                 return {"custom_models": [], "hidden_ids": []}
@@ -553,7 +558,7 @@ class ModelManager:
         provider = None
         
         if provider_name == 'custom':
-            api_key = target_model.get('api_key') or self.keys['openai']
+            api_key = target_model.get('api_key') or (self.keys['openai'] if not target_model.get('base_url') else None)
             base_url = target_model.get('base_url')
             if not api_key:
                  raise ValueError(f"No API Key found for custom model {model_id}")
@@ -604,6 +609,17 @@ class ModelManager:
         return status, display_msg
         
     def add_custom_model(self, model_id, name, provider, base_url=None, api_key=None):
+        import re
+        from urllib.parse import urlsplit
+        if not re.fullmatch(r'[A-Za-z0-9._:/-]{1,160}', model_id or ''):
+            raise ValueError('Use a model ID containing letters, numbers, dots, colons, underscores, slashes, or hyphens.')
+        if not name or len(name) > 160: raise ValueError('Enter a model name under 160 characters.')
+        if base_url:
+            url = urlsplit(base_url)
+            if url.scheme not in ('http', 'https') or not url.netloc or url.username or url.password or url.query or url.fragment:
+                raise ValueError('Use an HTTP(S) API base URL without credentials, query parameters, or fragments.')
+            if not api_key: raise ValueError('Enter a key for this custom endpoint. Other provider keys are not reused.')
+
         config = self.load_config()
         new_model = {"id": model_id, "name": name, "provider": provider}
         
@@ -784,7 +800,7 @@ class ModelManager:
         
         # CUSTOM PROVIDER LOGIC
         if provider_name == 'custom':
-            api_key = target_model.get('api_key') or self.keys['openai'] # Fallback to OpenAI key if not provided
+            api_key = target_model.get('api_key') or (self.keys['openai'] if not target_model.get('base_url') else None) # Fallback to OpenAI key if not provided
             base_url = target_model.get('base_url') # Can be None if standard OpenAI
             
             if not api_key:
@@ -801,6 +817,29 @@ class ModelManager:
         # 2. Call Provider
         print(f"Generating structured response using {model_id} via {provider_name}...")
         return provider.generate(model_id, system_instruction, user_prompt, files, schema=schema)
+
+    def generate_image(self, model_id, prompt, image_bytes, schema):
+        import base64
+        encoded = base64.b64encode(image_bytes).decode('ascii')
+        provider = self._get_provider_for_model(model_id)
+        if isinstance(provider, GeminiProvider):
+            response = provider.client.models.generate_content(model=model_id,
+                contents=[genai.types.Part.from_bytes(data=image_bytes, mime_type='image/jpeg'), prompt],
+                config={'response_mime_type':'application/json','response_schema':schema})
+            if not response.parsed: raise ValueError('The model could not read this photo. Try a clearer image or paste text.')
+            return response.parsed.model_dump()
+        if isinstance(provider, OpenAIProvider):
+            response = provider.client.beta.chat.completions.parse(model=model_id,
+                messages=[{'role':'user','content':[{'type':'text','text':prompt},{'type':'image_url','image_url':{'url':'data:image/jpeg;base64,'+encoded}}]}],response_format=schema)
+            if not response.choices[0].message.parsed: raise ValueError('The model could not read this photo.')
+            return response.choices[0].message.parsed.model_dump()
+        if isinstance(provider, AnthropicProvider):
+            response = provider.client.messages.create(model=model_id,max_tokens=8192,
+                tools=[{'name':'recipe','description':'Extract a recipe','input_schema':schema.model_json_schema()}],tool_choice={'type':'tool','name':'recipe'},
+                messages=[{'role':'user','content':[{'type':'image','source':{'type':'base64','media_type':'image/jpeg','data':encoded}},{'type':'text','text':prompt}]}])
+            for content in response.content:
+                if content.type == 'tool_use': return content.input
+        raise ValueError('This model does not support photo extraction. Choose a vision-capable model or paste text.')
 
     def upload_file(self, model_id, file_path, mime_type=None):
         """Uploads a file using the provider of the specified model (Gemini only currently)."""

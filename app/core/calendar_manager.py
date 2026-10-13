@@ -1,7 +1,10 @@
+from app.core.storage import path_exists
 import os
 import json
 import calendar
+import re
 from datetime import datetime, timedelta, date, time as dt_time
+from app.core.storage import read_json, write_json, transaction, delete_file
 
 class CalendarManager:
     def __init__(self, state_dir):
@@ -10,34 +13,34 @@ class CalendarManager:
         self.config_file = os.path.join(state_dir, 'schedule_config.json')
 
     def load_calendar(self):
-        if os.path.exists(self.calendar_file):
-            try:
-                with open(self.calendar_file, 'r') as f:
-                    data = json.load(f)
-                    if isinstance(data, dict):
-                        return data
-            except Exception as e:
-                print(f"DEBUG: Error loading calendar at {self.calendar_file}: {e}")
-        return {}
+        data = read_json(self.calendar_file, {})
+        if not isinstance(data, dict):
+            raise ValueError('Calendar data needs repair. The saved file has been preserved.')
+        return data
         
     def save_calendar(self, data):
         # Merge with existing? For now, we assume we load -> modify -> save
-        with open(self.calendar_file, 'w') as f:
-            json.dump(data, f, indent=4)
+        write_json(self.calendar_file, data)
             
+    @transaction('calendar_file')
     def update_calendar(self, new_plan_json):
         """
         Updates the calendar with a new generated plan.
         new_plan_json: dict { "YYYY-MM-DD": { "breakfast": "...", ... } }
         """
         calendar = self.load_calendar()
-        calendar.update(new_plan_json)
+        for day, meals in new_plan_json.items():
+            for meal_type, meal in meals.items():
+                self.validate_slot(day, meal_type)
+                calendar.setdefault(day, {})[meal_type] = meal
         self.save_calendar(calendar)
 
+    @transaction('calendar_file')
     def remove_meal(self, date_str, meal_type):
         """
         Removes a specific meal from a date in the calendar.
         """
+        self.validate_slot(date_str, meal_type)
         calendar = self.load_calendar()
         if date_str in calendar and meal_type in calendar[date_str]:
             del calendar[date_str][meal_type]
@@ -46,6 +49,7 @@ class CalendarManager:
                 del calendar[date_str]
             self.save_calendar(calendar)
 
+    @transaction('calendar_file')
     def remove_day(self, date_str):
         """Removes an entire day's entries from the calendar."""
         calendar = self.load_calendar()
@@ -53,16 +57,16 @@ class CalendarManager:
             del calendar[date_str]
             self.save_calendar(calendar)
 
+    @transaction('calendar_file')
     def migrate_active_plan_if_needed(self):
         """
         Migrates legacy active_plan.json into calendar.json if present,
         ensuring all existing meals are preserved in the single source of truth.
         """
         active_plan_path = os.path.join(self.state_dir, 'active_plan.json')
-        if os.path.exists(active_plan_path):
+        if path_exists(active_plan_path):
             try:
-                with open(active_plan_path, 'r') as f:
-                    plan = json.load(f)
+                plan = read_json(active_plan_path, None)
                 calendar = self.load_calendar()
                 changed = False
                 for day in plan.get('days', []):
@@ -71,7 +75,7 @@ class CalendarManager:
                         continue
                     if date_str not in calendar:
                         calendar[date_str] = {}
-                    for mt in ['breakfast', 'lunch', 'dinner']:
+                    for mt in self.meal_slots():
                         meal = day.get(mt)
                         if meal and isinstance(meal, dict) and meal.get('name'):
                             if mt not in calendar[date_str]:
@@ -88,19 +92,44 @@ class CalendarManager:
                                 changed = True
                 if changed:
                     self.save_calendar(calendar)
-                archived_path = os.path.join(self.state_dir, 'active_plan.json.migrated')
-                if os.path.exists(archived_path):
-                    os.remove(archived_path)
-                os.replace(active_plan_path, archived_path)
+                archived_path = os.path.join(self.state_dir, 'active_plan_archive.json')
+                write_json(archived_path,plan)
+                delete_file(active_plan_path)
                 print(f"Migrated active_plan.json to calendar.json in {self.state_dir}")
             except Exception as e:
                 print(f"Error migrating active_plan.json: {e}")
 
+    def meal_slots(self):
+        return read_json(self.config_file, {}).get('meal_slots', ['breakfast','lunch','dinner','snack'])
+
+    def save_slots(self, slots):
+        if not 1 <= len(slots) <= 12 or len(set(slots)) != len(slots) or any(not re.fullmatch(r'[a-z][a-z0-9 _-]{0,29}', s) for s in slots):
+            raise ValueError('Choose 1–12 unique meal names using letters, numbers, spaces, or hyphens.')
+        used = {key for meals in self.load_calendar().values() for key in meals}
+        if used - set(slots):
+            raise ValueError('Keep slots with existing meals: ' + ', '.join(sorted(used - set(slots))))
+        self.save_config({**self.load_config(), 'meal_slots':slots})
+
+    def validate_slot(self, date_str, meal_type):
+        try:
+            if date.fromisoformat(date_str).isoformat() != date_str:
+                raise ValueError()
+        except (ValueError, TypeError):
+            raise ValueError('Choose a valid calendar date.')
+        if meal_type not in self.meal_slots():
+            raise ValueError('Choose a configured meal slot in Calendar → Planning tools.')
+
+    @transaction('calendar_file')
     def set_meal(self, date_str, meal_type, meal_data):
         """
         Sets or updates an individual meal slot.
         meal_data can be a dict or string name.
         """
+        self.validate_slot(date_str, meal_type)
+        if not isinstance(meal_data, (str, dict)):
+            raise ValueError('Enter a meal name or recipe.')
+        if not (meal_data if isinstance(meal_data, str) else meal_data.get('name', '')).strip():
+            raise ValueError('Enter a meal name.')
         calendar = self.load_calendar()
         if date_str not in calendar:
             calendar[date_str] = {}
@@ -109,12 +138,17 @@ class CalendarManager:
         elif isinstance(meal_data, dict):
             if "completed" not in meal_data:
                 meal_data["completed"] = False
+        if not isinstance(meal_data['completed'], bool):
+            raise ValueError('Completed must be true or false.')
         calendar[date_str][meal_type] = meal_data
         self.save_calendar(calendar)
         return True
 
+    @transaction('calendar_file')
     def swap_meals(self, date1, meal_type1, date2, meal_type2):
         """Swaps two meal slots between dates/types."""
+        self.validate_slot(date1, meal_type1)
+        self.validate_slot(date2, meal_type2)
         calendar = self.load_calendar()
         meal1 = calendar.get(date1, {}).get(meal_type1)
         meal2 = calendar.get(date2, {}).get(meal_type2)
@@ -140,30 +174,28 @@ class CalendarManager:
         self.save_calendar(calendar)
         return True
 
+    @transaction('calendar_file')
     def mark_meal_completed(self, date_str, meal_type, completed=True):
         """Marks a meal slot as completed (cooked) and logs to history."""
+        self.validate_slot(date_str, meal_type)
+        if not isinstance(completed, bool):
+            raise ValueError('Completed must be true or false.')
         calendar = self.load_calendar()
         if date_str in calendar and meal_type in calendar[date_str]:
             meal = calendar[date_str][meal_type]
             if isinstance(meal, dict):
+                was_completed = meal.get('completed', False)
                 meal['completed'] = completed
                 self.save_calendar(calendar)
-                if completed:
+                if completed and not was_completed:
                     self._log_meal_to_history(date_str, meal_type, meal)
                 return True
         return False
 
     def _log_meal_to_history(self, date_str, meal_type, meal):
         history_path = os.path.join(self.state_dir, 'history.json')
-        history = []
-        if os.path.exists(history_path):
-            try:
-                with open(history_path, 'r') as f:
-                    data = json.load(f)
-                    if isinstance(data, list):
-                        history = data
-            except:
-                history = []
+        history = read_json(history_path, [])
+        if not isinstance(history, list): raise ValueError('Meal history needs repair. The saved file has been preserved.')
 
         entry = {
             "date": datetime.now().strftime("%Y-%m-%d"),
@@ -179,12 +211,12 @@ class CalendarManager:
                 "instructions": meal.get('instructions', [])
             }]
         }
+        already_logged = any(m.get('scheduled_date') == date_str and m.get('meal_type') == meal_type and m.get('name') == meal.get('name') for h in history for m in h.get('meals', []))
+        if already_logged:
+            return
         history.append(entry)
-        if len(history) > 100:
-            history = history[-100:]
         try:
-            with open(history_path, 'w') as f:
-                json.dump(history, f, indent=4)
+            write_json(history_path, history)
         except Exception as e:
             print(f"Error logging meal to history: {e}")
 
@@ -206,7 +238,7 @@ class CalendarManager:
         elif isinstance(start_date, datetime):
             start_date = start_date.date()
 
-        end_date = start_date + timedelta(days=days_ahead)
+        end_date = start_date + timedelta(days=days_ahead) if days_ahead is not None else None
 
         upcoming = []
         sorted_dates = sorted(calendar.keys())
@@ -215,14 +247,14 @@ class CalendarManager:
                 d_obj = datetime.strptime(d_str, "%Y-%m-%d").date()
             except:
                 continue
-            if d_obj < start_date or d_obj > end_date:
+            if d_obj < start_date or (end_date is not None and d_obj > end_date):
                 continue
 
             day_data = calendar[d_str]
             if not isinstance(day_data, dict):
                 continue
 
-            for mt in ['breakfast', 'lunch', 'dinner']:
+            for mt in self.meal_slots():
                 meal = day_data.get(mt)
                 if meal and isinstance(meal, dict) and meal.get('name'):
                     upcoming.append({
@@ -246,12 +278,12 @@ class CalendarManager:
         return upcoming
 
     def load_config(self):
-        if os.path.exists(self.config_file):
+        if path_exists(self.config_file):
             try:
-                with open(self.config_file, 'r') as f:
-                    data = json.load(f)
-                    if isinstance(data, dict):
-                        return data
+                data = read_json(self.config_file, None)
+                if isinstance(data, dict):
+                    data['schedule_enabled'] = False
+                    return data
             except Exception as e:
                 print(f"DEBUG: Error loading schedule config at {self.config_file}: {e}")
         # Default fallback
@@ -267,8 +299,7 @@ class CalendarManager:
         }
     
     def save_config(self, config):
-        with open(self.config_file, 'w') as f:
-            json.dump(config, f, indent=4)
+        write_json(self.config_file, config)
 
     def get_next_run_dt(self):
         """Calculates the next run datetime based on current config."""
@@ -352,23 +383,17 @@ class CalendarManager:
         # 2. Load History (Past Source)
         history_events = {}
         history_path = os.path.join(self.state_dir, 'history.json')
-        if os.path.exists(history_path):
+        if path_exists(history_path):
             try:
-                with open(history_path, 'r') as f:
-                    hist_data = json.load(f)
-                    for entry in hist_data:
-                        for m in entry.get('meals', []):
-                            d = m.get('scheduled_date')
-                            mt = m.get('meal_type')
-                            if d and mt:
-                                if d not in history_events: history_events[d] = {}
-                                # Store as rich object
-                                history_events[d][mt] = {
-                                    "name": m.get('name'),
-                                    "recipe_id": m.get('recipe_id'),
-                                    "source": m.get('source'),
-                                    "rating": m.get('rating')
-                                }
+                hist_data = read_json(history_path, None)
+                for entry in hist_data:
+                    for m in entry.get('meals', []):
+                        d = m.get('scheduled_date')
+                        mt = m.get('meal_type')
+                        if d and mt:
+                            if d not in history_events:
+                                history_events[d] = {}
+                            history_events[d][mt] = {'name': m.get('name'), 'recipe_id': m.get('recipe_id'), 'source': m.get('source'), 'rating': m.get('rating')}
             except Exception as e:
                 print(f"Error loading history for calendar: {e}")
         
@@ -425,14 +450,14 @@ class CalendarManager:
             # SOURCE SELECTION
             if date_obj < today:
                 # Past -> History
-                raw_content = history_events.get(date_str, {})
+                raw_content = {**history_events.get(date_str, {}), **calendar_events.get(date_str, {})}
             else:
                 # Future/Today -> Calendar
                 raw_content = calendar_events.get(date_str, {})
             
             # NORMALIZATION 
             content = {}
-            for mt in ['breakfast', 'lunch', 'dinner']:
+            for mt in self.meal_slots():
                 if mt in raw_content:
                     val = raw_content[mt]
                     if isinstance(val, str):
@@ -530,7 +555,7 @@ class CalendarManager:
 
     def active_plan_exists(self):
         """Checks if there are upcoming meals scheduled in calendar.json or legacy active_plan."""
-        if os.path.exists(os.path.join(self.state_dir, 'active_plan.json')):
+        if path_exists(os.path.join(self.state_dir, 'active_plan.json')):
             return True
         return len(self.get_upcoming_meals(date.today(), days_ahead=30)) > 0
 
@@ -556,7 +581,7 @@ class CalendarManager:
                 dates = [datetime.strptime(d, "%Y-%m-%d").date() for d in calendar.keys()]
                 if dates:
                     last_date = max(dates)
-                    return last_date + timedelta(days=1)
+                    return max(today + timedelta(days=1), last_date + timedelta(days=1))
             except Exception as e:
                 print(f"Error finding last meal: {e}")
                 

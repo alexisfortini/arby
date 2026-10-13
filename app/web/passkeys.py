@@ -1,0 +1,120 @@
+"""WebAuthn with server-side, expiring, single-use challenges."""
+import hashlib
+import json
+import os
+import secrets
+import time
+from urllib.parse import urlsplit
+from flask import Blueprint, request, jsonify, session, render_template, redirect, flash
+from flask_login import current_user, login_required, login_user
+from webauthn import generate_registration_options, verify_registration_response, generate_authentication_options, verify_authentication_response, options_to_json, base64url_to_bytes
+from webauthn.helpers import bytes_to_base64url
+from webauthn.helpers.structs import AuthenticatorSelectionCriteria, ResidentKeyRequirement, UserVerificationRequirement, PublicKeyCredentialDescriptor
+from app.core.storage import read_json, write_json, file_lock
+
+def install_passkeys(app,user_manager,base_dir):
+    bp = Blueprint('passkeys',__name__)
+    keys_path = os.path.join(base_dir,'state','passkeys.json')
+    challenges_path = os.path.join(base_dir,'state','passkey_challenges.json')
+
+    def origin():
+        value = os.environ.get('ARBY_PUBLIC_URL') or 'http://127.0.0.1:5005'
+        parsed = urlsplit(value)
+        if parsed.scheme != 'https' and parsed.hostname not in ('127.0.0.1','localhost'):
+            raise ValueError('Passkeys require HTTPS. Open the cloud app to use them.')
+        return value.rstrip('/'),parsed.hostname
+
+    def issue(kind,challenge,identity=None):
+        with file_lock(challenges_path):
+            rows = {k:v for k,v in read_json(challenges_path,{}).items() if v['expires']>time.time()}
+            nonce = secrets.token_urlsafe(32)
+            if len(rows)>2000: raise ValueError('Too many sign-in requests. Try again shortly.')
+            rows[nonce] = {'kind':kind,'challenge':bytes_to_base64url(challenge),'user':identity,'expires':time.time()+300,
+                           'version':current_user.auth_version if current_user.is_authenticated else None}
+            write_json(challenges_path,rows)
+            session['passkey_challenge']=nonce
+
+    def consume(kind):
+        nonce = session.pop('passkey_challenge',None)
+        with file_lock(challenges_path):
+            rows = read_json(challenges_path,{})
+            row = rows.pop(nonce,None); write_json(challenges_path,rows)
+        if not row or row['expires'] < time.time() or row['kind'] != kind:
+            raise ValueError('This passkey request expired. Start again.')
+        return row
+
+    @bp.get('/settings/security')
+    @login_required
+    def security_page():
+        keys = [dict(id=key,name=row['name'],created=row['created']) for key,row in read_json(keys_path,{}).items() if row['user']==current_user.id]
+        from app.web.recovery import recovery_status
+        return render_template('security_settings.html',passkeys=keys,recovery_ready=recovery_status(base_dir),mail_configured=bool(read_json(os.path.join(base_dir,'state','recovery_mail.json'),{}).get('password')))
+
+    @bp.post('/api/passkeys/register/options')
+    @login_required
+    def register_options():
+        data=request.get_json() or {}
+        if not user_manager.verify_login(current_user.email,data.get('password')): raise ValueError('Enter your current password to add a passkey.')
+        _,rp=origin()
+        keys = read_json(keys_path,{})
+        existing=[PublicKeyCredentialDescriptor(id=base64url_to_bytes(row['credential_id'])) for row in keys.values() if row['user']==current_user.id]
+        if len(existing)>=10: raise ValueError('Remove an old passkey before adding more than ten.')
+        options=generate_registration_options(rp_id=rp,rp_name='Arby',user_id=current_user.id.encode(),user_name=current_user.email,
+            user_display_name=current_user.name,exclude_credentials=existing,
+            authenticator_selection=AuthenticatorSelectionCriteria(resident_key=ResidentKeyRequirement.REQUIRED,user_verification=UserVerificationRequirement.REQUIRED))
+        issue('register',options.challenge,current_user.id)
+        return jsonify(json.loads(options_to_json(options)))
+
+    @bp.post('/api/passkeys/register/verify')
+    @login_required
+    def register_verify():
+        row=consume('register'); data=request.get_json() or {}; expected,rp=origin()
+        if row['user'] != current_user.id or row['version'] != current_user.auth_version: raise ValueError('Your account changed. Start again.')
+        try:
+            verified=verify_registration_response(credential=data.get('credential'),expected_challenge=base64url_to_bytes(row['challenge']),expected_rp_id=rp,expected_origin=expected,require_user_verification=True)
+        except Exception: raise ValueError('Passkey verification failed. Use the same browser and try again.')
+        with file_lock(keys_path):
+            keys=read_json(keys_path,{}); identifier=hashlib.sha256(verified.credential_id).hexdigest()
+            if identifier in keys: raise ValueError('This passkey is already registered.')
+            keys[identifier]={'user':current_user.id,'credential_id':bytes_to_base64url(verified.credential_id),'public_key':bytes_to_base64url(verified.credential_public_key),'sign_count':verified.sign_count,'name':str(data.get('name') or 'My passkey')[:80],'created':time.strftime('%Y-%m-%d')}
+            write_json(keys_path,keys)
+        return jsonify(status='ok')
+
+    @bp.post('/api/passkeys/login/options')
+    def login_options():
+        _,rp=origin()
+        options=generate_authentication_options(rp_id=rp,user_verification=UserVerificationRequirement.REQUIRED)
+        issue('login',options.challenge)
+        return jsonify(json.loads(options_to_json(options)))
+
+    @bp.post('/api/passkeys/login/verify')
+    def login_verify():
+        row=consume('login'); data=request.get_json() or {}; expected,rp=origin()
+        credential=data.get('credential',{})
+        try: identifier=hashlib.sha256(base64url_to_bytes(credential.get('id',''))).hexdigest()
+        except Exception: raise ValueError('This passkey could not be read.')
+        with file_lock(keys_path):
+            keys=read_json(keys_path,{}); key=keys.get(identifier)
+            if not key: raise ValueError('This passkey is not registered with Arby.')
+            user=user_manager.get_user(key['user'])
+            if not user: raise ValueError('This account is no longer available.')
+            try:
+                verified=verify_authentication_response(credential=credential,expected_challenge=base64url_to_bytes(row['challenge']),expected_rp_id=rp,expected_origin=expected,
+                    credential_public_key=base64url_to_bytes(key['public_key']),credential_current_sign_count=key['sign_count'],require_user_verification=True)
+            except Exception: raise ValueError('Passkey verification failed. Try again or sign in with your password.')
+            key['sign_count']=verified.new_sign_count; write_json(keys_path,keys)
+        session.clear(); login_user(user,remember=False)
+        return jsonify(status='ok',url='/')
+
+    @bp.post('/settings/security/passkey/remove')
+    @login_required
+    def remove():
+        if not user_manager.verify_login(current_user.email,request.form.get('password')): raise ValueError('Enter your current password to remove a passkey.')
+        with file_lock(keys_path):
+            keys=read_json(keys_path,{}); key=request.form.get('id')
+            if key in keys and keys[key]['user']==current_user.id:
+                del keys[key]; write_json(keys_path,keys)
+        flash('Passkey removed. Password sign-in is still available.','success')
+        return redirect('/settings/security')
+
+    app.register_blueprint(bp)

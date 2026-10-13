@@ -1,0 +1,16 @@
+.git
+.venv
+venv
+__pycache__
+**/__pycache__
+*.pyc
+*.log
+.env
+.env.*
+state
+.codex
+.agents
+.aws
+.idea
+.vscode
+node_modules

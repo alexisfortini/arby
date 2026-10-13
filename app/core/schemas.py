@@ -1,8 +1,13 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # Pydantic Schemas for Structured Output
 class MealDetail(BaseModel):
     name: str
+    servings: float = Field(default=2, gt=0, le=1000)
+    prep_minutes: int = Field(default=0, ge=0, le=10080)
+    cook_minutes: int = Field(default=0, ge=0, le=10080)
+    notes: str = ''
+    tags: list[str] = []
     description: str | None = None
     ingredients: list[str] = []
     instructions: list[str] = []
@@ -21,6 +26,15 @@ class DayPlan(BaseModel):
 class WeeklyPlan(BaseModel):
     days: list[DayPlan]
     shopping_list: list[str] = []
+    summary_message: str
+
+class ScheduledRecipe(BaseModel):
+    date: str
+    meal_type: str
+    recipe: MealDetail
+
+class FlexiblePlan(BaseModel):
+    meals: list[ScheduledRecipe] = Field(max_length=84)
     summary_message: str
 
 class PantryRecommendations(BaseModel):

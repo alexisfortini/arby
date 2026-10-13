@@ -1,13 +1,14 @@
+from app.core.storage import path_exists, delete_file
+from app.core.storage import read_text, write_text
 import os
 import json
 import sys
 from datetime import datetime, timedelta, date, time as dt_time
-from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, session, Response, stream_with_context
+from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, session, Response, stream_with_context, g
 from functools import wraps
 from dotenv import load_dotenv
 import re
 import threading
-import schedule
 import schedule
 import time
 import subprocess
@@ -24,12 +25,13 @@ from app.core.agent import ArbyAgent
 from app.core.inventory_manager import InventoryManager
 from app.core.review_manager import ReviewManager
 from app.core.user_manager import UserManager, User
+from app.web.security import install_security
+from app.web.recovery import install_recovery
+from app.core.storage import write_json, read_json, file_lock
 
 load_dotenv()
 
 app = Flask(__name__)
-# Secret key needed for flash messages
-app.secret_key = os.environ.get("FLASK_SECRET", "dev-secret-key-change-me")
 
 # --- AUTH SETUP ---
 login_manager = LoginManager()
@@ -38,10 +40,20 @@ login_manager.login_view = 'login'
 
 base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../'))
 user_manager = UserManager(base_dir)
+install_security(app, base_dir)
+install_recovery(app, user_manager)
 
 @login_manager.user_loader
 def load_user(user_id):
-    return user_manager.get_user(user_id)
+    identity, _, version = user_id.partition(':')
+    user = user_manager.get_user(identity)
+    return user if user and str(user.auth_version) == (version or '0') else None
+
+@login_manager.unauthorized_handler
+def authentication_required():
+    if request.path.startswith('/api/') or request.is_json or request.accept_mimetypes.best == 'application/json':
+        return jsonify(status='error', message='Sign in again to continue.', reply='Sign in again to continue.', login_url=url_for('login')), 401
+    return redirect(url_for('login', next=request.full_path))
 
 # Set session duration (30 days)
 app.config['REMEMBER_COOKIE_DURATION'] = timedelta(days=30)
@@ -61,14 +73,17 @@ def inject_version():
     except:
         git_hash = "local"
         
-    return dict(app_version="v1.0.17", git_hash=git_hash)
+    return dict(app_version="v1.0.18", git_hash=git_hash)
 
 # --- DYNAMIC AGENT HELPER ---
 def get_agent():
     if not current_user.is_authenticated:
         return None
     # Provide a user-scoped agent
-    return ArbyAgent(base_dir, user_id=current_user.id, original_env=original_env)
+    if 'arby_agent' not in g:
+        owner, _ = app.extensions['kitchen_selection']()
+        g.arby_agent = ArbyAgent(base_dir, user_id=current_user.id, original_env=original_env, kitchen_id=owner)
+    return g.arby_agent
 
 # --- AUTH ROUTES ---
 @app.route('/login', methods=['GET', 'POST'])
@@ -79,8 +94,12 @@ def login():
         remember = 'remember' in request.form
         user = user_manager.verify_login(email, password)
         if user:
+            session.clear()
             login_user(user, remember=remember)
-            return redirect('/')
+            target = request.form.get('next', '')
+            if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(c) < 32 for c in target):
+                target = '/'
+            return redirect(target)
         else:
             flash('Invalid email or password', 'error')
     return render_template('login.html')
@@ -97,16 +116,17 @@ def register():
         reg_secret = os.environ.get("REGISTRATION_SECRET")
         if reg_secret and secret_key != reg_secret:
             flash('Invalid registration key', 'error')
-            return render_template('signup.html')
+            return render_template('signup.html', registration_key_required=bool(os.environ.get('REGISTRATION_SECRET')))
         
         user, error = user_manager.create_user(name, email, password)
         if user:
+            session.clear()
             login_user(user)
             flash('Welcome to Arby!', 'success')
             return redirect('/')
         else:
             flash(error, 'error')
-    return render_template('signup.html')
+    return render_template('signup.html', registration_key_required=bool(os.environ.get('REGISTRATION_SECRET')))
 
 # --- ADMIN ACCESS ---
 def admin_required(f):
@@ -122,14 +142,16 @@ def admin_required(f):
 def admin_login():
     if request.method == 'POST':
         password = request.form.get('password')
-        if password == os.environ.get("ADMIN_PASSWORD"):
+        import secrets
+        configured_password = os.environ.get('ADMIN_PASSWORD')
+        if configured_password and password and secrets.compare_digest(password.encode('utf-8'), configured_password.encode('utf-8')):
             session['is_admin'] = True
             return redirect(url_for('admin_dashboard'))
         else:
             flash('Invalid administrator password', 'error')
     return render_template('admin_login.html')
 
-@app.route('/admin/logout')
+@app.route('/admin/logout', methods=['POST'])
 def admin_logout():
     session.pop('is_admin', None)
     return redirect(url_for('login'))
@@ -177,10 +199,11 @@ def admin_set_limit(user_id):
         flash(f'Limit update failed', 'error')
     return redirect(url_for('admin_dashboard'))
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])
 @login_required
 def logout():
     logout_user()
+    session.clear()
     return redirect(url_for('login'))
 
 @app.route('/manifest.json')
@@ -243,10 +266,9 @@ def inject_common_data():
     # Load Prefs
     pref_path = agent.pref_file
     prefs = {}
-    if os.path.exists(pref_path):
+    if path_exists(pref_path):
         try:
-            with open(pref_path, 'r') as f:
-                prefs = json.load(f)
+            prefs = read_json(pref_path, None)
         except:
             pass
     
@@ -256,10 +278,9 @@ def inject_common_data():
             
     # Load Ideas
     current_ideas = ""
-    if os.path.exists(agent.ideas_file):
+    if path_exists(agent.ideas_file):
         try:
-            with open(agent.ideas_file, 'r') as f:
-                current_ideas = f.read().strip()
+            current_ideas = read_text(agent.ideas_file).strip()
         except:
             pass
             
@@ -325,9 +346,8 @@ def index():
         # Load Prefs for modal
         pref_path = agent.pref_file
         prefs = {}
-        if os.path.exists(pref_path):
-            with open(pref_path, 'r') as f:
-                prefs = json.load(f)
+        if path_exists(pref_path):
+            prefs = read_json(pref_path, None)
 
         # Defaults to prevent Jinja errors
         if 'data_context' not in prefs:
@@ -348,11 +368,20 @@ def index():
 
         # Recipe Ideas for modal
         current_ideas = ""
-        if os.path.exists(agent.ideas_file):
-            with open(agent.ideas_file, 'r') as f:
-                current_ideas = f.read().strip()
+        if path_exists(agent.ideas_file):
+            current_ideas = read_text(agent.ideas_file).strip()
 
         active_plan_exists = agent.calendar_manager.active_plan_exists()
+        next_meal = next((meal for meal in agent.calendar_manager.get_upcoming_meals(days_ahead=None)
+                          if not meal.get('completed')), None)
+        if next_meal:
+            meal_date = next_meal['date_obj']
+            next_meal['day_label'] = ('Today' if meal_date == date.today() else
+                                      'Tomorrow' if meal_date == date.today() + timedelta(days=1) else
+                                      meal_date.strftime('%a, %b %d'))
+            details = next_meal['meal']
+            next_meal['total_minutes'] = sum(value for key in ('prep_minutes', 'cook_minutes')
+                                             if isinstance((value := details.get(key)), (int, float)) and value > 0)
 
         return render_template('index.html', 
                                next_run=next_run_str, 
@@ -362,6 +391,7 @@ def index():
                                default_start_date=default_start_iso,
                                schedule_enabled=schedule_enabled,
                                active_plan_exists=active_plan_exists,
+                               next_meal=next_meal,
                                run_day=config.get('run_day', 'Sunday'),
                                run_time=config.get('run_time', '10:00'),
                                duration_days=config.get('duration_days', 4),
@@ -376,13 +406,18 @@ def index():
         import traceback
         error_details = traceback.format_exc()
         print(f"CRITICAL DASHBOARD ERROR: {e}\n{error_details}")
-        return f"Arby Dashboard Error: {str(e)}<br><br><pre>{error_details}</pre>", 500
+        return render_template('error.html', message='The dashboard could not load. Your saved data has been preserved. Please report this issue.', status=500), 500
 
 
 @app.route('/health')
 def health_check():
-    """Simple health check for monitoring scripts."""
-    return {"status": "healthy", "version": "1.0.0"}
+    """Confirm application version and access to persistent account storage."""
+    try:
+        if not isinstance(read_json(user_manager.users_file, None), list):
+            raise ValueError('Account store unavailable.')
+    except Exception:
+        return {"status": "unavailable", "version": "1.0.18"}, 503
+    return {"status": "healthy", "version": "1.0.18"}
 
 @app.route('/settings', methods=['GET', 'POST'])
 @login_required
@@ -401,9 +436,8 @@ def settings_page():
         try:
             pref_path = agent.pref_file
             prefs = {}
-            if os.path.exists(pref_path):
-                with open(pref_path, 'r') as f:
-                    prefs = json.load(f)
+            if path_exists(pref_path):
+                prefs = read_json(pref_path, None)
             
             if 'api_keys' not in prefs:
                 prefs['api_keys'] = {}
@@ -425,8 +459,7 @@ def settings_page():
                     if k in prefs['api_keys']:
                         del prefs['api_keys'][k]
             
-            with open(pref_path, 'w') as f:
-                json.dump(prefs, f, indent=4)
+            write_json(pref_path, prefs)
                 
             flash("Settings updated! API keys are now stored in your private preferences.", "success")
         except Exception as e:
@@ -440,9 +473,8 @@ def settings_page():
     # Load Preferences
     pref_path = agent.pref_file
     prefs = {}
-    if os.path.exists(pref_path):
-        with open(pref_path, 'r') as f:
-            prefs = json.load(f)
+    if path_exists(pref_path):
+        prefs = read_json(pref_path, None)
     
     # Default data context if missing
     if 'data_context' not in prefs:
@@ -469,8 +501,8 @@ def settings_page():
     # API Key Context for UI
     system_env = {}
     env_path = os.path.join(base_dir, '.env')
-    if os.path.exists(env_path):
-        with open(env_path, 'r') as f:
+    if path_exists(env_path):
+        with open(env_path, 'r', encoding='utf-8') as f:
             for line in f:
                 if '=' in line and not line.startswith('#'):
                     k, v = line.split('=', 1)
@@ -523,9 +555,8 @@ def settings_page():
 
     # Recipe Ideas for Data Tab
     current_ideas = ""
-    if os.path.exists(agent.ideas_file):
-        with open(agent.ideas_file, 'r') as f:
-            current_ideas = f.read().strip()
+    if path_exists(agent.ideas_file):
+        current_ideas = read_text(agent.ideas_file).strip()
 
     return render_template('settings.html', 
         display_keys=display_keys,
@@ -535,7 +566,7 @@ def settings_page():
         env_file_path=os.path.join(base_dir, '.env'),
         prefs=prefs,
         current_ideas=current_ideas,
-        active_tab=request.args.get('tab', 'models'),
+        active_tab=request.args.get('tab', 'models') if request.args.get('tab', 'models') in ('models', 'data', 'system', 'account', 'notifications') else 'models',
         user=current_user
     )
 
@@ -549,9 +580,8 @@ def update_preferences():
     agent = get_agent()
     pref_path = agent.pref_file
     prefs = {}
-    if os.path.exists(pref_path):
-        with open(pref_path, 'r') as f:
-            prefs = json.load(f)
+    if path_exists(pref_path):
+        prefs = read_json(pref_path, None)
             
     # Update Data Context
     prefs['data_context'] = {
@@ -571,11 +601,9 @@ def update_preferences():
     # Update Recipes Ideas
     if 'ideas' in request.form:
         ideas = request.form.get('ideas', '')
-        with open(agent.ideas_file, 'w') as f:
-            f.write(ideas.strip())
+        write_text(agent.ideas_file, ideas.strip())
             
-    with open(pref_path, 'w') as f:
-        json.dump(prefs, f, indent=4)
+    write_json(pref_path, prefs)
         
     flash("Chef's Brain updated!", "success")
     return redirect('/settings?tab=data')
@@ -592,48 +620,50 @@ def delete_data():
              flash("Pantry has been cleared.", "success")
         elif target == 'library':
              # Clear recipes file
-             with open(agent.cookbook_manager.recipes_file, 'w') as f:
-                 json.dump([], f)
+             write_json(agent.cookbook_manager.cookbook_file, [])
              flash("Library has been cleared.", "success")
         elif target == 'history':
              agent.clear_history()
              flash("Meal history has been cleared.", "success")
         elif target == 'calendar':
-             agent.calendar_manager.save_calendar({})
+             past = {day: meals for day, meals in agent.calendar_manager.load_calendar().items() if day < date.today().isoformat()}
+             agent.calendar_manager.save_calendar(past)
              # Also clear active plan and draft to sync dashboard
              active_path = os.path.join(agent.user_state_dir, 'active_plan.json')
              draft_path = os.path.join(agent.user_state_dir, 'current_draft.json')
-             if os.path.exists(active_path): os.remove(active_path)
-             if os.path.exists(draft_path): os.remove(draft_path)
-             flash("Current meal plan has been wiped.", "success")
+             if path_exists(active_path): delete_file(active_path)
+             if path_exists(draft_path): delete_file(draft_path)
+             flash("Upcoming meals cleared. Past calendar entries and history were kept.", "success")
         elif target == 'ideas_prefs':
              # Clear Ideas
-             with open(agent.ideas_file, 'w') as f:
-                 f.write("")
+             write_text(agent.ideas_file, '')
              # Reset Preferences
-             with open(agent.pref_file, 'w') as f:
-                 json.dump({}, f)
+             saved_prefs = read_json(agent.pref_file, {})
+             write_json(agent.pref_file, {key: value for key, value in saved_prefs.items() if key in ('api_keys', 'email_settings')})
              flash("Meal ideas and preferences have been reset.", "success")
         elif target == 'all':
              agent.inventory_manager.save_inventory([])
-             with open(agent.cookbook_manager.recipes_file, 'w') as f:
-                 json.dump([], f)
+             write_json(agent.cookbook_manager.cookbook_file, [])
              agent.clear_history()
              agent.calendar_manager.save_calendar({})
              
              # Clear Ideas/Prefs
-             with open(agent.ideas_file, 'w') as f:
-                 f.write("")
-             with open(agent.pref_file, 'w') as f:
-                 json.dump({}, f)
+             write_text(agent.ideas_file, '')
+             saved_prefs = read_json(agent.pref_file, {})
+             write_json(agent.pref_file, {key: value for key, value in saved_prefs.items() if key in ('api_keys', 'email_settings')})
 
              # Clear Plan Files
              active_path = os.path.join(agent.user_state_dir, 'active_plan.json')
              draft_path = os.path.join(agent.user_state_dir, 'current_draft.json')
-             if os.path.exists(active_path): os.remove(active_path)
-             if os.path.exists(draft_path): os.remove(draft_path)
+             if path_exists(active_path): delete_file(active_path)
+             if path_exists(draft_path): delete_file(draft_path)
 
-             flash("ALL data has been wiped.", "success")
+             agent.save_custom_groceries([])
+             write_json(os.path.join(agent.user_state_dir, 'kitchen_progress.json'), {})
+             write_json(os.path.join(agent.user_state_dir, 'recipe_revisions.json'), {})
+             write_json(os.path.join(agent.user_state_dir, 'recipe_trash.json'), [])
+             write_json(os.path.join(agent.user_state_dir, 'workspace_undo.json'), None)
+             flash("Kitchen data reset. Your account, conversations, and model/email settings were kept.", "success")
         else:
             flash("Invalid deletion target.", "error")
             
@@ -648,6 +678,9 @@ def update_account():
     name = request.form.get('name')
     email = request.form.get('email')
     password = request.form.get('password')
+    if (password or (email or '').strip().casefold() != current_user.email.casefold()) and not user_manager.verify_login(current_user.email, request.form.get('current_password')):
+        flash('Enter your current password to change your email or password.', 'error')
+        return redirect('/settings?tab=account')
     
     if not name or not email:
         flash("Name and Email are required.", "error")
@@ -664,9 +697,24 @@ def update_account():
         
     return redirect('/settings?tab=account')
 
+@app.route('/settings/sessions/revoke', methods=['POST'])
+@login_required
+def revoke_account_sessions():
+    if not user_manager.verify_login(current_user.email, request.form.get('current_password', '')):
+        flash('Enter your current password to sign out other devices.', 'error')
+        return redirect('/settings?tab=account')
+    user = user_manager.revoke_sessions(current_user.id)
+    session.clear()
+    login_user(user)
+    flash('Other devices have been signed out. This device is still signed in.', 'success')
+    return redirect('/settings?tab=account')
+
 @app.route('/settings/account/delete', methods=['POST'])
 @login_required
 def delete_account():
+    if not user_manager.verify_login(current_user.email, request.form.get('current_password')):
+        flash('Enter your current password to delete your account.', 'error')
+        return redirect('/settings?tab=account')
     confirmation = request.form.get('confirmation')
     if confirmation != 'DELETE':
          flash("Please type DELETE to confirm account deletion.", "error")
@@ -688,9 +736,8 @@ def update_notifications():
     pref_path = agent.pref_file
     
     prefs = {}
-    if os.path.exists(pref_path):
-        with open(pref_path, 'r') as f:
-            prefs = json.load(f)
+    if path_exists(pref_path):
+        prefs = read_json(pref_path, None)
             
     raw_sender = request.form.get('sender_email', '').strip()
     raw_pass = request.form.get('app_password', '').strip()
@@ -709,8 +756,7 @@ def update_notifications():
         "receivers": request.form.get('receiver_emails')
     }
     
-    with open(pref_path, 'w') as f:
-        json.dump(prefs, f, indent=4)
+    write_json(pref_path, prefs)
         
     flash("Notification settings updated! Pointers resolved if used.", "success")
     return redirect('/settings?tab=notifications')
@@ -813,8 +859,8 @@ def scan_pantry():
         except Exception as e:
             flash(f"Error processing image: {e}", "error")
         finally:
-            if os.path.exists(path):
-                os.remove(path)
+            if path_exists(path):
+                delete_file(path)
                 
     return redirect(url_for('pantry_page'))
     
@@ -912,8 +958,7 @@ def delete_history_entry(index):
         for d in dates_to_clear:
             agent.calendar_manager.remove_day(d)
 
-        with open(agent.history_file, 'w') as f:
-            json.dump(history, f, indent=4)
+        write_json(agent.history_file, history)
         flash("History entry removed and calendar synced.", "info")
     return redirect('/history')
 
@@ -958,8 +1003,7 @@ def rate_history_meal(index, meal_index, rating):
             meal_name = entry['meals'][meal_index]['name']
             agent.cookbook_manager.update_recipe_rating_by_name(meal_name, rating)
             
-            with open(agent.history_file, 'w') as f:
-                json.dump(history, f, indent=4)
+            write_json(agent.history_file, history)
             flash(f"Rated {meal_name} {rating} stars!", "success")
             
     return redirect('/history')
@@ -999,9 +1043,8 @@ def api_generate_plan_stream():
     try:
         pref_path = agent.pref_file
         prefs = {}
-        if os.path.exists(pref_path):
-            with open(pref_path, 'r') as f:
-                prefs = json.load(f)
+        if path_exists(pref_path):
+            prefs = read_json(pref_path, None)
         if model_id:
             prefs['preferred_model'] = model_id
         prefs['chef_user_ratio'] = chef_user_ratio
@@ -1013,32 +1056,30 @@ def api_generate_plan_stream():
         }
         if data.get('long_term_preferences'):
             prefs['long_term_preferences'] = data.get('long_term_preferences')
-        with open(pref_path, 'w') as f:
-            json.dump(prefs, f, indent=4)
+        write_json(pref_path, prefs)
             
         modal_ideas = data.get('ideas')
         if modal_ideas is not None and hasattr(agent, 'ideas_file'):
             try:
-                with open(agent.ideas_file, 'w') as f:
-                    f.write(str(modal_ideas).strip())
+                write_text(agent.ideas_file, str(modal_ideas).strip())
             except Exception as ie:
                 print(f"Failed to write ideas file: {ie}")
     except Exception as e:
         print(f"Error saving preferences in stream: {e}")
 
     def generate_events():
+        from app.core.plan_drafts import prepare_plan
         try:
-            for event in agent.stream_plan_slots(
-                model_id=model_id,
-                start_date=start_date,
-                duration=duration,
-                chef_user_ratio=chef_user_ratio,
-                ideas_override=data.get('ideas')
-            ):
-                yield f"data: {json.dumps(event)}\n\n"
-        except Exception as err:
-            err_data = {"status": "error", "message": str(err), "step": 4, "progress": 75}
-            yield f"data: {json.dumps(err_data)}\n\n"
+            yield 'data: ' + json.dumps({'step': 4, 'progress': 45, 'stage': 'generation', 'message': 'Preparing a meal plan for your review…'}) + '\n\n'
+            destination = prepare_plan(agent, model_id=model_id, start_date=start_date, duration=duration, chef_user_ratio=chef_user_ratio, ideas_override=data.get('ideas'),
+                                       meal_types=data.get('meal_types', [meal for meal in agent.calendar_manager.meal_slots() if data.get('meal_' + meal)]) if data.get('meal_selection') == 'explicit' else None,
+                                       replace_existing=data.get('replace_existing') in (True, 'on', 'true'))
+            yield 'data: ' + json.dumps({'step': 5, 'progress': 100, 'status': 'completed', 'message': 'Draft ready. Review the meals before saving.', 'redirect': destination}) + '\n\n'
+        except ValueError as error:
+            yield 'data: ' + json.dumps({'status': 'error', 'message': str(error)}) + '\n\n'
+        except Exception:
+            app.logger.exception('Meal draft generation failed')
+            yield 'data: ' + json.dumps({'status': 'error', 'message': 'Could not prepare this plan. Check your model settings and try again.'}) + '\n\n'
 
     return Response(
         stream_with_context(generate_events()),
@@ -1086,9 +1127,8 @@ def generate_plan():
     try:
         pref_path = agent.pref_file
         prefs = {}
-        if os.path.exists(pref_path):
-            with open(pref_path, 'r') as f:
-                prefs = json.load(f)
+        if path_exists(pref_path):
+            prefs = read_json(pref_path, None)
         
         if model_id:
             prefs['preferred_model'] = model_id
@@ -1111,31 +1151,17 @@ def generate_plan():
         
         modal_ideas = request.form.get('ideas')
         if modal_ideas is not None:
-             with open(agent.ideas_file, 'w') as f:
-                 f.write(modal_ideas.strip())
+             write_text(agent.ideas_file, modal_ideas.strip())
         
-        with open(pref_path, 'w') as f:
-            json.dump(prefs, f, indent=4)
+        write_json(pref_path, prefs)
     except Exception as e:
         print(f"Failed to save context: {e}")
 
-    try:
-        result = agent.plan_slots(
-            model_id=model_id,
-            start_date=start_date,
-            duration=duration,
-            chef_user_ratio=chef_user_ratio
-        )
-        if isinstance(result, dict) and "error" in result:
-            flash(f"Error: {result['error']}", "error")
-            return redirect('/calendar')
-            
-        flash(f"Planned meals for {duration} days!", "success")
-        return redirect('/plan/view')
-    except Exception as e:
-        print(f"Error generating: {e}")
-        flash(f"Error generating plan: {str(e)}", "error")
-        return redirect('/calendar')
+    from app.core.plan_drafts import prepare_plan
+    destination = prepare_plan(agent, model_id=model_id, start_date=start_date, duration=duration, chef_user_ratio=chef_user_ratio, ideas_override=request.form.get('ideas'),
+                               meal_types=[meal for meal in agent.calendar_manager.meal_slots() if request.form.get('meal_' + meal)] if request.form.get('meal_selection') == 'explicit' else None,
+                               replace_existing=request.form.get('replace_existing') == 'on')
+    return redirect(destination)
 
 @app.route('/plan/review')
 @login_required
@@ -1181,22 +1207,40 @@ def view_active_plan():
     recipes = agent.cookbook_manager.load_recipes()
     return render_template('view_plan.html', upcoming_meals=upcoming_meals, recipes=recipes, title="Upcoming Meals", user=current_user)
 
+def meal_item_key(meal, index, kind='ingredients'):
+    import hashlib
+    value = str(meal.get(kind, [])[index])
+    digest = hashlib.sha256((meal.get('name', '') + '\0' + value).encode()).hexdigest()[:12]
+    return f"{meal['date']}-{meal['meal_type']}-{index}-{digest}"
+
+def get_progress(key):
+    path = os.path.join(get_agent().user_state_dir, 'kitchen_progress.json')
+    return read_json(path, {}).get(key, session.get(key, []))
+
+def set_progress(key, value):
+    path = os.path.join(get_agent().user_state_dir, 'kitchen_progress.json')
+    with file_lock(path):
+        data = read_json(path, {})
+        data[key] = value
+        write_json(path, data)
+    session.pop(key, None)
+
 @app.route('/plan/grocery')
 @login_required
 def grocery_plan_page():
     agent = get_agent()
     today = date.today()
     upcoming_meals = agent.calendar_manager.get_upcoming_meals(today, days_ahead=14)
-    active_meals = [m for m in upcoming_meals if not m.get('completed')]
+    active_meals = [m for m in upcoming_meals if not m.get('completed') and not m.get('meal',{}).get('is_leftover')]
     
-    checked_set = set(session.get('checked_groceries', []))
+    checked_set = set(get_progress('checked_groceries'))
     grocery_by_meal = []
     flattened_groceries = []
     
     for m in active_meals:
         meal_groceries = []
         for idx, ing in enumerate(m.get('ingredients', [])):
-            item_id = f"{m['date']}-{m['meal_type']}-{idx}"
+            item_id = meal_item_key(m, idx)
             is_checked = item_id in checked_set
             g_item = {
                 "id": item_id,
@@ -1248,7 +1292,10 @@ def cook_plan_page():
             if not item.get('image_url') and match.get('image_url'):
                 item['image_url'] = match.get('image_url')
 
-    return render_template('cooking_mode.html', upcoming_meals=upcoming_meals, title="Live Cooking", user=current_user)
+    for meal in upcoming_meals:
+        meal['ingredient_keys'] = [meal_item_key(meal, i) for i in range(len(meal.get('ingredients', [])))]
+        meal['step_keys'] = [meal_item_key(meal, i, 'instructions') for i in range(len(meal.get('instructions', [])))]
+    return render_template('cooking_mode.html', cooking_ingredients=get_progress('checked_cooking_ingredients'), cooking_steps=get_progress('checked_cooking_steps'), upcoming_meals=upcoming_meals, title="Live Cooking", user=current_user)
 
 @app.route('/api/plan/grocery/toggle_meal', methods=['POST'])
 @login_required
@@ -1258,59 +1305,45 @@ def toggle_grocery_meal_item():
     if not item_id:
         return jsonify({"status": "error", "message": "Missing item_id"}), 400
         
-    checked_list = session.get('checked_groceries', [])
+    checked_list = get_progress('checked_groceries')
     if item_id in checked_list:
         checked_list.remove(item_id)
         is_checked = False
     else:
         checked_list.append(item_id)
         is_checked = True
-    session['checked_groceries'] = checked_list
+    set_progress('checked_groceries', checked_list)
     session.modified = True
     return jsonify({"status": "ok", "checked": is_checked})
 
 @app.route('/api/plan/cook/toggle_ingredient', methods=['POST'])
 @login_required
 def toggle_cooking_ingredient():
-    agent = get_agent()
-    data = request.json
-    item_id = data.get('item_id') # format: date-meal-index
-    
-    active_path = os.path.join(agent.user_state_dir, 'active_plan.json')
-    if not os.path.exists(active_path):
-        return jsonify({"status": "error", "message": "No active plan"}), 404
-        
-    try:
-        with open(active_path, 'r') as f:
-            plan = json.load(f)
-            
-        if 'checked_cooking_ingredients' not in plan:
-            plan['checked_cooking_ingredients'] = {}
-            
-        current_state = plan['checked_cooking_ingredients'].get(item_id, False)
-        new_state = not current_state
-        plan['checked_cooking_ingredients'][item_id] = new_state
-            
-        with open(active_path, 'w') as f:
-            json.dump(plan, f, indent=4)
-            
-        return jsonify({"status": "ok", "checked": new_state})
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+    data = request.get_json() or {}
+    item_id = data.get('item_id')
+    if not isinstance(item_id, str) or not 1 <= len(item_id) <= 200:
+        raise ValueError('Choose a cooking ingredient.')
+    checked = get_progress('checked_cooking_ingredients')
+    state = item_id not in checked
+    if state: checked.append(item_id)
+    else: checked.remove(item_id)
+    set_progress('checked_cooking_ingredients', checked)
+    return jsonify(status='ok', checked=state)
 
 @app.route('/api/plan/cook/toggle_step', methods=['POST'])
 @login_required
 def toggle_cooking_step():
     data = request.json or {}
     step_id = data.get('step_id')
-    checked_steps = session.get('checked_cooking_steps', [])
+    if not isinstance(step_id, str) or not 1 <= len(step_id) <= 200: raise ValueError('Choose a cooking step.')
+    checked_steps = get_progress('checked_cooking_steps')
     if step_id in checked_steps:
         checked_steps.remove(step_id)
         new_state = False
     else:
         checked_steps.append(step_id)
         new_state = True
-    session['checked_cooking_steps'] = checked_steps
+    set_progress('checked_cooking_steps', checked_steps)
     session.modified = True
     return jsonify({"status": "ok", "completed": new_state})
 
@@ -1341,6 +1374,14 @@ def api_set_calendar_meal():
     meal_data = data.get('meal_data')
     if not date_str or not meal_type or not meal_data:
         return jsonify({"status": "error", "message": "Missing date, meal_type, or meal_data"}), 400
+    from app.core.cookbook_manager import Recipe
+    current = agent.calendar_manager.load_calendar().get(date_str, {}).get(meal_type, {})
+    if not isinstance(meal_data, dict): raise ValueError('Enter meal details.')
+    if 'expected_meal' in data and data['expected_meal'] != current:
+        return jsonify(status='error', message='This meal changed in another window. Reopen it before saving.'), 409
+    if meal_data.get('recipe_id') == current.get('recipe_id'):
+        meal_data = {**current, **meal_data}
+    Recipe.model_validate({'id': 'meal', **meal_data})
     agent.calendar_manager.set_meal(date_str, meal_type, meal_data)
     return jsonify({"status": "ok"})
 
@@ -1392,13 +1433,13 @@ def api_grocery_check_all():
     for m in upcoming:
         if not m.get('completed'):
             for idx in range(len(m.get('ingredients', []))):
-                all_ids.append(f"{m['date']}-{m['meal_type']}-{idx}")
+                all_ids.append(meal_item_key(m, idx))
     custom_groceries = agent.load_custom_groceries()
     for c in custom_groceries:
         c['checked'] = True
         all_ids.append(c['id'])
     agent.save_custom_groceries(custom_groceries)
-    session['checked_groceries'] = list(set(all_ids))
+    set_progress('checked_groceries', list(set(all_ids)))
     session.modified = True
     return jsonify({"status": "ok", "checked_count": len(all_ids)})
 
@@ -1410,7 +1451,7 @@ def api_grocery_uncheck_all():
     for c in custom_groceries:
         c['checked'] = False
     agent.save_custom_groceries(custom_groceries)
-    session['checked_groceries'] = []
+    set_progress('checked_groceries', [])
     session.modified = True
     return jsonify({"status": "ok"})
 
@@ -1423,14 +1464,14 @@ def api_grocery_toggle_item():
     if not item_id:
         return jsonify({"status": "error", "message": "Missing item id"}), 400
         
-    checked_list = session.get('checked_groceries', [])
+    checked_list = get_progress('checked_groceries')
     if item_id in checked_list:
         checked_list.remove(item_id)
         is_checked = False
     else:
         checked_list.append(item_id)
         is_checked = True
-    session['checked_groceries'] = checked_list
+    set_progress('checked_groceries', checked_list)
     session.modified = True
     
     if item_id.startswith('custom-'):
@@ -1470,20 +1511,19 @@ def api_agent_chat():
     message = data.get('message', '').strip()
     if not message:
         return jsonify({"status": "error", "reply": "Please send a message."}), 400
-    res = agent.execute_assistant_command(message)
-    return jsonify(res)
+    return jsonify(status='error', message='Use the chat workspace to review changes before saving.', url='/chat'), 410
+
 
 @app.route('/api/plan/grocery/pantry_check', methods=['POST'])
 @login_required
 def run_pantry_check():
     agent = get_agent()
     active_path = os.path.join(agent.user_state_dir, 'active_plan.json')
-    if not os.path.exists(active_path):
+    if not path_exists(active_path):
         return jsonify({"status": "error", "message": "No active plan"}), 404
         
     try:
-        with open(active_path, 'r') as f:
-            plan = json.load(f)
+        plan = read_json(active_path, None)
             
         new_checks = agent.recommend_grocery_checks(plan)
         
@@ -1496,24 +1536,22 @@ def run_pantry_check():
             if item_id not in plan['pantry_recommendations']:
                 plan['pantry_recommendations'].append(item_id)
                 
-        with open(active_path, 'w') as f:
-            json.dump(plan, f, indent=4)
+        write_json(active_path, plan)
             
         return jsonify({"status": "ok", "recommended_checks": plan['pantry_recommendations']})
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/plan/grocery/add_to_pantry', methods=['POST'])
 @login_required
 def add_grocery_to_pantry():
     agent = get_agent()
     active_path = os.path.join(agent.user_state_dir, 'active_plan.json')
-    if not os.path.exists(active_path):
+    if not path_exists(active_path):
         return jsonify({"status": "error", "message": "No active plan"}), 404
         
     try:
-        with open(active_path, 'r') as f:
-            plan = json.load(f)
+        plan = read_json(active_path, None)
             
         checked_groceries = plan.get('checked_groceries', {})
         pantry_recommendations = plan.get('pantry_recommendations', [])
@@ -1524,7 +1562,7 @@ def add_grocery_to_pantry():
         handled_ids = []
         
         for day in plan.get('days', []):
-            for meal_type in ['breakfast', 'lunch', 'dinner']:
+            for meal_type in agent.calendar_manager.meal_slots():
                 meal = day.get(meal_type)
                 if not meal: continue
                 # Use enumerate to match the item_id logic in grocery_list.html
@@ -1549,12 +1587,11 @@ def add_grocery_to_pantry():
             if h_id not in plan['pantry_recommendations']:
                 plan['pantry_recommendations'].append(h_id)
         
-        with open(active_path, 'w') as f:
-            json.dump(plan, f, indent=4)
+        write_json(active_path, plan)
             
         return jsonify({"status": "ok", "count": count})
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/plan/grocery/add_one_to_pantry', methods=['POST'])
 @login_required
@@ -1574,9 +1611,8 @@ def add_one_grocery_to_pantry():
         
         if success and item_id:
              # Mark as "in pantry" so it gets the green badge
-             if os.path.exists(active_path):
-                 with open(active_path, 'r') as f:
-                     plan = json.load(f)
+             if path_exists(active_path):
+                 plan = read_json(active_path, None)
                  
                  if 'pantry_recommendations' not in plan:
                      plan['pantry_recommendations'] = []
@@ -1584,12 +1620,11 @@ def add_one_grocery_to_pantry():
                  if item_id not in plan['pantry_recommendations']:
                      plan['pantry_recommendations'].append(item_id)
                  
-                 with open(active_path, 'w') as f:
-                     json.dump(plan, f, indent=4)
+                 write_json(active_path, plan)
 
         return jsonify({"status": "ok" if success else "error", "message": message})
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/pantry/remove_by_recipe_item', methods=['POST'])
 @login_required
@@ -1607,7 +1642,7 @@ def remove_ingredient_from_cooking():
         else:
             return jsonify({"status": "not_found", "message": message})
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 
 @app.route('/ideas')
@@ -1615,16 +1650,14 @@ def remove_ingredient_from_cooking():
 def ideas_page():
     agent = get_agent()
     current_ideas = ""
-    if os.path.exists(agent.ideas_file):
-        with open(agent.ideas_file, 'r') as f:
-            current_ideas = f.read().strip()
+    if path_exists(agent.ideas_file):
+        current_ideas = read_text(agent.ideas_file).strip()
             
     long_term_preferences = ""
-    if os.path.exists(agent.pref_file):
+    if path_exists(agent.pref_file):
         try:
-            with open(agent.pref_file, 'r') as f:
-                prefs = json.load(f)
-                long_term_preferences = prefs.get('long_term_preferences', '')
+            prefs = read_json(agent.pref_file, None)
+            long_term_preferences = prefs.get('long_term_preferences', '')
         except:
             pass
             
@@ -1642,6 +1675,8 @@ def library_page():
     from app.core.cookbook_manager import CATEGORIES, PROTEINS
     recipes = agent.cookbook_manager.load_recipes()
     
+    categories = sorted(set(CATEGORIES) | {r.get('category', 'Main') for r in recipes})
+    proteins = sorted(set(PROTEINS) | {r.get('protein', 'Unspecified') for r in recipes})
     # Filter/Search logic
     query = request.args.get('q')
     category_filter = request.args.get('category')
@@ -1649,7 +1684,7 @@ def library_page():
 
     if query:
         query = query.lower()
-        recipes = [r for r in recipes if query in r['name'].lower() or query in str(r.get('ingredients')).lower()]
+        recipes = [r for r in recipes if query in ' '.join([r['name'], str(r.get('ingredients', [])), str(r.get('tags', [])), r.get('notes', '')]).lower()]
     
     if category_filter:
         recipes = [r for r in recipes if r.get('category') == category_filter]
@@ -1657,7 +1692,7 @@ def library_page():
     if protein_filter:
         recipes = [r for r in recipes if r.get('protein') == protein_filter]
         
-    return render_template('cookbook.html', recipes=recipes, categories=CATEGORIES, proteins=PROTEINS, user=current_user)
+    return render_template('cookbook.html', recipes=recipes, categories=categories, proteins=proteins, user=current_user)
 
 # --- SYNC STATUS (Multi-User) ---
 # Dict: user_id -> sync_status_dict
@@ -1699,7 +1734,7 @@ def run_sync_job(user_id):
 
     try:
         librarian_id = thread_agent.model_manager.get_librarian_model_id()
-        added_recipes = thread_agent.cookbook_manager.sync_library(progress_callback=callback, model_id=librarian_id, cancel_check=check_cancel)
+        added_recipes = thread_agent.cookbook_manager.sync_library(progress_callback=callback, model_id=librarian_id, model_manager=thread_agent.model_manager, cancel_check=check_cancel)
         
         if status.get("cancel_requested"):
              status["message"] = "Sync Stopped."
@@ -1763,36 +1798,38 @@ def serve_recipe_image(filename):
     os.makedirs(images_dir, exist_ok=True)
     return send_from_directory(images_dir, filename)
 
+def save_recipe_photo(agent, form, uploads):
+    image_url = form.get('image_url', '').strip() or None
+    photo = uploads.get('image_file')
+    if photo and photo.filename:
+        ext = os.path.splitext(photo.filename)[1].lower()
+        signatures = {'.jpg': lambda h: h.startswith(b'\xff\xd8\xff'), '.jpeg': lambda h: h.startswith(b'\xff\xd8\xff'), '.png': lambda h: h.startswith(b'\x89PNG\r\n\x1a\n'), '.gif': lambda h: h.startswith((b'GIF87a', b'GIF89a')), '.webp': lambda h: h.startswith(b'RIFF') and h[8:12] == b'WEBP'}
+        header = photo.stream.read(12)
+        photo.stream.seek(0)
+        if ext not in signatures or not signatures[ext](header):
+            raise ValueError('Choose a valid JPEG, PNG, GIF, or WebP photo (under 10 MB).')
+        images = os.path.join(agent.user_state_dir, 'recipe_images')
+        os.makedirs(images, exist_ok=True)
+        name = uuid.uuid4().hex + ext
+        photo.save(os.path.join(images, name))
+        image_url = '/media/recipe_images/' + name
+    return image_url
+
 @app.route('/library/add', methods=['GET', 'POST'])
 @login_required
 def add_recipe():
     agent = get_agent()
     from app.core.cookbook_manager import CATEGORIES, PROTEINS
     if request.method == 'POST':
-        image_url = request.form.get('image_url', '').strip() or None
-        file = request.files.get('image_file')
-        if file and file.filename:
-            ext = os.path.splitext(file.filename)[1].lower()
-            if ext in ['.jpg', '.jpeg', '.png', '.webp', '.gif']:
-                img_dir = os.path.join(agent.user_state_dir, 'recipe_images')
-                os.makedirs(img_dir, exist_ok=True)
-                unique_name = f"{uuid.uuid4().hex[:12]}{ext}"
-                file.save(os.path.join(img_dir, unique_name))
-                image_url = f"/media/recipe_images/{unique_name}"
-                
-        recipe_data = {
-            "name": request.form.get('name'),
-            "category": request.form.get('category'),
-            "protein": request.form.get('protein'),
-            "ingredients": [line.strip() for line in request.form.get('ingredients', '').split('\n') if line.strip()],
-            "instructions": [line.strip() for line in request.form.get('instructions', '').split('\n') if line.strip()],
-            "source": request.form.get('source', 'user'),
-            "image_url": image_url
-        }
-        agent.cookbook_manager.add_recipe(recipe_data)
+        image_url = save_recipe_photo(agent, request.form, request.files)
+        recipe_data = {**recipe_fields(request.form), 'image_url': image_url}
+        saved = agent.cookbook_manager.add_recipe(recipe_data)
+        session['saved_recipe_draft'] = 'new'
+        if request.accept_mimetypes.best == 'application/json':
+            return jsonify(status='ok', url='/library/view/' + saved.id)
         flash("Recipe added!", "success")
         return redirect('/library')
-    return render_template('recipe_form.html', categories=CATEGORIES, proteins=PROTEINS, user=current_user)
+    return render_template('recipe_form.html', default_servings=read_json(agent.pref_file, {}).get('default_servings', 2), categories=CATEGORIES, proteins=PROTEINS, user=current_user)
 
 @app.route('/library/edit/<recipe_id>', methods=['GET', 'POST'])
 @login_required
@@ -1804,28 +1841,13 @@ def edit_recipe(recipe_id):
         return redirect('/library')
 
     if request.method == 'POST':
-        image_url = request.form.get('image_url', '').strip() or None
-        file = request.files.get('image_file')
-        if file and file.filename:
-            ext = os.path.splitext(file.filename)[1].lower()
-            if ext in ['.jpg', '.jpeg', '.png', '.webp', '.gif']:
-                img_dir = os.path.join(agent.user_state_dir, 'recipe_images')
-                os.makedirs(img_dir, exist_ok=True)
-                unique_name = f"{uuid.uuid4().hex[:12]}{ext}"
-                file.save(os.path.join(img_dir, unique_name))
-                image_url = f"/media/recipe_images/{unique_name}"
-
-        updates = {
-            "name": request.form.get('name'),
-            "category": request.form.get('category'),
-            "protein": request.form.get('protein'),
-            "ingredients": [line.strip() for line in request.form.get('ingredients', '').split('\n') if line.strip()],
-            "instructions": [line.strip() for line in request.form.get('instructions', '').split('\n') if line.strip()],
-            "source": request.form.get('source')
-        }
-        if image_url:
-            updates["image_url"] = image_url
-        agent.cookbook_manager.update_recipe(recipe_id, updates)
+        image_url = save_recipe_photo(agent, request.form, request.files)
+        updates = {**recipe_fields(request.form), 'image_url': image_url, 'expected_revision': int(request.form.get('revision') or 1)}
+        if not agent.cookbook_manager.update_recipe(recipe_id, updates):
+            raise ValueError('This recipe was deleted in another window. Your browser draft is still available.')
+        session['saved_recipe_draft'] = recipe_id
+        if request.accept_mimetypes.best == 'application/json':
+            return jsonify(status='ok', url='/library/view/' + recipe_id)
         flash("Recipe updated!", "success")
         return redirect('/library')
     
@@ -1899,7 +1921,7 @@ def library_find():
         for date, day_content in calendar_data.items():
             if not isinstance(day_content, dict):
                 continue
-            for slot in ['breakfast', 'lunch', 'dinner']:
+            for slot in agent.calendar_manager.meal_slots():
                 m = day_content.get(slot)
                 if isinstance(m, dict) and m.get('name') == name and m.get('ingredients'):
                     recipe = {
@@ -1970,7 +1992,7 @@ def save_from_plan_api():
         recipe = agent.cookbook_manager.add_recipe(recipe_data)
         return jsonify({"status": "ok", "message": f"Saved {recipe.name} to cookbook!", "id": recipe.id})
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/library/rate', methods=['POST'])
 @login_required
@@ -1990,7 +2012,7 @@ def rate_recipe_endpoint():
         else:
              return jsonify({"status": "error", "message": "Recipe not found"}), 404
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/library/save_from_plan', methods=['POST'])
 @login_required
@@ -2032,12 +2054,11 @@ def rate_active_meal():
     rating = int(data.get('rating', 0))
     
     active_path = os.path.join(agent.user_state_dir, 'active_plan.json')
-    if not os.path.exists(active_path):
+    if not path_exists(active_path):
         return jsonify({"status": "error", "message": "No active plan"}), 404
         
     try:
-        with open(active_path, 'r') as f:
-            plan = json.load(f)
+        plan = read_json(active_path, None)
             
         # Update in plan
         for day in plan.get('days', []):
@@ -2051,12 +2072,11 @@ def rate_active_meal():
                     if match:
                         agent.cookbook_manager.rate_recipe(match['id'], rating)
         
-        with open(active_path, 'w') as f:
-            json.dump(plan, f, indent=4)
+        write_json(active_path, plan)
             
         return jsonify({"status": "ok"})
     except Exception as e:
-         return jsonify({"status": "error", "message": str(e)}), 500
+         return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 from app.core.cookbook_manager import CookbookManager
 # Removed global manager logic
@@ -2088,7 +2108,7 @@ def estimate_cost_endpoint():
         
         # If PDFs exist, add a buffer? 
         # Checking PDF folder
-        if os.path.exists(agent.pdf_folder):
+        if path_exists(agent.pdf_folder):
              # Hard to guess valid token count of PDFs without reading them.
              # Let's add a fixed buffer if PDFs are present
              num_pdfs = len([f for f in os.listdir(agent.pdf_folder) if f.endswith('.pdf')])
@@ -2140,7 +2160,7 @@ def estimate_cost_endpoint():
             "details": f"{int(est_input_tokens)} in / {est_output_tokens} out"
         })
     except Exception as e:
-         return jsonify({"error": str(e)}), 500
+         return jsonify({"error": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/test_model', methods=['POST'])
 @login_required
@@ -2152,7 +2172,7 @@ def test_model_endpoint():
         return jsonify({"status": status, "msg": msg})
     except Exception as e:
         print(f"DEBUG: Error in test_model_endpoint: {e}")
-        return jsonify({"status": "error", "msg": str(e)}), 500
+        return jsonify({"status": "error", "msg": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/test_all', methods=['POST'])
 @login_required
@@ -2171,7 +2191,7 @@ def test_all_models_endpoint():
         return jsonify({"status": "ok", "results": results})
     except Exception as e:
         print(f"DEBUG: Error in test_all_models_endpoint: {e}")
-        return jsonify({"status": "error", "msg": str(e)}), 500
+        return jsonify({"status": "error", "msg": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/models/refresh', methods=['POST'])
 @login_required
@@ -2182,7 +2202,7 @@ def refresh_models_endpoint():
         return jsonify({"status": "ok", "discovered": res["discovered"], "tested": res["tested"], "results": res["results"]})
     except Exception as e:
         print(f"DEBUG: Error in refresh_models_endpoint: {e}")
-        return jsonify({"status": "error", "msg": str(e)}), 500
+        return jsonify({"status": "error", "msg": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/settings/core_model', methods=['POST'])
 @login_required
@@ -2355,9 +2375,8 @@ def calendar_page():
     # Load Prefs for modal
     pref_path = agent.pref_file
     prefs = {}
-    if os.path.exists(pref_path):
-        with open(pref_path, 'r') as f:
-            prefs = json.load(f)
+    if path_exists(pref_path):
+        prefs = read_json(pref_path, None)
 
     if 'data_context' not in prefs:
         prefs['data_context'] = {
@@ -2368,9 +2387,8 @@ def calendar_page():
         }
 
     current_ideas = ""
-    if os.path.exists(agent.ideas_file):
-        with open(agent.ideas_file, 'r') as f:
-            current_ideas = f.read().strip()
+    if path_exists(agent.ideas_file):
+        current_ideas = read_text(agent.ideas_file).strip()
 
     return render_template('calendar.html', 
                            month_name=month_name,
@@ -2494,8 +2512,9 @@ def api_update_schedule_settings():
         config['run_time'] = run_time
         if data.get('duration'):
             config['duration_days'] = int(data.get('duration'))
-        if 'schedule_enabled' in data:
-            config['schedule_enabled'] = bool(data['schedule_enabled'])
+        if data.get('schedule_enabled'):
+            return jsonify(status='error', message='Automatic planning requires a scheduler service, which is not configured. Generate and review a plan manually.'), 400
+        config['schedule_enabled'] = False
         agent.calendar_manager.save_config(config)
         
         # Re-init scheduler with new settings
@@ -2522,38 +2541,13 @@ def api_update_schedule_settings():
             "plan_dates": plan_dates
         })
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({"status": "error", "message": "Arby could not finish this action. Check your settings and try again."}), 500
 
 @app.route('/api/schedule/toggle', methods=['POST'])
 @login_required
 def api_toggle_schedule():
-    agent = get_agent()
-    try:
-        config = agent.calendar_manager.load_config()
-        new_state = not config.get('schedule_enabled', True)
-        config['schedule_enabled'] = new_state
-        agent.calendar_manager.save_config(config)
+    return jsonify(status='error', message='Automatic planning is not configured. Generate a plan manually and review the draft.'), 400
 
-        next_run_str = "OFF"
-        start_plan_str = ""
-        plan_dates = []
-        if new_state:
-            next_run_dt = agent.calendar_manager.get_next_run_dt()
-            next_run_str = format_date_suffix(next_run_dt) if next_run_dt else "OFF"
-            start_plan = next_run_dt.date() if next_run_dt else date.today()
-            start_plan_str = start_plan.strftime("%Y-%m-%d")
-            duration_val = config.get('duration_days', 4)
-            plan_dates = [(start_plan + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(duration_val)]
-
-        return jsonify({
-            "status": "ok",
-            "new_state": new_state,
-            "next_run": next_run_str,
-            "start_date": start_plan_str,
-            "plan_dates": plan_dates
-        })
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
 
 @app.route('/api/calendar/toggle', methods=['POST'])
 @login_required
@@ -2594,32 +2588,27 @@ def handle_ideas():
         data = request.json or {}
         if 'ideas' in data:
             ideas = data.get('ideas', '')
-            with open(ideas_path, 'w') as f:
-                f.write(ideas)
+            write_text(ideas_path, ideas)
         if 'long_term_preferences' in data:
             ltp = data.get('long_term_preferences', '')
             prefs = {}
-            if os.path.exists(pref_path):
+            if path_exists(pref_path):
                 try:
-                    with open(pref_path, 'r') as f:
-                        prefs = json.load(f)
+                    prefs = read_json(pref_path, None)
                 except:
                     prefs = {}
             prefs['long_term_preferences'] = ltp
-            with open(pref_path, 'w') as f:
-                json.dump(prefs, f, indent=4)
+            write_json(pref_path, prefs)
         return jsonify({"status": "ok"})
     
     # GET
     ideas = ""
-    if os.path.exists(ideas_path):
-        with open(ideas_path, 'r') as f:
-            ideas = f.read()
+    if path_exists(ideas_path):
+        ideas = read_text(ideas_path)
     prefs = {}
-    if os.path.exists(pref_path):
+    if path_exists(pref_path):
         try:
-            with open(pref_path, 'r') as f:
-                prefs = json.load(f)
+            prefs = read_json(pref_path, None)
         except:
             prefs = {}
     return jsonify({
@@ -2627,5 +2616,14 @@ def handle_ideas():
         "long_term_preferences": prefs.get('long_term_preferences', '')
     })
 
+from app.web.enhancements import register_enhancements
+register_enhancements(app, get_agent, user_manager, base_dir)
+from app.web.passkeys import install_passkeys
+install_passkeys(app, user_manager, base_dir)
+from app.web.backup_routes import install_backups
+install_backups(app, get_agent)
+from app.web.workspace import register_workspace, recipe_fields
+register_workspace(app, get_agent)
+
 if __name__ == "__main__":
-    app.run(host='0.0.0.0', port=5005, debug=True)
+    app.run(host='0.0.0.0', port=5005, debug=os.environ.get('ARBY_DEBUG') == '1')

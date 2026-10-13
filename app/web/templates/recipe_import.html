@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block content %}
+<div class="pro-page"><a href="/library">← Library</a><h1>Bring your recipes together</h1><p class="pro-lead">Start with a link, a photo, or pasted text. Review every detail in the editor before saving.</p>
+<form id="recipeImportForm" class="pro-card" enctype="multipart/form-data">
+<label for="importKind">Import from</label><select id="importKind" name="kind"><option value="link">Website link</option><option value="photo">Recipe photo · AI</option><option value="text">Pasted text · AI</option></select>
+<div data-import-kind="link"><label for="importUrl">Recipe link</label><input id="importUrl" name="url" type="url" placeholder="https://…"><p class="pro-hint">Reads public recipe data directly. Pages requiring sign-in may need pasted text.</p></div>
+<div data-import-kind="photo" hidden><label for="importPhoto">Recipe photo</label><input id="importPhoto" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><p class="pro-hint">A clear, well-lit image works best. Up to 10 MB.</p></div>
+<div data-import-kind="text" hidden><label for="importText">Recipe text</label><textarea id="importText" name="text" rows="10" maxlength="30000" placeholder="Paste the title, ingredients, and method…"></textarea></div>
+<div id="importModelWrap" hidden><label for="importModel">AI model</label><select id="importModel" name="model_id">{% for model in models %}<option value="{{ model.id }}">{{ model.name }}</option>{% endfor %}</select><p class="pro-hint">The selected provider receives this text or photo only after you choose Prepare draft. Photo import requires a vision-capable model.</p>{% if not models %}<a href="/settings?tab=models">Connect an AI provider in Settings</a>{% endif %}</div>
+<button class="workspace-button" type="submit">Prepare draft</button><p id="importStatus" role="status" aria-live="polite"></p>
+</form></div><script src="{{ url_for('static',filename='recipe-import.js') }}" defer></script>
+{% endblock %}

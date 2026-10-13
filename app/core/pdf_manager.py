@@ -1,3 +1,6 @@
+from app.core.storage import path_exists
+from app.core.storage import read_json
+from app.core.storage import write_json
 import os
 import glob
 import hashlib
@@ -19,14 +22,12 @@ class PDFManager:
         return hasher.hexdigest()
 
     def _load_history(self):
-        if os.path.exists(self.history_file):
-            with open(self.history_file, 'r') as f:
-                return json.load(f)
+        if path_exists(self.history_file):
+            return read_json(self.history_file, None)
         return {}
 
     def _save_history(self, history):
-        with open(self.history_file, 'w') as f:
-            json.dump(history, f, indent=4)
+        write_json(self.history_file, history)
 
     def sync_pdfs(self):
         """Uploads new or changed PDFs to Gemini, honoring the blacklist."""
@@ -35,10 +36,9 @@ class PDFManager:
         # Load Blacklist
         blacklist = []
         blacklist_file = os.path.join(os.path.dirname(self.history_file), 'blacklist.json')
-        if os.path.exists(blacklist_file):
+        if path_exists(blacklist_file):
             try:
-                with open(blacklist_file, 'r') as f:
-                    blacklist = json.load(f)
+                blacklist = read_json(blacklist_file, None)
             except:
                 pass
 
@@ -57,7 +57,7 @@ class PDFManager:
         print(f"Uploading {len(pdf_paths)} PDFs...")
         for pdf in pdf_paths:
             # Check if file exists
-            if not os.path.exists(pdf):
+            if not path_exists(pdf):
                 continue
             
             # Create a user-displayable name

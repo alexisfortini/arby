@@ -1,5 +1,6 @@
 <!-- Model Selection Modal -->
 <div id="modelModal"
+    role="dialog" aria-modal="true" aria-labelledby="modalTitle"
     class="fixed inset-0 bg-slate-900/50 hidden z-50 flex items-center justify-center p-4 backdrop-blur-sm opacity-0 transition-opacity duration-300">
     <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl transition-all duration-300 flex flex-col max-h-[85vh] scale-95 opacity-0"
         id="modelModalContent">
@@ -10,7 +11,7 @@
                 <h2 id="modalTitle" class="text-xl font-bold text-slate-800">Select Your Chef</h2>
                 <p id="modalSubtitle" class="text-slate-500 text-sm mt-1">Choose the AI model to cook your plan.</p>
             </div>
-            <button onclick="closeModelModal()"
+            <button type="button" onclick="closeModelModal()" aria-label="Close meal planner"
                 class="text-slate-400 hover:text-slate-600 transition p-2 hover:bg-slate-200 rounded-full">
                 ✕
             </button>
@@ -166,19 +167,27 @@
                         </div>
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Start
+                                <label for="modalStartDate" class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Start
                                     Date</label>
-                                <input type="date" name="start_date" id="modalStartDate" min="{{ today_iso }}"
+                                <input type="date" name="start_date" id="modalStartDate" min="{{ today_iso }}" required
                                     class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm">
                             </div>
                             <div>
-                                <label
+                                <label for="modalDuration"
                                     class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Duration
                                     (Days)</label>
-                                <input type="number" name="duration" id="modalDuration" min="1" max="7"
+                                <input type="number" name="duration" id="modalDuration" min="1" max="7" required
                                     class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm">
                             </div>
 
+                            <input type="hidden" name="meal_selection" value="explicit">
+                            <fieldset class="space-y-3">
+                                <legend class="text-sm font-semibold text-slate-700 mb-2">Meals to plan each day</legend>
+                                <div class="flex gap-4 flex-wrap">
+                                {% for meal in meal_slots %}<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="meal_{{ meal }}" {% if meal == 'dinner' %}checked{% endif %}>{{ meal | title }}</label>{% endfor %}
+                                </div>
+                                <label class="flex gap-2 items-start text-sm text-slate-600"><input type="checkbox" name="replace_existing" class="mt-1"><span>Replace existing meals<br><small>Leave unchecked to fill empty slots only. You review the proposed plan before saving.</small></span></label>
+                            </fieldset>
                             <!-- Mini Calendar Widget -->
                             <div class="mt-4">
                                 <label
@@ -262,24 +271,24 @@
                             </div>
 
                             <div class="mt-2 space-y-4">
-                                <div class="bg-purple-900 rounded-xl p-4">
+                                <div class="bg-purple-50 rounded-xl p-4">
                                     <label
-                                        class="block text-[10px] font-bold text-purple-300 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                                        class="block text-[10px] font-bold text-purple-700 uppercase tracking-widest mb-2 flex items-center gap-1.5">
                                         <span>Recipe Ideas</span>
-                                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-300"></i>
+                                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-700"></i>
                                         <span class="text-[9px] text-purple-400 font-normal lowercase">(Clears upon confirm)</span>
                                     </label>
                                     <textarea name="ideas" rows="8"
-                                        class="w-full bg-purple-800/40 border border-purple-700/50 rounded-lg px-3 py-3 focus:outline-none focus:ring-1 focus:ring-purple-400 text-xs text-purple-50 placeholder-purple-400/50 font-medium"
+                                        class="w-full bg-white/50 border border-purple-200 rounded-lg px-3 py-3 focus:outline-none focus:ring-1 focus:ring-purple-400 text-xs text-slate-700 font-medium"
                                         placeholder="e.g. 'Fresh Italian food', 'Use the chicken'...">{{ current_ideas }}</textarea>
                                 </div>
 
-                                <div class="bg-slate-900 rounded-xl p-4">
+                                <div class="bg-slate-50 rounded-xl p-4">
                                     <label
                                         class="block text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-2">Long-term
                                         Preferences</label>
                                     <textarea name="long_term_preferences" rows="8"
-                                        class="w-full bg-slate-800/50 border border-slate-700/50 rounded-lg px-3 py-3 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs text-slate-200 placeholder-slate-500 font-medium"
+                                        class="w-full bg-white/50 border border-slate-200 rounded-lg px-3 py-3 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs text-slate-700 font-medium"
                                         placeholder="e.g. 'We are a family of 4'...">{{ prefs.long_term_preferences }}</textarea>
                                 </div>
                             </div>
@@ -441,7 +450,9 @@
 </div>
 
 <script>
+    let plannerReturnFocus = null;
     function openModelModal() {
+        plannerReturnFocus = document.activeElement;
         const modal = document.getElementById('modelModal');
         const content = document.getElementById('modelModalContent');
 
@@ -452,10 +463,10 @@
 
         // Sync Plan Settings if inputs exist (Home page vs Calendar page might differ slightly)
         const startInput = document.getElementById('settingsStartDate') || document.getElementById('modalStartDateFallback');
-        const durationInput = document.getElementById('settingsDurationRange') || document.getElementById('modalDurationFallback');
+        const durationInput = document.getElementById('calDurationRange') || document.getElementById('settingsDurationRange') || document.getElementById('modalDurationFallback');
 
         document.getElementById('modalStartDate').value = (startInput ? startInput.value : null) || "{{ default_start_date }}";
-        document.getElementById('modalDuration').value = (durationInput ? Math.min(durationInput.value, 7) : 4);
+        document.getElementById('modalDuration').value = (durationInput ? Math.min(durationInput.value, 7) : {{ duration_days | default(4) }});
 
         // Trigger reflow
         void modal.offsetWidth;
@@ -467,6 +478,7 @@
         content.classList.remove('scale-95');
         content.classList.remove('opacity-0');
         content.classList.add('scale-100');
+        modal.querySelector('button').focus();
 
         // Auto-select first available if none checked
         const inputs = document.querySelectorAll('input[name="model_id"]:not([disabled])');
@@ -480,6 +492,10 @@
     }
 
     function goToStep2() {
+        if (!document.querySelector('input[name="model_id"]:checked:not([disabled])')) {
+            window.showToast('Choose an available AI model. Connect a provider in Settings → Models if none are available.', 'error');
+            return;
+        }
         document.getElementById('flowStep1').classList.add('hidden');
         document.getElementById('flowStep2').classList.remove('hidden');
         document.getElementById('flowStep3').classList.add('hidden');
@@ -497,6 +513,11 @@
     }
 
     function goToStep3() {
+        if (!document.getElementById('modalStartDate').reportValidity() || !document.getElementById('modalDuration').reportValidity()) return;
+        if (!document.querySelector('input[name^="meal_"][type="checkbox"]:checked')) {
+            window.showToast('Select at least one meal type to plan.', 'error');
+            return;
+        }
         document.getElementById('flowStep1').classList.add('hidden');
         document.getElementById('flowStep2').classList.add('hidden');
         document.getElementById('flowStep3').classList.remove('hidden');
@@ -535,8 +556,21 @@
 
         setTimeout(() => {
             modal.classList.add('hidden');
+            plannerReturnFocus?.focus();
         }, 300);
     }
+    document.getElementById('modelModal').addEventListener('click', event => { if (event.target.id === 'modelModal') closeModelModal(); });
+    document.addEventListener('keydown', event => {
+        const modal = document.getElementById('modelModal');
+        if (modal.classList.contains('hidden')) return;
+        if (event.key === 'Escape') { event.preventDefault(); closeModelModal(); }
+        if (event.key === 'Tab') {
+            const controls = [...modal.querySelectorAll('button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea, a[href]')].filter(el => el.getClientRects().length);
+            const first = controls[0], last = controls[controls.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        }
+    });
 
     const CULINARY_EMOJIS = ['👨‍🍳', '🥘', '🔪', '🥗', '🍝', '🍳', '🍲', '🥑', '🥩', '🧑‍🍳', '🌮', '🌶️', '🥞', '🍣', '🍕', '🥣'];
     let emojiIdx = 0;
@@ -723,6 +757,9 @@
             start_date: formData.get('start_date'),
             duration: formData.get('duration'),
             chef_user_ratio: formData.get('chef_user_ratio'),
+            meal_selection: 'explicit',
+            meal_types: {{ meal_slots | tojson }}.filter(meal => formData.has('meal_' + meal)),
+            replace_existing: formData.has('replace_existing'),
             use_inventory: formData.get('use_inventory') ? 'on' : 'off',
             use_cookbook: formData.get('use_cookbook') ? 'on' : 'off',
             use_history: formData.get('use_history') ? 'on' : 'off',
@@ -739,7 +776,8 @@
             });
 
             if (!response.ok) {
-                throw new Error(`Server returned ${response.status}: ${response.statusText}`);
+                const error = await response.json().catch(() => ({}));
+                throw new Error(error.message || `Server returned ${response.status}. Please try again.`);
             }
 
             const reader = response.body.getReader();
@@ -809,6 +847,7 @@
                     }
                 }
             }
+            throw new Error("The connection ended before your draft was ready. Check saved conversations before trying again.");
         } catch (err) {
             console.error("Plan stream error:", err);
             if (emojiInterval) clearInterval(emojiInterval);
@@ -866,7 +905,7 @@
         if (targetDate) {
             startInput.value = targetDate;
         } else if (shift === 'today') {
-            const todayStr = new Date().toISOString().split('T')[0];
+            const todayStr = window.localDateISO();
             startInput.value = todayStr;
         }
 

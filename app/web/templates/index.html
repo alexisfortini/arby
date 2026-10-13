@@ -2,330 +2,57 @@
 
 {% block content %}
 
-<!-- Hero Section -->
-<div class="text-center py-4">
-    <h1 class="text-4xl font-bold text-slate-800 mb-2">Hello, Chef.</h1>
-    <p class="text-slate-500" id="heroQuote">Your kitchen assistant is ready.</p>
-</div>
-
-<!-- Upcoming Meals Quick Access -->
-{% if active_plan_exists %}
-<div class="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm relative overflow-hidden group mb-4">
-    <div class="relative z-10 w-full">
-        <div class="text-2xl font-black mb-4 text-slate-800">Upcoming Meals</div>
-        <div class="grid grid-cols-3 gap-3">
-            <a href="/plan/view"
-                class="bg-blue-50 text-blue-600 border border-blue-100 py-3 rounded-xl text-[10px] sm:text-xs font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 hover:bg-blue-100 hover:scale-105 active:scale-95 shadow-sm shadow-blue-50/50">
-                <i data-lucide="utensils" class="w-3.5 h-3.5"></i>
-                <span>Meals</span>
-            </a>
-            <a href="/plan/grocery"
-                class="bg-green-50 text-green-600 border border-green-100 py-3 rounded-xl text-[10px] sm:text-xs font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 hover:bg-green-100 hover:scale-105 active:scale-95 shadow-sm shadow-green-50/50">
-                <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
-                <span>Grocery</span>
-            </a>
-            <a href="/plan/cook"
-                class="bg-red-50 text-red-600 border border-red-100 py-3 rounded-xl text-[10px] sm:text-xs font-black transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 hover:bg-red-100 hover:scale-105 active:scale-95 shadow-sm shadow-red-50/50">
-                <i data-lucide="flame" class="w-3.5 h-3.5"></i>
-                <span>Cooking</span>
-            </a>
+<!-- Dashboard overview -->
+<section class="dashboard-hero">
+    <div>
+        <h1>Hello, Chef.</h1>
+        <p id="heroQuote">Your kitchen assistant is ready.</p>
+        <div class="hero-actions">
+            <button type="button" onclick="openModelModal()" class="plan-button arby-primary">
+                <i data-lucide="sparkles" aria-hidden="true"></i><span>Plan Meals</span>
+                <i data-lucide="arrow-up-right" aria-hidden="true"></i>
+            </button>
+            {% if current_model.id != 'none' %}<span class="chef-chip">Chef: {{ current_model.name }}</span>
+            {% else %}<a href="/settings?tab=models" class="chef-chip">Connect an AI provider</a>{% endif %}
         </div>
     </div>
+    <a class="next-meal-card glass" href="{{ '/calendar?date=' ~ next_meal.date if next_meal else '/calendar' }}">
+        <div class="next-meal-heading"><span>Next on your calendar</span><i data-lucide="utensils" aria-hidden="true"></i></div>
+        {% if next_meal %}
+        <h2>{{ next_meal.name }}</h2>
+        <div class="next-meal-meta"><span>{{ next_meal.day_label }} · {{ next_meal.meal_title }}</span>{% if next_meal.total_minutes %}<span><i data-lucide="clock-3" aria-hidden="true"></i>{{ next_meal.total_minutes | int }} min</span>{% endif %}</div>
+        <div class="next-meal-link"><span>View on calendar</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></div>
+        {% else %}
+        <h2>Make room for something good.</h2>
+        <p>No upcoming meals yet. Add a recipe or write in your own.</p>
+        <div class="next-meal-link"><span>Schedule your next meal</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></div>
+        {% endif %}
+    </a>
+</section>
+
+<!-- Kitchen workspaces -->
+<div class="dashboard-actions">
+    {% for href, title, description, icon in [('/calendar', 'Calendar', 'Schedule your meals', 'calendar-days'), ('/pantry', 'Pantry', 'Avoid any waste', 'carrot'), ('/library', 'Library', 'Browse all recipes', 'book-open'), ('/ideas', 'Ideas', 'Set the mood', 'lightbulb')] %}
+    <a href="{{ href }}" class="dashboard-action glass">
+        <div class="action-icon"><i data-lucide="{{ icon }}" aria-hidden="true"></i></div>
+        <i data-lucide="arrow-up-right" class="action-arrow" aria-hidden="true"></i>
+        <h2>{{ title }}</h2>
+        <p>{{ description }}</p>
+    </a>
+    {% endfor %}
 </div>
+
+{% if active_plan_exists %}
+<section class="upcoming-panel glass">
+    <h2>Upcoming Meals</h2>
+    <div class="upcoming-links">
+        <a href="/plan/view"><i data-lucide="utensils" aria-hidden="true"></i><span>Meals</span></a>
+        <a href="/plan/grocery"><i data-lucide="shopping-cart" aria-hidden="true"></i><span>Grocery</span></a>
+        <a href="/plan/cook"><i data-lucide="flame" aria-hidden="true"></i><span>Cooking</span></a>
+    </div>
+</section>
 {% endif %}
 
-<!-- Actions Grid -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-    <a href="/calendar"
-        class="group block bg-green-50 rounded-3xl p-6 text-center border border-slate-100 shadow-sm hover:border-green-200 transition duration-200">
-        <div class="w-10 h-10 mx-auto mb-2.5 rounded-2xl bg-green-100/80 text-green-700 flex items-center justify-center transition-transform group-hover:scale-110">
-            <i data-lucide="calendar" class="w-5 h-5"></i>
-        </div>
-        <div class="font-semibold text-green-900">Calendar</div>
-        <div class="text-xs text-green-700/60 mt-1">Schedule your meals</div>
-    </a>
-
-    <a href="/pantry"
-        class="group block bg-orange-50 rounded-3xl p-6 text-center border border-slate-100 shadow-sm hover:border-orange-200 transition duration-200">
-        <div class="w-10 h-10 mx-auto mb-2.5 rounded-2xl bg-orange-100/80 text-orange-700 flex items-center justify-center transition-transform group-hover:scale-110">
-            <i data-lucide="carrot" class="w-5 h-5"></i>
-        </div>
-        <div class="font-semibold text-orange-900">Pantry</div>
-        <div class="text-xs text-orange-700/60 mt-1">Avoid any waste</div>
-    </a>
-
-    <a href="/library"
-        class="group block bg-pink-50 rounded-3xl p-6 text-center border border-slate-100 shadow-sm hover:border-pink-200 transition duration-200">
-        <div class="w-10 h-10 mx-auto mb-2.5 rounded-2xl bg-pink-100/80 text-pink-700 flex items-center justify-center transition-transform group-hover:scale-110">
-            <i data-lucide="book-open" class="w-5 h-5"></i>
-        </div>
-        <div class="font-semibold text-pink-900">Library</div>
-        <div class="text-xs text-pink-700/60 mt-1">Browse all recipes</div>
-    </a>
-
-    <a href="/ideas"
-        class="group block bg-purple-50 rounded-3xl p-6 text-center border border-slate-100 shadow-sm hover:border-purple-200 transition duration-200">
-        <div class="w-10 h-10 mx-auto mb-2.5 rounded-2xl bg-purple-100/80 text-purple-700 flex items-center justify-center transition-transform group-hover:scale-110">
-            <i data-lucide="lightbulb" class="w-5 h-5"></i>
-        </div>
-        <div class="font-semibold text-purple-900">Ideas</div>
-        <div class="text-xs text-purple-700/60 mt-1">Set the mood</div>
-    </a>
-
-    <button onclick="openModelModal()"
-        class="col-span-2 md:col-span-4 block bg-blue-50 rounded-3xl p-6 text-center border border-slate-100 shadow-sm hover:border-blue-200 transition duration-200 group relative overflow-hidden">
-        <div class="w-10 h-10 mx-auto mb-2 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center transition-transform group-hover:scale-110">
-            <i data-lucide="sparkles" class="w-5 h-5"></i>
-        </div>
-        <div class="font-semibold text-blue-900">Plan Meals</div>
-        <div class="text-xs font-bold text-blue-600 bg-blue-100 px-2 py-1 rounded-full mt-2 inline-block">
-            Chef: {{ current_model.name }}
-        </div>
-        <!-- Subtle sheen effect -->
-        <div
-            class="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000">
-        </div>
-    </button>
-</div>
-
-<!-- Status Card -->
-<div onclick="openPlanSettingsModal()"
-    class="bg-white rounded-3xl shadow-sm p-6 border border-slate-100 cursor-pointer hover:border-blue-200 transition-colors group relative">
-
-    <div class="flex justify-between items-center mb-4">
-        <h2
-            class="text-sm font-bold text-slate-400 uppercase tracking-wide group-hover:text-blue-500 transition-colors">
-            Schedule Status</h2>
-
-        <!-- Schedule Toggle -->
-        <div class="flex items-center gap-2" onclick="event.stopPropagation()">
-            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider" id="scheduleStatusText">
-                {% if schedule_enabled %}Auto-Run ON{% else %}Auto-Run OFF{% endif %}
-            </span>
-            <label class="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" id="scheduleToggle" class="sr-only peer" {% if schedule_enabled %}checked{% endif
-                    %} onchange="toggleSchedule()">
-                <div
-                    class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600">
-                </div>
-            </label>
-        </div>
-    </div>
-
-    <!-- Plan Configuration Summary -->
-    <div class="grid grid-cols-2 gap-4 mb-4">
-        <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Next Date</label>
-            <div class="font-bold text-slate-800 text-lg" id="displayStartDate">
-                {% if schedule_enabled %}{{ default_start_date_pretty }}{% else %}None{% endif %}
-            </div>
-        </div>
-        <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Duration</label>
-            <div class="font-bold text-slate-800 text-lg">
-                {% if schedule_enabled %}
-                <span id="displayDuration">{{ duration_days }}</span> Days
-                {% else %}
-                -
-                {% endif %}
-            </div>
-        </div>
-    </div>
-
-    <div class="flex flex-col gap-1 mt-4 pt-4 border-t border-slate-100">
-        <div class="flex justify-between items-center">
-            <span class="text-slate-600 text-xs uppercase font-bold tracking-wide">Next Scheduled Run</span>
-            <span class="font-semibold text-slate-800 text-right text-sm">{{ next_run }}</span>
-        </div>
-        <div class="flex justify-between items-center">
-            <span class="text-slate-400 text-xs uppercase font-bold tracking-wide">Previous Run</span>
-            <span class="text-slate-500 text-right text-sm">{{ last_run }}</span>
-        </div>
-    </div>
-</div>
-
-<!-- Plan Settings Modal -->
-<div id="planSettingsModal"
-    class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-opacity">
-    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden scale-100 transition-transform">
-        <div class="p-6 border-b border-slate-100 flex justify-between items-center">
-            <h3 class="text-lg font-bold text-slate-800">Schedule Settings</h3>
-            <button onclick="closePlanSettingsModal()"
-                class="text-2xl text-slate-400 hover:text-slate-600">&times;</button>
-        </div>
-        <div class="p-6 space-y-4">
-
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Duration
-                    (Days)</label>
-                <div class="flex items-center gap-2">
-                    <input type="range" id="settingsDurationRange" min="1" max="7" value="{{ duration_days }}"
-                        class="flex-grow accent-blue-600"
-                        oninput="document.getElementById('settingsDurationDisplay').innerText = this.value">
-                    <span class="font-bold text-slate-800 w-8 text-center" id="settingsDurationDisplay">{{ duration_days
-                        }}</span>
-                </div>
-            </div>
-            <div class="pt-4 border-t border-slate-100">
-                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Schedule Run
-                    Day</label>
-                <select id="settingsRunDay"
-                    class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    {% for d in days_data %}
-                    <option value="{{ d.day }}" {% if run_day==d.day %}selected{% endif %}>{{ d.label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Schedule Run
-                    Time</label>
-                <input type="time" id="settingsRunTime" value="{{ run_time }}"
-                    class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-            </div>
-        </div>
-        <div class="p-6 border-t border-slate-100 flex justify-end">
-            <button onclick="savePlanSettings()"
-                class="px-6 py-2 bg-slate-900 text-white font-semibold rounded-lg hover:opacity-90">Save
-                Changes</button>
-        </div>
-    </div>
-</div>
-
-<!-- Recipe Ideas Modal Removed -->
+<div class="dashboard-note"><span><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Your kitchen, your way.</span><a href="/settings?tab=data">Kitchen preferences<i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
 {% include "modal_generate.html" %}
-
-<script>
-    const quotes = [
-        "Your kitchen assistant is ready.",
-        "What’s on the menu today, Chef?",
-        "Let’s make something delicious.",
-        "Mise en place is the secret to a happy soul.",
-        "Cooking is love made visible.",
-        "A clean kitchen is a sign of a wasted life. (Just kidding, let's cook!)",
-        "Pro tip: Don't forget to season the pasta water.",
-        "Your pantry is calling, and it's hungry for a plan.",
-        "Every great meal starts with a single ingredient.",
-        "Chef, the kitchen is yours.",
-        "Let's turn those ingredients into a masterpiece.",
-        "Is it dinner time yet?",
-        "Motivational quote: You are the head chef of your own life.",
-        "Salt, fat, acid, heat... and Arby.",
-        "I've got the plan, you've got the skills.",
-        "\"No one is born a great cook, one learns by doing.\" – Julia Child",
-        "Let's make Julia proud today.",
-        "Your grocery list is looking sharp.",
-        "Remember: Garlic is measured with the heart, not the recipe.",
-        "Time to whip up something magical.",
-        "Keep calm and sauté on.",
-        "The secret ingredient is always a little bit of Arby.",
-        "Life is too short for boring meals.",
-        "Today's forecast: 100% chance of culinary excellence.",
-        "Your kitchen, your rules. I'm just the assistant.",
-        "Let's avoid the takeout temptation tonight.",
-        "Fresh ingredients, fresh ideas.",
-        "A recipe has no soul. You, as the cook, must bring soul to the recipe.",
-        "Sharp knives, full heart, can't lose.",
-        "Don't be afraid to try something new today.",
-        "Your meal plan is your roadmap to a great week.",
-        "Cooking is like painting or writing a song.",
-        "Let's make some memories in the kitchen.",
-        "The only thing I like better than talking about food is eating.",
-        "Is that an avocado or are you just happy to see me?",
-        "Let's keep the apron clean and the flavors bold.",
-        "A pinch of this, a dash of that.",
-        "Your future self will thank you for this meal prep.",
-        "Cooking is the ultimate art form.",
-        "Let's make the neighbors jealous of the smell coming from your kitchen.",
-        "One cannot think well, love well, sleep well, if one has not dined well.",
-        "Good food is the foundation of happiness.",
-        "Let's celebrate life, one meal at a time.",
-        "Your kitchen assistant is sharpening its virtual knives.",
-        "Ready to chop, drop, and roll?",
-        "Cooking is a way to say \"I love you\" to yourself.",
-        "Let's build a better pantry together.",
-        "From farm to table, Arby's got your back.",
-        "Taste as you go, Chef.",
-        "Your kitchen is the heart of the home. Let's keep it beating."
-    ];
-
-    document.addEventListener('DOMContentLoaded', () => {
-        const quoteEl = document.getElementById('heroQuote');
-        if (quoteEl) {
-            const randomQuote = quotes[Math.floor(Math.random() * quotes.length)];
-            quoteEl.innerText = randomQuote;
-        }
-    });
-
-    function openIdeasModal() {
-        document.getElementById('ideasModal').classList.remove('hidden');
-    }
-
-    function closeIdeasModal() {
-        document.getElementById('ideasModal').classList.add('hidden');
-    }
-
-    function openPlanSettingsModal() {
-        document.getElementById('planSettingsModal').classList.remove('hidden');
-    }
-
-    function closePlanSettingsModal() {
-        document.getElementById('planSettingsModal').classList.add('hidden');
-    }
-
-    function savePlanSettings() {
-        const runDay = document.getElementById('settingsRunDay').value;
-        const runTime = document.getElementById('settingsRunTime').value;
-        const durationVal = document.getElementById('settingsDurationRange').value;
-
-        fetch('/api/schedule/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                run_day: runDay,
-                run_time: runTime,
-                duration: durationVal
-            })
-        })
-            .then(r => r.json())
-            .then(data => {
-                if (data.status === 'ok') {
-                    // Force refresh to update all displays including next_run string
-                    location.reload();
-                } else {
-                    alert("Error saving settings: " + data.message);
-                }
-            })
-            .catch(err => console.error(err));
-    }
-
-    function toggleSchedule() {
-        const toggle = document.getElementById('scheduleToggle');
-        const text = document.getElementById('scheduleStatusText');
-
-        fetch('/api/schedule/toggle', { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
-                if (data.status === 'ok') {
-                    text.innerText = data.new_state ? "Auto-Run ON" : "Auto-Run OFF";
-                    // Reload to update next_run string accurately from server
-                    setTimeout(() => location.reload(), 500);
-                }
-            })
-            .catch(err => console.error(err));
-    }
-
-    // Close modals on outside click
-    window.onclick = function (event) {
-        if (event.target == document.getElementById('ideasModal')) {
-            closeIdeasModal();
-        }
-        if (event.target == document.getElementById('modelModal')) {
-            closeModelModal();
-        }
-        if (event.target == document.getElementById('planSettingsModal')) {
-            closePlanSettingsModal();
-        }
-    }
-</script>
-
 {% endblock %}

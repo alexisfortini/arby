@@ -1,47 +1,50 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="max-w-md mx-auto mt-10">
-    <div class="glass rounded-3xl p-8 shadow-xl border border-white/50">
-        <div class="text-center mb-8">
-            <h1 class="text-3xl font-bold text-slate-800 mb-2">Join Arby</h1>
-            <p class="text-slate-500">Create your personal chef profile.</p>
-        </div>
+<div class="auth-layout">
+    <div class="auth-story">
+        <h1>Join Arby</h1>
+        <p>Create your personal chef profile.</p>
+        {% include 'auth_art.html' %}
+    </div>
+    <div class="auth-card glass">
 
-        <form action="{{ url_for('register') }}" method="POST" class="space-y-6">
+        <form action="{{ url_for('register') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div>
                 <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
-                <input type="text" name="name" id="name" required
+                <input type="text" name="name" id="name" required autocomplete="name"
                     class="w-full px-4 py-3 rounded-xl bg-white/50 border border-slate-200 focus:ring-2 focus:ring-orange-400 focus:border-transparent outline-none transition-all">
             </div>
 
             <div>
                 <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
-                <input type="email" name="email" id="email" required
+                <input type="email" name="email" id="email" required autocomplete="email"
                     class="w-full px-4 py-3 rounded-xl bg-white/50 border border-slate-200 focus:ring-2 focus:ring-orange-400 focus:border-transparent outline-none transition-all">
             </div>
 
             <div>
                 <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Password</label>
-                <input type="password" name="password" id="password" required
+                <input type="password" name="password" id="password" required autocomplete="new-password" minlength="12" maxlength="256" aria-describedby="signup-password-help"
                     class="w-full px-4 py-3 rounded-xl bg-white/50 border border-slate-200 focus:ring-2 focus:ring-orange-400 focus:border-transparent outline-none transition-all">
             </div>
 
             <div>
-                <label for="secret_key" class="block text-sm font-medium text-slate-700 mb-1">Registration Key</label>
-                <input type="password" name="secret_key" id="secret_key" required placeholder="Enter key to join"
+                <p id="signup-password-help" class="text-xs text-slate-500 mb-4">Use at least 12 characters. A memorable passphrase works well.</p>
+                <label for="secret_key" class="block text-sm font-medium text-slate-700 mb-1">Registration Key{% if not registration_key_required %} (optional on this server){% endif %}</label>
+                <input type="password" name="secret_key" id="secret_key" {% if registration_key_required %}required{% endif %} placeholder="Enter key to join"
                     class="w-full px-4 py-3 rounded-xl bg-white/50 border border-slate-200 focus:ring-2 focus:ring-orange-400 focus:border-transparent outline-none transition-all">
             </div>
 
             <button type="submit"
-                class="w-full bg-gradient-to-r from-rose-400 to-orange-400 text-white font-bold py-3 px-6 rounded-xl hover:shadow-lg transform hover:-translate-y-0.5 transition-all">
-                Create Account
+                class="auth-submit arby-primary">
+                <span>Create Account</span><i data-lucide="arrow-right" aria-hidden="true"></i>
             </button>
         </form>
 
-        <div class="mt-6 text-center text-sm text-slate-500">
+        <div class="auth-footnote">
             Already have an account?
-            <a href="{{ url_for('login') }}" class="text-rose-500 font-bold hover:underline">Sign in</a>
+            <a href="{{ url_for('login') }}" class="hover:underline">Sign in</a>
         </div>
     </div>
 </div>

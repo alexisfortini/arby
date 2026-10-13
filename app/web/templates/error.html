@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="glass rounded-3xl p-8 max-w-xl mx-auto space-y-5">
+  <p class="text-sm text-slate-500">{{ status }}</p>
+  <h1>Let’s get you back on track</h1>
+  <p role="alert" class="text-slate-600">{{ message }}</p>
+  <div class="flex flex-wrap gap-3"><a href="/" class="plan-button arby-primary">Go to Home</a><button type="button" onclick="history.back()" class="px-5 py-3 rounded-xl bg-slate-100">Go back</button></div>
+</section>
+{% endblock %}

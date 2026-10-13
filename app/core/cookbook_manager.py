@@ -1,3 +1,4 @@
+from app.core.storage import path_exists
 import os
 import json
 import uuid
@@ -6,7 +7,9 @@ import hashlib
 import glob
 import time
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+from app.core.storage import read_json, write_json, transaction, file_lock
+from datetime import datetime, timezone
 import google.genai as genai
 
 # --- CONSTANTS ---
@@ -15,16 +18,51 @@ PROTEINS = ["Chicken", "Pork", "Beef", "Salmon", "Tuna", "Trout", "Shrimp", "Cra
 
 # --- SCHEMA ---
 class Recipe(BaseModel):
+    model_config = ConfigDict(extra='allow')
     id: str
-    name: str
+    name: str = Field(min_length=1, max_length=200)
+    servings: float = Field(default=2, gt=0, le=1000)
+    prep_minutes: int = Field(default=0, ge=0, le=10080)
+    cook_minutes: int = Field(default=0, ge=0, le=10080)
+    notes: str = ''
+    tags: List[str] = []
+    revision: int = 1
+    updated_at: Optional[str] = None
     category: str = "Uncategorized"  # Breakfast, Main, Side, Dessert, Drink
     protein: str = "Vegetarian"      # Chicken, Pork, Beef, Salmon, Tuna, Trout, Shrimp, Crab, Lobster, Vegetarian, Vegan
     ingredients: List[str] = []
     instructions: List[str] = []
     source: str = "manual"  # 'manual', 'pdf', 'arby'
     filename: Optional[str] = None  # Filename if source is pdf
-    rating: int = 0 # 0-5 stars
+    rating: int = Field(default=0, ge=0, le=5)
     image_url: Optional[str] = None # Attached image path or URL
+
+    @field_validator('id')
+    @classmethod
+    def validate_id(cls, value):
+        import re
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', value):
+            raise ValueError('The recipe ID is invalid.')
+        return value
+
+    @field_validator('name')
+    @classmethod
+    def validate_name(cls, value):
+        if not value.strip(): raise ValueError('Enter a recipe name.')
+        return value.strip()
+
+    @field_validator('image_url')
+    @classmethod
+    def validate_image(cls, value):
+        if not value: return None
+        from urllib.parse import urlsplit
+        url = urlsplit(value)
+        if value.startswith('/media/recipe_images/') or (url.scheme in ('https', 'http') and url.netloc and not url.username and not url.password):
+            return value
+        raise ValueError('Use an HTTP(S) image URL or an uploaded recipe photo.')
+
+class RecipeDraft(Recipe):
+    model_config = ConfigDict(extra='ignore')
 
 class CookbookManager:
     def __init__(self, state_dir, config):
@@ -39,20 +77,20 @@ class CookbookManager:
         
         # Check if we should use the configured path or default
         env_path = os.environ.get("PDF_FOLDER")
-        if env_path and os.path.exists(env_path):
+        if os.environ.get('ARBY_ALLOW_SHARED_PDFS') == 'true' and env_path and path_exists(env_path):
             self.library_path = env_path
         else:
-            self.library_path = config.get('cookbook_dir', icloud_path)
+            self.library_path = config.get('cookbook_dir', os.path.join(self.state_dir, 'recipes'))
         
         # Gemeni Client for Parsing
-        self.api_key = os.environ.get("GEMINI_API_KEY")
+        self.api_key = os.environ.get("GEMINI_API_KEY") if os.environ.get('ARBY_ALLOW_ENV_KEYS') == 'true' else None
         self.client = genai.Client(api_key=self.api_key) if self.api_key else None
         
         # Blacklist for ignored PDFs
         self.blacklist_file = os.path.join(self.state_dir, 'blacklist.json')
 
         # Normalization
-        self._normalize_categories()
+        # Reading the library must never rewrite user-entered names or categories.
 
     def _clean_title(self, title: str) -> str:
         """Cleans up recipe titles: removes fluff, fixes casing."""
@@ -147,17 +185,15 @@ class CookbookManager:
             self.save_recipes(recipes)
 
     def load_blacklist(self) -> List[str]:
-        if not os.path.exists(self.blacklist_file):
+        if not path_exists(self.blacklist_file):
             return []
         try:
-            with open(self.blacklist_file, 'r') as f:
-                return json.load(f)
+            return read_json(self.blacklist_file, None)
         except:
             return []
 
     def save_blacklist(self, blacklist: List[str]):
-        with open(self.blacklist_file, 'w') as f:
-            json.dump(blacklist, f, indent=4)
+        write_json(self.blacklist_file, blacklist)
             
     def restore_ignored_file(self, filename):
         blacklist = self.load_blacklist()
@@ -168,28 +204,25 @@ class CookbookManager:
         return False
 
     def load_recipes(self) -> List[dict]:
-        if not os.path.exists(self.cookbook_file):
+        if not path_exists(self.cookbook_file):
             return []
         try:
-            with open(self.cookbook_file, 'r', encoding='utf-8') as f:
-                data = json.load(f)
+            data = read_json(self.cookbook_file, None)
                 
             validated = []
             for r in data:
                 try:
                     # Ensure ID exists for validation
-                    if 'id' not in r: r['id'] = str(uuid.uuid4())
+                    if 'id' not in r: r['id'] = str(uuid.uuid5(uuid.NAMESPACE_URL, self.cookbook_file + json.dumps(r, sort_keys=True)))
                     validated.append(Recipe(**r).model_dump())
                 except Exception as e:
-                    print(f"Skipping malformed recipe: {e}")
+                    raise ValueError('A saved recipe could not be read. Restore a backup before editing the library.') from e
             return validated
         except Exception as e:
-            print(f"Error loading cookbook: {e}")
-            return []
+            raise ValueError('The recipe library could not be read. Your file has been preserved.') from e
 
     def save_recipes(self, recipes: List[dict]):
-        with open(self.cookbook_file, 'w') as f:
-            json.dump(recipes, f, indent=4)
+        write_json(self.cookbook_file, recipes)
 
     def get_recipe(self, recipe_id):
         recipes = self.load_recipes()
@@ -259,12 +292,16 @@ class CookbookManager:
             
         return None
 
+    @transaction('cookbook_file')
     def add_recipe(self, recipe_data: dict) -> Recipe:
         recipes = self.load_recipes()
         
         # Ensure ID
-        if 'id' not in recipe_data:
+        recipe_data = dict(recipe_data)
+        if not recipe_data.get('id') or recipe_data.get('id') == 'draft':
             recipe_data['id'] = str(uuid.uuid4())
+        if any(r['id'] == recipe_data['id'] for r in recipes):
+            raise ValueError('A recipe with this ID already exists. Edit or duplicate it instead.')
             
         # Validate with Schema (will raise if invalid)
         recipe = Recipe(**recipe_data)
@@ -273,17 +310,31 @@ class CookbookManager:
         self.save_recipes(recipes)
         return recipe
 
+    @transaction('cookbook_file')
     def update_recipe(self, recipe_id, updates: dict):
         recipes = self.load_recipes()
         for i, r in enumerate(recipes):
             if r['id'] == recipe_id:
                 # Merge updates
-                recipes[i].update(updates)
+                updates = dict(updates)
+                expected = updates.pop('expected_revision', None)
+                if expected is not None and int(expected) != r.get('revision', 1):
+                    raise ValueError('This recipe changed in another window. Reload it before saving your edits.')
+                updates.pop('id', None)
+                revisions_path = os.path.join(self.state_dir, 'recipe_revisions.json')
+                from app.core.storage import read_json
+                revisions = read_json(revisions_path, {})
+                revisions[recipe_id] = (revisions.get(recipe_id, []) + [dict(r)])[-20:]
+                updated = Recipe(**{**r, **updates, 'revision': r.get('revision', 1) + 1, 'updated_at': datetime.now(timezone.utc).isoformat()}).model_dump()
+                write_json(revisions_path, revisions)
+                recipes[i] = updated
                 self.save_recipes(recipes)
                 return recipes[i]
         return None
 
+    @transaction('cookbook_file')
     def rate_recipe(self, recipe_id, rating: int):
+        if not 0 <= int(rating) <= 5: raise ValueError('Choose a rating from 0 to 5.')
         recipes = self.load_recipes()
         for i, r in enumerate(recipes):
             if r['id'] == recipe_id:
@@ -293,6 +344,7 @@ class CookbookManager:
                 return True
         return False
 
+    @transaction('cookbook_file')
     def update_recipe_rating_by_name(self, name, rating):
         """Updates rating for a recipe by matching name (fuzzy/exact)."""
         recipes = self.load_recipes()
@@ -309,11 +361,15 @@ class CookbookManager:
             return True
         return False
 
+    @transaction('cookbook_file')
     def delete_recipe(self, recipe_id):
         recipes = self.load_recipes()
         target = next((r for r in recipes if r['id'] == recipe_id), None)
         
         if target:
+            trash_file = os.path.join(self.state_dir, 'recipe_trash.json')
+            trash = read_json(trash_file, [])
+            write_json(trash_file, ([r for r in trash if r['id'] != recipe_id] + [{**target, 'deleted_at': datetime.now(timezone.utc).isoformat()}])[-100:])
             # If it's a PDF, add to blacklist so we don't re-import it
             if target.get('source') == 'pdf' and target.get('filename'):
                 blacklist = self.load_blacklist()
@@ -327,6 +383,7 @@ class CookbookManager:
             return True
         return False
 
+    @transaction('cookbook_file')
     def batch_delete_recipes(self, recipe_ids: List[str]):
         """Deletes multiple recipes by ID, handling blacklisting for PDFs."""
         recipes = self.load_recipes()
@@ -335,6 +392,9 @@ class CookbookManager:
         
         # Identify targets
         targets = [r for r in recipes if r['id'] in recipe_ids]
+        trash_file = os.path.join(self.state_dir, 'recipe_trash.json')
+        trash = [r for r in read_json(trash_file, []) if r['id'] not in recipe_ids]
+        write_json(trash_file, (trash + [{**r, 'deleted_at': datetime.now(timezone.utc).isoformat()} for r in targets])[-100:])
         
         for target in targets:
              # Handle PDF Blacklist
@@ -377,7 +437,7 @@ class CookbookManager:
         # Only create if it looks like a local managed path (not iCloud root)
         # But for iCloud, we might not want to mkdir if they have it set up.
         # Safe to try:
-        if not os.path.exists(self.library_path):
+        if not path_exists(self.library_path):
              try:
                  os.makedirs(self.library_path, exist_ok=True)
                  print(f"Created Cookbook Library at: {self.library_path}")
@@ -385,7 +445,7 @@ class CookbookManager:
                  pass
             
         # Migration: If library is empty but we have a legacy folder
-        if legacy_pdf_folder and os.path.exists(legacy_pdf_folder) and legacy_pdf_folder != self.library_path:
+        if legacy_pdf_folder and path_exists(legacy_pdf_folder) and legacy_pdf_folder != self.library_path:
             existing_files = os.listdir(self.library_path)
             if not existing_files:
                 print("Migrating PDFs from Legacy folder...")
@@ -403,14 +463,13 @@ class CookbookManager:
            model_manager: Agent's ModelManager instance (for non-Gemini models)
            cancel_check: func() -> bool. If true, abort sync.
         """
+        if model_manager and 'google' in model_manager.providers:
+            self.client = model_manager.providers['google'].client
         if not self.client:
-            print(f"DEBUG: No API Key found in CookbookManager. Keys: {self.api_key[:5] if self.api_key else 'None'}")
-            print("No API Key, skipping AI sync.")
-            if progress_callback: progress_callback(0, 0, "Error: No API Key found.")
-            return
+            raise ValueError('Add your Google Gemini key in Settings → Models to import PDFs.')
 
         print(f"Syncing Library from: {self.library_path}")
-        if not os.path.exists(self.library_path):
+        if not path_exists(self.library_path):
             print(f"CRITICAL: Library path does not exist: {self.library_path}")
             if progress_callback: progress_callback(0, 0, f"Error: Path not found: {self.library_path}")
             return
@@ -474,10 +533,13 @@ class CookbookManager:
                             extracted['filename'] = fname
                             extracted['source'] = 'pdf'
                             extracted['id'] = str(uuid.uuid4())
-                            recipes.append(extracted)
-                            
-                            # SAVE IMMEDIATELY
-                            self.save_recipes(recipes)
+                            # Merge into the latest library so background imports cannot
+                            # overwrite edits made while the provider was processing a PDF.
+                            with file_lock(self.state_dir), file_lock(self.cookbook_file):
+                                latest = self.load_recipes()
+                                if any(r.get('filename') == fname for r in latest):
+                                    break
+                                self.add_recipe(extracted)
                             
                             recipe_name = extracted['name']
                             added_names.append(recipe_name)
@@ -511,7 +573,6 @@ class CookbookManager:
                  if progress_callback:
                     progress_callback(count, total_files, f"Skipping existing: {fname}")
         
-        self.save_recipes(recipes)
         print("Sync Complete.")
         return added_names
 
@@ -561,7 +622,7 @@ class CookbookManager:
             contents=[uploaded_file, prompt],
             config={
                 'response_mime_type': 'application/json',
-                'response_schema': Recipe
+                'response_schema': RecipeDraft
             }
         )
         
