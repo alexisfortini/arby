@@ -151,7 +151,15 @@ The link expires in 30 minutes. Password changes revoke existing sessions. Keep 
 - **Admin → Recovery email** (`/admin/recovery-email`) lets the configured `ARBY_OWNER_ID` or a signed-in server administrator manage the sender, separate SMTP username, hostname, port, encrypted credential, and enable/disable control. Saving or checking the connection requires the owner’s current password or `ADMIN_PASSWORD`. The connection check authenticates over TLS without sending mail; inbox delivery is not verified. Port 465 uses TLS, port 587 requires STARTTLS. Existing environment mail settings remain supported, including optional `SMTP_USERNAME`. Delivery needs a working mailbox or SMTP service; Arby does not create or purchase one. The owner can sign in to the admin portal with their Arby account password; other server administrators use `ADMIN_PASSWORD`.
 - **Settings → Backups & restore** keeps ten kitchen snapshots, with a daily snapshot before ordinary kitchen edits. Restore previews show the sections being replaced, reject changes since preview, and make a safety snapshot. Portable snapshots exclude credentials, private chats, and uploaded media. Firestore additionally has seven-day point-in-time recovery in the hosted deployment.
 
-### Cloud release (v1.0.19)
+### Sign-in reliability
+
+**Remember me for 90 days** applies to password and passkey sign-in. The persistent login and session cookies use HTTPS, HttpOnly, and SameSite=Lax in production. Leaving the option unchecked clears any previous remembered login. Signing out removes both cookies; password changes and session revocation invalidate older account tokens. Clearing browser data or using a private browsing session can end sign-in sooner.
+
+Dashboard document reads are cached only within the current request and invalidated on writes. Each new request reloads current account permissions. Model selection reads its configuration once, and logical database paths do not inspect the remote media filesystem.
+
+Run the isolated regression checks with `python -m unittest discover -s tests -p test_signin.py -v`. They use disposable account fixtures and in-memory documents. `python -m app.scripts.profile_dashboard` is a server-side diagnostic for an authorized runtime configured with `ARBY_OWNER_ID`: it renders the owner's dashboard twice, refuses document writes, and reports timings/counts without account contents.
+
+### Cloud release (v1.0.20)
 
 `deploy.ps1` on Windows and `deploy.sh` on macOS/Linux build a versioned image and stage a revision before switching traffic. Build uploads exclude local state, secrets, logs, and tool configuration. Provision `arby-flask-secret` in Secret Manager and grant the runtime identity access to that secret. Configure Firestore database `arby` in `us-central1` with deletion protection and point-in-time recovery. The existing bucket stores media and private release backups.
 

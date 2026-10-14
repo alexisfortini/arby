@@ -6,11 +6,12 @@ import secrets
 import time
 from urllib.parse import urlsplit
 from flask import Blueprint, request, jsonify, session, render_template, redirect, flash
-from flask_login import current_user, login_required, login_user
+from flask_login import current_user, login_required
 from webauthn import generate_registration_options, verify_registration_response, generate_authentication_options, verify_authentication_response, options_to_json, base64url_to_bytes
 from webauthn.helpers import bytes_to_base64url
 from webauthn.helpers.structs import AuthenticatorSelectionCriteria, ResidentKeyRequirement, UserVerificationRequirement, PublicKeyCredentialDescriptor
 from app.core.storage import read_json, write_json, file_lock
+from app.web.auth_sessions import start_session, safe_next
 
 def install_passkeys(app,user_manager,base_dir):
     bp = Blueprint('passkeys',__name__)
@@ -103,8 +104,8 @@ def install_passkeys(app,user_manager,base_dir):
                     credential_public_key=base64url_to_bytes(key['public_key']),credential_current_sign_count=key['sign_count'],require_user_verification=True)
             except Exception: raise ValueError('Passkey verification failed. Try again or sign in with your password.')
             key['sign_count']=verified.new_sign_count; write_json(keys_path,keys)
-        session.clear(); login_user(user,remember=False)
-        return jsonify(status='ok',url='/')
+        start_session(user,remember=data.get('remember') is True)
+        return jsonify(status='ok',url=safe_next(data.get('next')))
 
     @bp.post('/settings/security/passkey/remove')
     @login_required

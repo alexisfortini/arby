@@ -471,6 +471,8 @@ class ModelManager:
         saved_costs = config.get('costs', {})
         health_status = config.get('health', {})
         core_model = config.get('core_model', 'gemini-2.5-flash')
+        sous_chef_model = config.get('sous_chef_model', 'gemini-2.5-flash-lite')
+        librarian_model = config.get('librarian_model', 'gemini-2.5-flash-lite')
 
         for m in active_models:
             mid = m['id']
@@ -506,10 +508,10 @@ class ModelManager:
             if mid == core_model:
                 m['is_core'] = True
             
-            if mid == self.get_sous_chef_model_id():
+            if mid == sous_chef_model:
                 m['is_sous_chef'] = True
                 
-            if mid == self.get_librarian_model_id():
+            if mid == librarian_model:
                 m['is_librarian'] = True
 
         return active_models

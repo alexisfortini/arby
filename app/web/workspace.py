@@ -35,6 +35,7 @@ def register_workspace(app, get_agent):
     def serialize_writes():
         # AI drafting never holds the kitchen lock; applying a reviewed change does.
         independent = ('workspace.chat_message', 'workspace.recipe_draft', 'api_generate_plan_stream',
+                       'login', 'register', 'logout',
                        'admin_login', 'admin_logout', 'recovery_mail_settings', 'recovery_mail_check',
                        'api_agent_chat', 'estimate_cost_endpoint', 'test_model_endpoint', 'test_all_models_endpoint',
                        'enhancements.scale', 'enhancements.import_review')

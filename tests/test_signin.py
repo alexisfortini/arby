@@ -1,0 +1,215 @@
+"""Real Flask routes with isolated, in-memory documents; no live account or AI calls."""
+import contextlib
+import importlib
+import json
+import hashlib
+import os
+import tempfile
+import unittest
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from werkzeug.security import generate_password_hash
+
+from app.core import document_store, storage
+from app.core.model_manager import ModelManager
+
+
+class SignInTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.stack = contextlib.ExitStack()
+        test_root = Path(__file__).resolve().parent
+        cls.temp = cls.stack.enter_context(tempfile.TemporaryDirectory(dir=test_root, prefix='.signin-'))
+        assert Path(cls.temp).resolve().parent == test_root
+        cls.docs = {}
+        cls.loads = Counter()
+        cls.stack.enter_context(patch.dict(os.environ, {
+            'FLASK_SECRET': 'isolated-session-regression-key', 'ARBY_HTTPS': 'true',
+            'ARBY_ALLOW_ENV_KEYS': 'false', 'ARBY_STATE_BUCKET': '', 'ARBY_MIGRATING': 'false',
+            'ARBY_PUBLIC_URL': 'https://localhost',
+        }))
+
+        def name_for(path):
+            parts = Path(path).parts
+            if 'state' not in parts or not str(path).endswith(('.json', '.txt')):
+                return None
+            return '/'.join(parts[parts.index('state') + 1:])
+
+        def load(name):
+            cls.loads[name] += 1
+            version, content = cls.docs.get(name, (None, None))
+            return version, content, None
+
+        def commit(work):
+            if work.failed:
+                return
+            for name, content in work.pending.items():
+                old = cls.docs.get(name, (0, None))[0] or 0
+                cls.docs[name] = (old + 1, content)
+
+        cls.stack.enter_context(patch.object(document_store, 'name_for', name_for))
+        cls.stack.enter_context(patch.object(document_store, 'load', load))
+        cls.stack.enter_context(patch.object(document_store.UnitOfWork, 'commit', commit))
+        cls.stack.enter_context(patch.object(storage, '_legacy_read_text', return_value=None))
+        cls.stack.enter_context(patch.object(storage, '_legacy_lock', lambda path: contextlib.nullcontext()))
+        cls.server = importlib.import_module('app.web.server')
+        cls.stack.enter_context(patch.object(cls.server, 'base_dir', cls.temp))
+        cls.server.app.config.update(TESTING=True)
+        cls.password = 'a disposable test passphrase'
+        cls.user = {'id': 'session-fixture', 'name': 'Fixture', 'email': 'fixture@example.test',
+                    'password_hash': generate_password_hash(cls.password), 'auth_version': 0}
+
+    @classmethod
+    def tearDownClass(cls):
+        document_store.end_request_reads()
+        cls.stack.close()
+
+    def setUp(self):
+        document_store.end_request_reads()
+        self.docs.clear()
+        self.docs['users.json'] = (1, json.dumps([self.user]))
+        self.loads.clear()
+        self.client = self.server.app.test_client()
+
+    def post(self, url, data=None, client=None):
+        client = client or self.client
+        client.get('/login', base_url='https://localhost')
+        with client.session_transaction() as saved:
+            token = saved['csrf_token']
+        return client.post(url, data={'csrf_token': token, **(data or {})}, base_url='https://localhost')
+
+    def login(self, remember=True, client=None, **fields):
+        data = {'email': self.user['email'], 'password': self.password, **fields}
+        if remember:
+            data['remember'] = 'on'
+        return self.post('/login', data, client)
+
+    def test_password_login_renders_the_real_homepage_with_bounded_reads(self):
+        response = self.login()
+        self.assertEqual(response.status_code, 302)
+        self.loads.clear()
+        response = self.client.get('/', base_url='https://localhost')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'Hello, Chef.', response.data)
+        self.assertLessEqual(sum(self.loads.values()), 15, dict(self.loads))
+        self.assertEqual(self.loads['users/session-fixture/model_config.json'], 1)
+
+    def test_remember_and_session_cookies_expire_in_90_days(self):
+        self.login()
+        for name in ('remember_token', 'session'):
+            cookie = self.client.get_cookie(name)
+            self.assertIsNotNone(cookie)
+            self.assertTrue(cookie.secure)
+            self.assertTrue(cookie.http_only)
+            self.assertEqual(cookie.same_site, 'Lax')
+            remaining = cookie.expires - datetime.now(timezone.utc)
+            self.assertLess(abs(remaining.total_seconds() - timedelta(days=90).total_seconds()), 10)
+
+    def test_remember_restores_login_after_browser_session_is_lost(self):
+        self.login()
+        expires = self.client.get_cookie('remember_token').expires
+        self.client.delete_cookie('session')
+        response = self.client.get('/', base_url='https://localhost')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get_cookie('remember_token').expires, expires)
+        with self.client.session_transaction() as saved:
+            self.assertTrue(saved['remember_me'])
+
+    def test_switching_networks_keeps_the_remembered_user_signed_in(self):
+        self.login()
+        response = self.client.get('/', base_url='https://localhost', environ_overrides={'REMOTE_ADDR':'192.0.2.40'})
+        self.assertEqual(response.status_code, 200)
+
+    def test_passkey_sign_in_honors_the_remember_checkbox(self):
+        from webauthn.helpers import bytes_to_base64url
+        credential_id = bytes_to_base64url(b'isolated-fixture-credential')
+        key_id = hashlib.sha256(b'isolated-fixture-credential').hexdigest()
+        self.docs['passkeys.json'] = (1, json.dumps({key_id:{'user':self.user['id'],
+            'public_key':bytes_to_base64url(b'fixture-public-key'),'sign_count':0}}))
+        for remember in (True, False):
+            client = self.server.app.test_client()
+            client.get('/login', base_url='https://localhost')
+            with client.session_transaction() as saved:
+                token = saved['csrf_token']
+            headers = {'X-CSRF-Token':token}
+            options = client.post('/api/passkeys/login/options', json={}, headers=headers, base_url='https://localhost')
+            self.assertEqual(options.status_code, 200)
+            # Device cryptography is a library concern; exercise the real route's session policy.
+            with patch('app.web.passkeys.verify_authentication_response', return_value=SimpleNamespace(new_sign_count=1)):
+                response = client.post('/api/passkeys/login/verify', json={'credential':{'id':credential_id},
+                    'remember':remember,'next':'/calendar'}, headers=headers, base_url='https://localhost')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json['url'], '/calendar')
+            self.assertEqual(client.get_cookie('remember_token') is not None, remember)
+
+    def test_unchecked_remember_is_a_session_only_login(self):
+        self.login(remember=False)
+        self.assertIsNone(self.client.get_cookie('remember_token'))
+        self.assertIsNone(self.client.get_cookie('session').expires)
+        self.client.delete_cookie('session')
+        self.assertEqual(self.client.get('/', base_url='https://localhost').status_code, 302)
+
+    def test_unchecking_remember_clears_a_previous_persistent_cookie(self):
+        self.login()
+        self.login(remember=False)
+        self.assertIsNone(self.client.get_cookie('remember_token'))
+        self.client.delete_cookie('session')
+        self.assertEqual(self.client.get('/', base_url='https://localhost').status_code, 302)
+
+    def test_logout_removes_both_cookies_and_does_not_sign_back_in(self):
+        self.login()
+        self.assertEqual(self.post('/logout').status_code, 302)
+        self.assertIsNone(self.client.get_cookie('remember_token'))
+        self.assertIsNone(self.client.get_cookie('session'))
+        self.assertEqual(self.client.get('/', base_url='https://localhost').status_code, 302)
+
+    def test_account_revocation_invalidates_saved_cookies_on_next_request(self):
+        self.login()
+        self.docs['users.json'] = (2, json.dumps([{**self.user, 'auth_version': 1}]))
+        self.assertEqual(self.client.get('/', base_url='https://localhost').status_code, 302)
+        self.client.delete_cookie('session')
+        self.assertEqual(self.client.get('/', base_url='https://localhost').status_code, 302)
+
+    def test_wrong_password_keeps_remember_choice_and_redirect_target(self):
+        response = self.login(password='wrong password', next='/admin/recovery-email')
+        self.assertIn(b'Invalid email or password', response.data)
+        self.assertIn(b'value="/admin/recovery-email"', response.data)
+        self.assertIn(b'id="remember" checked', response.data)
+        self.assertIsNone(self.client.get_cookie('remember_token'))
+
+    def test_external_redirect_is_rejected(self):
+        self.assertEqual(self.login(next='https://example.test').location, '/')
+
+    def test_model_selector_reads_configuration_once(self):
+        manager = ModelManager(user_id='session-fixture', user_keys={})
+        with patch.object(manager, 'load_config', return_value={}) as load_config:
+            self.assertGreater(len(manager.get_available_models()), 10)
+        self.assertEqual(load_config.call_count, 1)
+
+    def test_request_read_cache_expires_and_commits_invalidate_it(self):
+        self.docs['probe.json'] = (1, 'old')
+        document_store.begin_request_reads()
+        self.assertEqual(document_store.read('probe.json', lambda: None), 'old')
+        self.assertEqual(document_store.read('probe.json', lambda: None), 'old')
+        self.assertEqual(self.loads['probe.json'], 1)
+        document_store.write('probe.json', 'new')
+        self.assertEqual(document_store.read('probe.json', lambda: None), 'new')
+        document_store.end_request_reads()
+        self.docs['probe.json'] = (3, 'changed elsewhere')
+        document_store.begin_request_reads()
+        self.assertEqual(document_store.read('probe.json', lambda: None), 'changed elsewhere')
+
+
+class DocumentNamesTests(unittest.TestCase):
+    def test_logical_document_names_never_stat_the_media_mount(self):
+        with patch.object(Path, 'resolve', side_effect=AssertionError('Unexpected filesystem lookup')):
+            name = document_store.name_for(document_store.ROOT / 'users' / 'fixture' / 'preferences.json')
+            self.assertEqual(name, 'users/fixture/preferences.json')
+            self.assertIsNone(document_store.name_for(document_store.ROOT / '..' / 'outside.json'))
+
+
+if __name__ == '__main__':
+    unittest.main()

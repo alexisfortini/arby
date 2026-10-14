@@ -18,7 +18,7 @@
       const response={clientDataJSON:encode(credential.response.clientDataJSON)};
       if(register) { response.attestationObject=encode(credential.response.attestationObject); response.transports=credential.response.getTransports?.() || []; }
       else { response.authenticatorData=encode(credential.response.authenticatorData); response.signature=encode(credential.response.signature); if(credential.response.userHandle) response.userHandle=encode(credential.response.userHandle); }
-      const result=await send('/api/passkeys/'+mode+'/verify',{credential:{id:credential.id,rawId:encode(credential.rawId),type:credential.type,response,clientExtensionResults:credential.getClientExtensionResults()},name:register?document.getElementById('passkeyName').value:undefined});
+      const result=await send('/api/passkeys/'+mode+'/verify',{credential:{id:credential.id,rawId:encode(credential.rawId),type:credential.type,response,clientExtensionResults:credential.getClientExtensionResults()},name:register?document.getElementById('passkeyName').value:undefined,remember:!register && !!document.getElementById('remember')?.checked,next:document.querySelector('input[name="next"]')?.value});
       location.assign(register?'/settings/security':result.url);
     } catch(error) { status.textContent=error.name==='NotAllowedError'?'Passkey request cancelled or timed out. You can try again.':error.message; }
     finally { button.disabled=false; }

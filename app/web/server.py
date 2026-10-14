@@ -19,7 +19,7 @@ original_env = os.environ.copy()
 # Ensure app modules are found
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
 
-from flask_login import LoginManager, login_user, logout_user, login_required, current_user
+from flask_login import LoginManager, login_required, current_user
 
 from app.core.agent import ArbyAgent
 from app.core.inventory_manager import InventoryManager
@@ -28,6 +28,7 @@ from app.core.user_manager import UserManager, User
 from app.web.security import install_security
 from app.web.recovery import install_recovery
 from app.web.admin_access import is_admin, is_owner, confirm_admin_password
+from app.web.auth_sessions import configure_sessions, start_session, end_session, safe_next
 from app.core.storage import write_json, read_json, file_lock
 
 load_dotenv()
@@ -56,9 +57,8 @@ def authentication_required():
         return jsonify(status='error', message='Sign in again to continue.', reply='Sign in again to continue.', login_url=url_for('login')), 401
     return redirect(url_for('login', next=request.full_path))
 
-# Set session duration (30 days)
-app.config['REMEMBER_COOKIE_DURATION'] = timedelta(days=30)
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
+# Use the same persistent-session policy for passwords and passkeys.
+configure_sessions(app)
 login_manager.session_protection = "basic"
 
 @app.context_processor
@@ -74,7 +74,7 @@ def inject_version():
     except:
         git_hash = "local"
         
-    return dict(app_version="v1.0.19", git_hash=git_hash)
+    return dict(app_version="v1.0.20", git_hash=git_hash)
 
 # --- DYNAMIC AGENT HELPER ---
 def get_agent():
@@ -95,12 +95,8 @@ def login():
         remember = 'remember' in request.form
         user = user_manager.verify_login(email, password)
         if user:
-            session.clear()
-            login_user(user, remember=remember)
-            target = request.form.get('next', '')
-            if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(c) < 32 for c in target):
-                target = '/'
-            return redirect(target)
+            start_session(user, remember=remember)
+            return redirect(safe_next(request.form.get('next', '')))
         else:
             flash('Invalid email or password', 'error')
     return render_template('login.html')
@@ -121,8 +117,7 @@ def register():
         
         user, error = user_manager.create_user(name, email, password)
         if user:
-            session.clear()
-            login_user(user)
+            start_session(user)
             flash('Welcome to Arby!', 'success')
             return redirect('/')
         else:
@@ -208,8 +203,7 @@ def admin_set_limit(user_id):
 @app.route('/logout', methods=['POST'])
 @login_required
 def logout():
-    logout_user()
-    session.clear()
+    end_session()
     return redirect(url_for('login'))
 
 @app.route('/manifest.json')
@@ -422,8 +416,8 @@ def health_check():
         if not isinstance(read_json(user_manager.users_file, None), list):
             raise ValueError('Account store unavailable.')
     except Exception:
-        return {"status": "unavailable", "version": "1.0.19"}, 503
-    return {"status": "healthy", "version": "1.0.19"}
+        return {"status": "unavailable", "version": "1.0.20"}, 503
+    return {"status": "healthy", "version": "1.0.20"}
 
 @app.route('/settings', methods=['GET', 'POST'])
 @login_required
@@ -698,7 +692,7 @@ def update_account():
         flash(error, "error")
     else:
         # Re-login with updated user object
-        login_user(user)
+        start_session(user, remember=session.get('remember_me', False))
         flash("Account details updated successfully!", "success")
         
     return redirect('/settings?tab=account')
@@ -710,8 +704,7 @@ def revoke_account_sessions():
         flash('Enter your current password to sign out other devices.', 'error')
         return redirect('/settings?tab=account')
     user = user_manager.revoke_sessions(current_user.id)
-    session.clear()
-    login_user(user)
+    start_session(user, remember=session.get('remember_me', False))
     flash('Other devices have been signed out. This device is still signed in.', 'success')
     return redirect('/settings?tab=account')
 
@@ -728,7 +721,7 @@ def delete_account():
          
     success = user_manager.delete_user(current_user.id)
     if success:
-        logout_user()
+        end_session()
         flash("Your account has been permanently deleted.", "success")
         return redirect('/')
     else:

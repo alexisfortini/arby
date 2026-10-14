@@ -27,8 +27,9 @@ class ArbyAgent:
         self.personal_state_dir = os.path.join(base_dir, 'state', 'users', user_id)
         self.user_state_dir = os.path.join(base_dir, 'state', 'users', kitchen_id or user_id)
         
-        # Ensure user dir exists (in case created manually or migration lag)
-        os.makedirs(self.user_state_dir, exist_ok=True)
+        # Document reads do not need a directory on the remote media mount.
+        if not os.environ.get('ARBY_STATE_BUCKET'):
+            os.makedirs(self.user_state_dir, exist_ok=True)
         
         self.pdf_folder = os.environ.get("PDF_FOLDER")
         

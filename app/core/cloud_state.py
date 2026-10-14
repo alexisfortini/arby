@@ -28,9 +28,9 @@ def generations():
 def object_name(path):
     if not os.environ.get('ARBY_STATE_BUCKET'):
         return None
-    root = Path(os.environ.get('ARBY_STATE_ROOT', '/app/state')).resolve()
+    root = Path(os.path.abspath(os.environ.get('ARBY_STATE_ROOT', '/app/state')))
     try:
-        return Path(path).resolve().relative_to(root).as_posix()
+        return Path(os.path.abspath(path)).relative_to(root).as_posix()
     except ValueError:
         return None
 

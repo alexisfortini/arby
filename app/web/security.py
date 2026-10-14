@@ -56,7 +56,9 @@ def install_security(app, base_dir):
     @app.before_request
     def protect_request():
         from app.core.cloud_state import reset_observations
+        from app.core.document_store import begin_request_reads
         reset_observations()
+        begin_request_reads()
         if os.environ.get('ARBY_MIGRATING') == 'true' and request.method not in ('GET','HEAD','OPTIONS'):
             response,code=error_response('Arby is upgrading its storage. Saving and sign-in will be available again shortly. Keep this page open to preserve your draft.',503)
             response=make_response(response,code); response.headers['Retry-After']='60'
@@ -82,6 +84,11 @@ def install_security(app, base_dir):
                         return response
                     saved[identity]=recent+[now]
                     write_json(limit_path,saved)
+
+    @app.teardown_request
+    def clear_request_reads(error):
+        from app.core.document_store import end_request_reads
+        end_request_reads()
 
     @app.after_request
     def security_headers(response):

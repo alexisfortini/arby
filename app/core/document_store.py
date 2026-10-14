@@ -19,9 +19,17 @@ _local = threading.local()
 CHUNK = 600_000
 
 def name_for(path):
-    try: name = Path(path).resolve().relative_to(ROOT).as_posix()
+    # These are logical document names. Resolving symlinks would stat every
+    # component on the remote media mount for every database read.
+    try: name = Path(os.path.abspath(path)).relative_to(ROOT).as_posix()
     except ValueError: return None
     return name if name.endswith(('.json','.txt')) else None
+
+def begin_request_reads():
+    _local.request_reads = {}
+
+def end_request_reads():
+    _local.request_reads = None
 
 def backend():
     return os.environ.get('ARBY_DATABASE','sqlite')
@@ -133,12 +141,22 @@ def atomic():
         work.commit()
     finally:
         _local.work = None
+        cached = getattr(_local,'request_reads',None)
+        if cached is not None:
+            for name in work.pending:
+                cached.pop(name,None)
 
 def read(name,legacy):
     active = getattr(_local,'work',None)
     if active: return active.read(name,legacy)
+    cached = getattr(_local,'request_reads',None)
+    if cached is not None and name in cached:
+        return cached[name]
     version,content,_ = load(name)
-    return legacy() if version is None else content
+    content = legacy() if version is None else content
+    if cached is not None:
+        cached[name] = content
+    return content
 
 def write(name,content):
     with atomic() as work: work.write(name,content)

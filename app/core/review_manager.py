@@ -24,7 +24,6 @@ class ReviewManager:
         self.blacklist_file = os.path.join(state_dir, 'blacklist.json')
         # Recipes saved to user's 'recipes' folder
         self.recipes_dir = os.path.join(state_dir, 'recipes')
-        os.makedirs(self.recipes_dir, exist_ok=True)
 
     def process_feedback(self, plan_text, feedback_text):
         """
@@ -95,6 +94,7 @@ class ReviewManager:
 
     def _save_recipe(self, name, content):
         """Saves a recipe as a markdown file in the PDF/Recipe folder."""
+        os.makedirs(self.recipes_dir, exist_ok=True)
         # Sanitize filename
         safe_name = "".join([c for c in name if c.isalpha() or c.isdigit() or c==' ']).strip()
         filename = f"{safe_name}.md"
