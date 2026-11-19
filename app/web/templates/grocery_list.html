@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="max-w-5xl mx-auto pb-32" x-data='{
+<div class="max-w-5xl mx-auto pb-28" x-data='{
     viewMode: "aisle", // "aisle" or "meal"
     hideChecked: false,
     flattened: {{ flattened_groceries | tojson | safe if flattened_groceries else "[]" }},
@@ -60,6 +60,7 @@
     toggleItem(item) {
         const prev = item.checked;
         item.checked = !prev;
+        window.triggerHaptic?.("light");
 
         fetch("/api/grocery/toggle_item", {
             method: "POST",
@@ -83,61 +84,49 @@
     checkAll() {
         this.flattened.forEach(i => i.checked = true);
         this.customItems.forEach(i => i.checked = true);
-        fetch("/api/grocery/check_all", { method: "POST" })
-            .then(r => r.json())
-            .then(d => {
-                if (window.showToast) window.showToast("All items checked off!");
-            });
+        window.triggerHaptic?.("light");
+        fetch("/api/grocery/check_all", { method: "POST" }).catch(console.error);
     },
 
     uncheckAll() {
         this.flattened.forEach(i => i.checked = false);
         this.customItems.forEach(i => i.checked = false);
-        fetch("/api/grocery/uncheck_all", { method: "POST" })
-            .then(r => r.json())
-            .then(d => {
-                if (window.showToast) window.showToast("All items unchecked");
-            });
+        window.triggerHaptic?.("light");
+        fetch("/api/grocery/uncheck_all", { method: "POST" }).catch(console.error);
     }
 }'>
 
-    <!-- Header -->
-    <div class="mb-6 text-center">
-        <h1 class="text-3xl font-black text-slate-800 tracking-tight">Grocery List</h1>
-        <p class="text-xs text-stone-400 mt-1 font-medium">Ingredients from your upcoming meals and custom items</p>
+    <!-- Left-aligned iOS Large Title -->
+    <div class="mb-4">
+        <h1 class="ios-large-title">Grocery List</h1>
+        <p class="text-xs text-slate-500 mt-1">Ingredients from your upcoming meals and custom items</p>
     </div>
 
     {% include 'active_plan_nav.html' %}
 
     <!-- Controls Toolbar -->
-    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/80 mb-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <!-- View Mode Switcher -->
-        <div class="flex items-center p-1 bg-stone-100/80 rounded-xl border border-stone-200/60 w-full sm:w-auto">
-            <button type="button" @click="viewMode = 'aisle'"
-                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all"
-                :class="viewMode === 'aisle' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-6">
+        <div class="ios-segmented grid grid-cols-2 sm:inline-flex">
+            <button type="button" @click="viewMode = 'aisle'" :class="viewMode === 'aisle' ? 'is-active' : ''">
                 <i data-lucide="layers" class="w-3.5 h-3.5"></i>
                 <span>By Aisle</span>
             </button>
-            <button type="button" @click="viewMode = 'meal'"
-                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all"
-                :class="viewMode === 'meal' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+            <button type="button" @click="viewMode = 'meal'" :class="viewMode === 'meal' ? 'is-active' : ''">
                 <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
                 <span>By Meal</span>
             </button>
         </div>
 
-        <!-- Right Side: Hide Checked & Add Item -->
-        <div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+        <div class="flex items-center gap-2 justify-between sm:justify-end">
             <button type="button" @click="hideChecked = !hideChecked"
-                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors"
-                :class="hideChecked ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-stone-50 text-slate-600 border-stone-200 hover:bg-stone-100'">
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[40px]"
+                :class="hideChecked ? 'bg-orange-50 text-orange-700' : 'bg-white text-slate-700'">
                 <i :data-lucide="hideChecked ? 'eye-off' : 'eye'" class="w-3.5 h-3.5"></i>
                 <span x-text="hideChecked ? 'Show Checked' : 'Hide Checked'"></span>
             </button>
 
             <button type="button" onclick="openAddCustomModal()"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all">
+                class="arby-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold min-h-[40px]">
                 <i data-lucide="plus" class="w-4 h-4"></i>
                 <span>Add Item</span>
             </button>
@@ -146,164 +135,159 @@
 
     <!-- Empty State -->
     <template x-if="totalItemsCount === 0">
-        <div class="bg-white rounded-3xl p-12 text-center border border-stone-200/80 shadow-sm my-8">
-            <div class="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <i data-lucide="shopping-cart" class="w-8 h-8"></i>
+        <div class="ios-grouped-list p-10 text-center my-6">
+            <div class="empty-state-icon">
+                <i data-lucide="shopping-cart"></i>
             </div>
-            <h2 class="text-xl font-bold text-slate-800 mb-2">Your Grocery List is Empty!</h2>
-            <p class="text-sm text-slate-500 max-w-md mx-auto mb-6">
+            <h2 class="text-lg font-bold text-slate-900 mb-1.5">Your Grocery List is Empty</h2>
+            <p class="text-xs text-slate-500 max-w-md mx-auto mb-5">
                 All upcoming meals are cooked or no meals are planned. Schedule meals on your calendar or add custom shopping items.
             </p>
-            <div class="flex items-center justify-center gap-3">
-                <a href="/calendar" class="px-5 py-2.5 bg-orange-600 text-white font-bold text-xs rounded-xl shadow-md transition">
+            <div class="flex items-center justify-center gap-3 flex-wrap">
+                <a href="/calendar" class="arby-primary px-5 py-2.5 text-xs font-semibold rounded-full inline-flex items-center min-h-[44px]">
                     Schedule Meals
                 </a>
-                <button onclick="openAddCustomModal()" class="px-5 py-2.5 bg-stone-100 text-slate-700 font-bold text-xs rounded-xl hover:bg-stone-200 transition">
-                    + Add Custom Item
+                <button type="button" onclick="openAddCustomModal()" class="px-5 py-2.5 bg-stone-100 text-slate-800 font-semibold text-xs rounded-full min-h-[44px]">
+                    Add Custom Item
                 </button>
             </div>
         </div>
     </template>
 
-    <!-- VIEW 1: BY AISLE -->
-    <div x-show="viewMode === 'aisle' && totalItemsCount > 0" class="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+    <!-- VIEW 1: BY AISLE (Inset Grouped Sections) -->
+    <div x-show="viewMode === 'aisle' && totalItemsCount > 0" class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
         <template x-for="cat in categoryGroups" :key="cat.name">
-            <div class="bg-white rounded-2xl shadow-sm border border-stone-200/80 overflow-hidden"
-                x-show="!hideChecked || cat.items.some(it => !it.checked)">
-                <!-- Aisle Header -->
-                <div class="px-5 py-3.5 bg-stone-50/80 border-b border-stone-100 flex justify-between items-center">
-                    <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-orange-500"></span>
-                        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700" x-text="cat.name"></h2>
-                    </div>
-                    <span class="text-[11px] font-bold text-stone-400"
-                        x-text="cat.items.filter(it => !it.checked).length + ' remaining'"></span>
+            <section x-show="!hideChecked || cat.items.some(it => !it.checked)">
+                <div class="flex justify-between items-center px-4 pb-2">
+                    <h2 class="ios-section-header p-0" x-text="cat.name"></h2>
+                    <span class="text-[11px] font-semibold text-slate-400"
+                        x-text="cat.items.filter(it => !it.checked).length + ' left'"></span>
                 </div>
 
-                <!-- Items -->
-                <div class="p-2 divide-y divide-stone-100/80">
+                <div class="ios-grouped-list">
                     <template x-for="item in cat.items" :key="item.id">
-                        <div class="flex items-center justify-between p-2.5 rounded-xl transition-all group hover:bg-stone-50/80"
+                        <div class="ios-row ios-row-interactive"
                             x-show="!hideChecked || !item.checked">
-                            
                             <div class="flex items-center gap-3 flex-grow cursor-pointer pr-3 min-w-0"
                                 @click="toggleItem(item)">
-                                <div class="w-5 h-5 rounded-lg border-2 flex items-center justify-center transition-all flex-shrink-0"
-                                    :class="item.checked ? 'bg-orange-600 border-orange-600 text-white' : 'border-stone-300 bg-white group-hover:border-orange-400'">
-                                    <i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]" x-show="item.checked"></i>
+                                <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0"
+                                    :class="item.checked ? 'bg-orange-600 border-orange-600 text-white' : 'border-stone-300 bg-transparent'">
+                                    <i data-lucide="check" class="w-3 h-3" x-show="item.checked"></i>
                                 </div>
                                 <div class="min-w-0">
-                                    <p class="text-sm font-semibold transition-all truncate"
-                                        :class="item.checked ? 'line-through text-stone-400' : 'text-slate-800'"
+                                    <p class="text-[15px] font-medium transition-colors truncate"
+                                        :class="item.checked ? 'line-through text-slate-400' : 'text-slate-900'"
                                         x-text="item.name"></p>
                                     <template x-if="item.meal_name">
-                                        <p class="text-[10px] text-stone-400 truncate"
-                                            x-text="item.meal_name + ' • ' + (item.meal_type || '')"></p>
+                                        <p class="text-[11px] text-slate-500 truncate"
+                                            x-text="item.meal_name + ' · ' + (item.meal_type || '')"></p>
                                     </template>
                                 </div>
                             </div>
 
-                            <!-- Custom item delete or pantry button -->
-                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <div class="flex items-center gap-1 flex-shrink-0">
                                 <template x-if="item.id && item.id.startsWith('custom-')">
-                                    <button type="button" @click.stop="deleteCustomItem(item.id)"
-                                        class="p-1 text-slate-300 hover:text-red-500 rounded-lg hover:bg-red-50 transition">
-                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    <button type="button" @click.stop="deleteCustomItem(item.id)" aria-label="Delete item"
+                                        class="p-2 text-slate-400 hover:text-red-500 rounded-full">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
                                     </button>
                                 </template>
                             </div>
                         </div>
                     </template>
                 </div>
-            </div>
+            </section>
         </template>
     </div>
 
-    <!-- VIEW 2: BY MEAL -->
+    <!-- VIEW 2: BY MEAL (Inset Grouped Sections) -->
     <div x-show="viewMode === 'meal' && totalItemsCount > 0" class="space-y-6">
         <template x-for="mg in mealGroups" :key="mg.date + '-' + mg.meal_type">
-            <div class="bg-white rounded-2xl shadow-sm border border-stone-200/80 overflow-hidden"
-                x-show="!hideChecked || mg.items.some(it => !it.checked)">
-                <div class="px-5 py-3 bg-stone-50/80 border-b border-stone-100 flex justify-between items-center">
-                    <div class="flex items-center gap-2">
-                        <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-orange-100 text-orange-700" x-text="mg.meal_type"></span>
-                        <span class="text-xs font-bold text-slate-800" x-text="mg.meal_name"></span>
+            <section x-show="!hideChecked || mg.items.some(it => !it.checked)">
+                <div class="flex justify-between items-center px-4 pb-2 gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-orange-50 text-orange-700" x-text="mg.meal_type"></span>
+                        <h2 class="text-xs font-bold text-slate-700 truncate" x-text="mg.meal_name"></h2>
                     </div>
-                    <span class="text-[11px] font-medium text-slate-400" x-text="mg.day_name + ', ' + mg.date"></span>
+                    <span class="text-[11px] font-medium text-slate-400 flex-shrink-0" x-text="mg.day_name + ', ' + mg.date"></span>
                 </div>
 
-                <div class="p-2 divide-y divide-stone-100/80">
+                <div class="ios-grouped-list">
                     <template x-for="item in mg.items" :key="item.id">
-                        <div class="flex items-center justify-between p-2.5 rounded-xl transition-all group hover:bg-stone-50/80"
+                        <div class="ios-row ios-row-interactive"
                             x-show="!hideChecked || !item.checked">
                             <div class="flex items-center gap-3 flex-grow cursor-pointer pr-3 min-w-0"
                                 @click="toggleItem(item)">
-                                <div class="w-5 h-5 rounded-lg border-2 flex items-center justify-center transition-all flex-shrink-0"
-                                    :class="item.checked ? 'bg-orange-600 border-orange-600 text-white' : 'border-stone-300 bg-white group-hover:border-orange-400'">
-                                    <i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]" x-show="item.checked"></i>
+                                <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0"
+                                    :class="item.checked ? 'bg-orange-600 border-orange-600 text-white' : 'border-stone-300 bg-transparent'">
+                                    <i data-lucide="check" class="w-3 h-3" x-show="item.checked"></i>
                                 </div>
-                                <span class="text-sm font-semibold transition-all truncate"
-                                    :class="item.checked ? 'line-through text-stone-400' : 'text-slate-800'"
+                                <span class="text-[15px] font-medium transition-colors truncate"
+                                    :class="item.checked ? 'line-through text-slate-400' : 'text-slate-900'"
                                     x-text="item.name"></span>
                             </div>
                         </div>
                     </template>
                 </div>
-            </div>
+            </section>
         </template>
     </div>
 
-    <!-- Sticky Bottom Bar -->
-    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-stone-200/90 px-4 py-3 flex items-center gap-3 max-w-lg w-[92%] justify-between">
-        <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-slate-700">
-                <span x-text="remainingCount" class="text-orange-600 font-black"></span> items left
+    <!-- Floating Liquid Glass Summary Pill above Tab Bar -->
+    <div x-show="totalItemsCount > 0"
+        style="bottom: calc(80px + env(safe-area-inset-bottom, 0px));"
+        class="glass-bar fixed left-1/2 -translate-x-1/2 z-40 rounded-full px-4 py-2 flex items-center gap-3 max-w-md w-[92%] justify-between">
+        <div class="flex items-center gap-2 pl-1">
+            <span class="text-xs font-semibold text-slate-700">
+                <span x-text="remainingCount" class="text-orange-600 font-bold"></span> left
             </span>
         </div>
 
         <div class="flex items-center gap-2">
             <button type="button" @click="uncheckAll()"
-                class="px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-stone-100 rounded-xl transition">
+                class="px-3 py-1.5 text-xs font-semibold text-slate-600 rounded-full min-h-[36px]">
                 Uncheck All
             </button>
             <button type="button" @click="checkAll()"
-                class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
-                <i data-lucide="check-check" class="w-4 h-4"></i>
-                <span>Check Off All</span>
+                class="px-4 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-full flex items-center gap-1.5 min-h-[36px]">
+                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                <span>Check All</span>
             </button>
         </div>
     </div>
 
 </div>
 
-<!-- Add Custom Item Modal -->
-<div id="addCustomModal" class="fixed inset-0 bg-stone-900/60 hidden z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
-        <div class="p-5 border-b border-stone-100 flex justify-between items-center bg-stone-50/80">
-            <h3 class="text-base font-bold text-slate-800">Add Grocery Item</h3>
-            <button onclick="closeAddCustomModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-stone-200/60">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
+<!-- Add Custom Item Native iOS Sheet -->
+<div id="addCustomModal" role="dialog" aria-modal="true" aria-labelledby="addCustomModalTitle" class="ios-sheet-backdrop hidden">
+    <div class="ios-sheet">
+        <div class="ios-sheet-grabber" aria-hidden="true"></div>
+        <div class="ios-sheet-toolbar">
+            <div class="ios-sheet-toolbar-left">
+                <button type="button" onclick="closeAddCustomModal()" data-sheet-close class="ios-sheet-btn">Cancel</button>
+            </div>
+            <h3 id="addCustomModalTitle" class="ios-sheet-toolbar-title">Add Grocery Item</h3>
+            <div class="ios-sheet-toolbar-right">
+                <button type="button" onclick="submitCustomItem()" class="ios-sheet-btn is-confirm">Add</button>
+            </div>
         </div>
-        <div class="p-6 space-y-4">
-            <div>
-                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Item Name</label>
-                <input type="text" id="customItemName" placeholder="e.g. Sourdough Bread or Oat Milk" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-orange-500">
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Aisle Category</label>
-                <select id="customItemCategory" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700">
-                    <option value="Produce">Produce</option>
-                    <option value="Meat & Seafood">Meat & Seafood</option>
-                    <option value="Dairy & Refrigerated">Dairy & Refrigerated</option>
-                    <option value="Pantry & Dry Goods" selected>Pantry & Dry Goods</option>
-                    <option value="Oils, Spices & Condiments">Oils, Spices & Condiments</option>
-                    <option value="Custom Items">Other / Snacks</option>
-                </select>
-            </div>
-            <div class="pt-2 flex justify-end gap-2">
-                <button type="button" onclick="closeAddCustomModal()" class="px-4 py-2 text-xs font-bold text-slate-500 hover:bg-stone-100 rounded-xl transition">Cancel</button>
-                <button type="button" onclick="submitCustomItem()" class="px-5 py-2 text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white rounded-xl shadow-md transition">Add Item</button>
+        <div class="ios-sheet-body space-y-4">
+            <div class="ios-grouped-list p-4 space-y-4">
+                <div>
+                    <label for="customItemName" class="block text-xs font-semibold text-slate-500 mb-1">Item Name</label>
+                    <input type="text" id="customItemName" placeholder="e.g. Sourdough Bread or Oat Milk" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800">
+                </div>
+                <div>
+                    <label for="customItemCategory" class="block text-xs font-semibold text-slate-500 mb-1">Aisle Category</label>
+                    <select id="customItemCategory" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm font-medium text-slate-700">
+                        <option value="Produce">Produce</option>
+                        <option value="Meat & Seafood">Meat &amp; Seafood</option>
+                        <option value="Dairy & Refrigerated">Dairy &amp; Refrigerated</option>
+                        <option value="Pantry & Dry Goods" selected>Pantry &amp; Dry Goods</option>
+                        <option value="Oils, Spices & Condiments">Oils, Spices &amp; Condiments</option>
+                        <option value="Custom Items">Other / Snacks</option>
+                    </select>
+                </div>
             </div>
         </div>
     </div>
@@ -336,8 +320,8 @@
         .then(r => r.json())
         .then(data => {
             if (data.status === 'ok') {
+                window.triggerHaptic?.('light');
                 closeAddCustomModal();
-                if (window.showToast) window.showToast('Item added to grocery list!');
                 window.location.reload();
             } else {
                 if (window.showToast) window.showToast(data.message || 'Error adding item', 'error');
@@ -353,7 +337,7 @@
         .then(r => r.json())
         .then(data => {
             if (data.status === 'ok') {
-                if (window.showToast) window.showToast('Item deleted');
+                window.triggerHaptic?.('light');
                 window.location.reload();
             }
         })

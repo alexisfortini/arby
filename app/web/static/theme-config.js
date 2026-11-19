@@ -2,15 +2,19 @@
 (() => {
     const rgb = name => `rgb(var(--${name}) / <alpha-value>)`;
     const neutralText = {
-        200: rgb('ink-faint'), 300: rgb('ink-faint'), 400: rgb('ink-muted'),
+        100: rgb('ink-faint'), 200: rgb('ink-faint'), 300: rgb('ink-faint'), 400: rgb('ink-muted'),
         500: rgb('ink-muted'), 600: rgb('ink'), 700: rgb('ink'),
         800: rgb('ink-strong'), 900: rgb('ink-strong'), 950: rgb('ink-strong')
     };
     const neutralSurface = {
         50: rgb('surface-soft'), 100: rgb('surface-soft'),
-        200: rgb('surface-recessed'), 300: rgb('surface-recessed')
+        200: rgb('surface-recessed'), 300: rgb('surface-recessed'),
+        700: 'rgb(58 58 60 / <alpha-value>)',
+        800: 'rgb(44 44 46 / <alpha-value>)',
+        900: 'rgb(28 28 30 / <alpha-value>)',
+        950: 'rgb(14 14 16 / <alpha-value>)'
     };
-    const neutralBorder = Object.fromEntries([50, 100, 200, 300, 400].map(shade => [shade, rgb('line')]));
+    const neutralBorder = Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800].map(shade => [shade, rgb('line')]));
     const textColor = {}, backgroundColor = { white: rgb('surface') }, borderColor = {};
     for (const color of ['slate', 'stone', 'gray', 'zinc', 'neutral']) {
         textColor[color] = neutralText;
@@ -30,7 +34,7 @@
     }
     tailwind.config = {
         theme: { extend: {
-            fontFamily: { sans: ['Manrope', 'Segoe UI', 'sans-serif'] },
+            fontFamily: { sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', 'system-ui', 'sans-serif'] },
             textColor, backgroundColor, borderColor,
             boxShadow: { sm: 'var(--shadow-small)', md: 'var(--shadow-panel)', lg: 'var(--shadow-panel)', xl: 'var(--shadow-float)', '2xl': 'var(--shadow-float)' }
         } }

@@ -1,46 +1,39 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="recipe-toolbar"><a class="workspace-button" href="/library/import-review">Import link, photo, or text</a><a class="workspace-button" href="/library/trash">Recently deleted</a><a class="workspace-button" href="/settings?tab=data">Import / export</a></div>
+<div class="mb-4">
+    <h1 class="ios-large-title">Cookbook Library</h1>
+    <p class="text-xs text-slate-500 mt-1">Browse, organize, and import your saved recipes</p>
+</div>
 
-<div class="flex flex-wrap justify-between items-center mb-6 gap-4">
-    <h1 class="text-2xl font-bold text-slate-800">Cookbook Library</h1>
+<div class="ios-scroller mb-5 pb-1">
+    <a class="workspace-button rounded-full" href="/library/import-review"><i data-lucide="plus-circle" class="w-4 h-4"></i>Import</a>
+    <a class="workspace-button rounded-full" href="/library/trash"><i data-lucide="trash-2" class="w-4 h-4"></i>Recently deleted</a>
+    <a class="workspace-button rounded-full" href="/settings?tab=data"><i data-lucide="folder" class="w-4 h-4"></i>Import / export</a>
+    <a class="workspace-button rounded-full" href="/library/ignored"><i data-lucide="eye-off" class="w-4 h-4"></i>Ignored files</a>
+</div>
+
+<div class="flex flex-wrap justify-between items-center mb-5 gap-3">
+    <div class="ios-segmented">
+        <button type="button" onclick="setView('grid')" id="gridBtn" aria-label="Grid view" title="Grid view">
+            <i data-lucide="layers" class="w-4 h-4"></i><span>Grid</span>
+        </button>
+        <button type="button" onclick="setView('list')" id="listBtn" aria-label="List view" title="List view">
+            <i data-lucide="list" class="w-4 h-4"></i><span>List</span>
+        </button>
+    </div>
+
     <div class="flex flex-wrap gap-2">
-        <button onclick="startSync()" id="syncBtn"
-            class="bg-blue-50 text-blue-600 px-4 py-2 rounded-lg font-medium hover:bg-blue-100 transition whitespace-nowrap flex items-center gap-2">
+        <button type="button" onclick="startSync()" id="syncBtn"
+            class="bg-blue-50 text-blue-600 px-4 py-2 rounded-full text-xs font-semibold transition whitespace-nowrap flex items-center gap-1.5 min-h-[40px]">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span>Sync PDFs</span>
         </button>
 
         <a href="/library/add"
-            class="bg-green-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-green-700 transition whitespace-nowrap inline-flex items-center gap-1.5">
+            class="arby-primary px-4 py-2 rounded-full text-xs font-semibold transition whitespace-nowrap inline-flex items-center gap-1.5 min-h-[40px]">
             <i data-lucide="plus" class="w-4 h-4"></i> <span>Add Recipe</span>
         </a>
     </div>
-</div>
-
-<div class="mb-6 flex justify-between items-center">
-    <div class="flex bg-white rounded-lg border border-slate-200 p-1">
-        <button onclick="setView('grid')" id="gridBtn" aria-label="Grid view" title="Grid view"
-            class="p-2 rounded text-slate-400 hover:text-slate-800 transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z">
-                </path>
-            </svg>
-        </button>
-        <button onclick="setView('list')" id="listBtn" aria-label="List view" title="List view"
-            class="p-2 rounded text-slate-400 hover:text-slate-800 transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16">
-                </path>
-            </svg>
-        </button>
-    </div>
-
-    <a href="/library/ignored" class="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1.5">
-        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-        <span>Manage Ignored Files</span>
-    </a>
 </div>
 
 <!-- Progress Bar (Hidden by default) -->
@@ -56,14 +49,19 @@
 </div>
 
 <!-- Search & Filter -->
-<form method="GET" class="mb-6">
-    <div class="flex flex-col md:flex-row gap-4">
-        <input type="search" name="q" aria-label="Search recipes" placeholder="Search recipes or ingredients…"
-            value="{{ request.args.get('q', '') }}"
-            class="flex-grow bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500">
+<form method="GET" class="mb-5">
+    <div class="flex flex-col md:flex-row gap-2.5">
+        <div class="relative flex-grow">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <i data-lucide="search" class="w-4 h-4"></i>
+            </span>
+            <input type="search" name="q" aria-label="Search recipes" placeholder="Search recipes or ingredients…"
+                value="{{ request.args.get('q', '') }}"
+                class="ios-search w-full pl-10 pr-4 py-2">
+        </div>
 
         <select name="category" aria-label="Filter recipes by category" onchange="this.form.submit()"
-            class="bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 min-w-[150px]">
+            class="bg-white rounded-xl px-4 py-2 text-xs font-semibold min-w-[150px] min-h-[40px]">
             <option value="">All Categories</option>
             {% for cat in categories %}
             <option value="{{ cat }}" {% if request.args.get('category')==cat %}selected{% endif %}>{{ cat }}</option>
@@ -71,7 +69,7 @@
         </select>
 
         <select name="protein" aria-label="Filter recipes by protein" onchange="this.form.submit()"
-            class="bg-white border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 min-w-[150px]">
+            class="bg-white rounded-xl px-4 py-2 text-xs font-semibold min-w-[150px] min-h-[40px]">
             <option value="">All Proteins</option>
             {% for prot in proteins %}
             <option value="{{ prot }}" {% if request.args.get('protein')==prot %}selected{% endif %}>{{ prot }}</option>
@@ -79,9 +77,9 @@
         </select>
 
         {% if request.args.get('q') or request.args.get('category') or request.args.get('protein') %}
-        <a href="/library"
-            class="flex items-center justify-center bg-slate-100 text-slate-500 hover:text-red-500 px-4 rounded-xl transition">
-            ✕
+        <a href="/library" aria-label="Clear search filters"
+            class="flex items-center justify-center bg-white text-slate-500 hover:text-red-500 px-3.5 rounded-xl transition min-h-[40px]">
+            <i data-lucide="x" class="w-4 h-4"></i>
         </a>
         {% endif %}
     </div>
@@ -112,7 +110,7 @@
                 pollInterval = setInterval(checkStatus, 1000);
             })
             .catch(err => {
-                alert("Error starting sync: " + err);
+                if (window.showToast) window.showToast("Error starting sync: " + err, "error");
                 resetUI();
             });
     }
@@ -238,19 +236,13 @@
         if (view === 'grid') {
             gridView.classList.remove('hidden');
             listView.classList.add('hidden');
-
-            gridBtn.classList.add('bg-slate-100', 'text-slate-800');
-            gridBtn.classList.remove('text-slate-400');
-            listBtn.classList.remove('bg-slate-100', 'text-slate-800');
-            listBtn.classList.add('text-slate-400');
+            gridBtn.classList.add('is-active');
+            listBtn.classList.remove('is-active');
         } else {
             gridView.classList.add('hidden');
             listView.classList.remove('hidden');
-
-            listBtn.classList.add('bg-slate-100', 'text-slate-800');
-            listBtn.classList.remove('text-slate-400');
-            gridBtn.classList.remove('bg-slate-100', 'text-slate-800');
-            gridBtn.classList.add('text-slate-400');
+            listBtn.classList.add('is-active');
+            gridBtn.classList.remove('is-active');
         }
         localStorage.setItem('cookbookView', view);
     }
@@ -285,43 +277,50 @@
     }
 </script>
 
-<!-- Batch Actions Bar (Floating) -->
+<!-- Batch Actions Bar (Floating Liquid Glass Pill above Tab Bar) -->
 <div id="batchBar"
-    class="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white px-6 py-3 rounded-full shadow-xl z-50 flex items-center gap-6 hidden transition-all duration-300">
+    style="bottom: calc(82px + env(safe-area-inset-bottom, 0px));"
+    class="fixed left-1/2 transform -translate-x-1/2 bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-xl z-50 flex items-center gap-5 hidden transition-all duration-300">
     <div class="flex items-center gap-2">
-        <span class="font-bold text-lg" id="selectedCount">0</span>
-        <span class="text-slate-400 text-sm">Selected</span>
+        <span class="font-bold text-base" id="selectedCount">0</span>
+        <span class="text-slate-300 text-xs font-medium">Selected</span>
     </div>
-    <div class="h-6 w-px bg-slate-700"></div>
+    <div class="h-5 w-px bg-slate-700"></div>
     <div class="flex items-center gap-2">
-        <button onclick="openBatchEdit()"
-            class="hover:text-blue-400 font-medium transition-colors text-sm flex items-center gap-1.5">
+        <button type="button" onclick="openBatchEdit()"
+            class="hover:text-blue-400 font-semibold transition-colors text-xs flex items-center gap-1.5">
             <i data-lucide="pencil" class="w-3.5 h-3.5"></i> <span>Edit</span>
         </button>
-        <button onclick="batchDelete()"
-            class="hover:text-red-400 font-medium transition-colors text-sm flex items-center gap-1.5 ml-2">
+        <button type="button" onclick="batchDelete()"
+            class="hover:text-red-400 font-semibold transition-colors text-xs flex items-center gap-1.5 ml-2">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> <span>Delete</span>
         </button>
-        <button onclick="clearSelection()" class="hover:text-slate-300 font-medium transition-colors text-sm ml-4">
-            ✕
+        <button type="button" onclick="clearSelection()" aria-label="Clear selection" class="hover:text-slate-300 font-medium transition-colors text-xs ml-2 p-1">
+            <i data-lucide="x" class="w-4 h-4"></i>
         </button>
     </div>
 </div>
 
-<!-- Batch Edit Modal -->
-<dialog id="batchEditModal" class="rounded-2xl p-0 w-full max-w-md backdrop:bg-slate-900/50">
-    <div class="p-6">
-        <h3 class="text-lg font-bold text-slate-800 mb-4">Edit Recipes</h3>
-        <p class="text-sm text-slate-500 mb-6">Updating <span id="batchEditCount" class="font-bold">0</span> recipes.
-        </p>
-
-        <form id="batchEditForm" onsubmit="submitBatchEdit(event)">
-            <div class="space-y-4">
+<!-- Batch Edit Sheet -->
+<dialog id="batchEditModal" closedby="any" aria-labelledby="batchEditTitle" class="rounded-3xl p-0 w-full max-w-md bg-transparent">
+    <div class="ios-sheet">
+        <div class="ios-sheet-grabber" aria-hidden="true"></div>
+        <div class="ios-sheet-toolbar">
+            <div class="ios-sheet-toolbar-left">
+                <button type="button" onclick="document.getElementById('batchEditModal').close()" data-sheet-close class="ios-sheet-btn">Cancel</button>
+            </div>
+            <h3 id="batchEditTitle" class="ios-sheet-toolbar-title">Edit Recipes</h3>
+            <div class="ios-sheet-toolbar-right">
+                <button type="submit" form="batchEditForm" class="ios-sheet-btn is-confirm">Update</button>
+            </div>
+        </div>
+        <div class="ios-sheet-body space-y-4">
+            <p class="text-xs text-slate-500">Updating <span id="batchEditCount" class="font-bold text-slate-800">0</span> selected recipes.</p>
+            <form id="batchEditForm" onsubmit="submitBatchEdit(event)" class="ios-grouped-list p-4 space-y-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">New
-                        Category</label>
-                    <select name="category"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <label for="batchCategoryInput" class="block text-xs font-semibold text-slate-500 mb-1">New Category</label>
+                    <select id="batchCategoryInput" name="category"
+                        class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm">
                         <option value="">(No Change)</option>
                         {% for cat in categories %}
                         <option value="{{ cat }}">{{ cat }}</option>
@@ -329,26 +328,17 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">New
-                        Protein</label>
-                    <input type="text" name="protein" list="batch-protein-list" placeholder="(No Change)"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <label for="batchProteinInput" class="block text-xs font-semibold text-slate-500 mb-1">New Protein</label>
+                    <input id="batchProteinInput" type="text" name="protein" list="batch-protein-list" placeholder="(No Change)"
+                        class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm">
                     <datalist id="batch-protein-list">
                         {% for prot in proteins %}
                         <option value="{{ prot }}">
-                            {% endfor %}
+                        {% endfor %}
                     </datalist>
                 </div>
-            </div>
-            <div class="flex justify-end gap-3 mt-8">
-                <button type="button" onclick="document.getElementById('batchEditModal').close()"
-                    class="px-4 py-2 text-slate-500 font-medium text-sm hover:text-slate-700">Cancel</button>
-                <button type="submit"
-                    class="px-5 py-2 bg-blue-600 text-white rounded-xl font-bold text-sm hover:bg-blue-700 shadow-sm shadow-blue-200">
-                    Update Recipes
-                </button>
-            </div>
-        </form>
+            </form>
+        </div>
     </div>
 </dialog>
 
@@ -428,8 +418,8 @@
     {% endfor %}
 </div>
 
-<!-- List View -->
-<div id="listView" class="hidden bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+<!-- List View (Inset Grouped) -->
+<div id="listView" class="hidden ios-grouped-list overflow-hidden">
     <div class="overflow-x-auto">
         <table class="w-full text-left text-sm table-fixed">
             <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">

@@ -3,8 +3,9 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f2f5f8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#F2F2F7">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <script src="{{ url_for('static', filename='security.js') }}" defer></script>
     <title>Arby</title>
@@ -14,9 +15,9 @@
     <meta name="application-name" content="Arby">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <script src="{{ url_for('static', filename='theme.js') }}?v=1"></script>
+    <script src="{{ url_for('static', filename='theme.js') }}?v=2"></script>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="{{ url_for('static', filename='theme-config.js') }}?v=1"></script>
+    <script src="{{ url_for('static', filename='theme-config.js') }}?v=2"></script>
     <script src="https://unpkg.com/alpinejs" defer></script>
     <script>
         // Prevent breakout from standalone web app on iOS
@@ -37,39 +38,65 @@
             }
         })(document, window.navigator, 'standalone');
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='design.css') }}?v=1">
-    <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">
+    <script src="{{ url_for('static', filename='ios-ui.js') }}?v=1" defer></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='design.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}?v=2">
 </head>
 
 <body class="arby-app min-h-screen flex flex-col" data-page="{{ request.endpoint }}" data-kitchen="{{ active_kitchen.id if active_kitchen else '' }}" data-account="{{ current_user.id if current_user.is_authenticated else '' }}">
     <a class="skip-link" href="#main-content">Skip to content</a>
     <div class="ambient" aria-hidden="true"></div>
 
-    <header class="app-header">
-        <div class="header-inner glass {% if not current_user.is_authenticated %}guest-header{% endif %}">
-            <a href="/" class="brand" aria-label="Arby home">
-                <i data-lucide="chef-hat" aria-hidden="true"></i>
-                <span class="brand-word brand-gradient">Arby</span>
-            </a>
-            {% if current_user.is_authenticated %}<nav class="primary-nav" aria-label="Main navigation">
-                {% for href, label, icon in [('/', 'Home', 'house'), ('/calendar', 'Calendar', 'calendar-days'), ('/pantry', 'Pantry', 'carrot'), ('/library', 'Library', 'book-open'), ('/ideas', 'Ideas', 'lightbulb')] %}
-                <a href="{{ href }}" class="nav-link" {% if request.path == href or (href != '/' and request.path.startswith(href + '/')) %}aria-current="page"{% endif %}>
-                    <i data-lucide="{{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
+    {% set path = request.path %}
+    {% set back_href = '' %}
+    {% set back_label = '' %}
+    {% if current_user.is_authenticated %}
+        {% if path.startswith('/library/view/') and request.args.get('from') == 'calendar' %}
+            {% set back_href = '/calendar' %}{% set back_label = 'Calendar' %}
+        {% elif path.startswith('/library/') %}
+            {% set back_href = '/library' %}{% set back_label = 'Library' %}
+        {% elif path.startswith('/calendar/') or path.startswith('/plan/') %}
+            {% set back_href = '/calendar' %}{% set back_label = 'Calendar' %}
+        {% elif path.startswith('/settings/') or path == '/household' %}
+            {% set back_href = '/settings' %}{% set back_label = 'Settings' %}
+        {% elif path in ['/settings', '/chat', '/help', '/history'] %}
+            {% set back_href = '/' %}{% set back_label = 'Home' %}
+        {% endif %}
+    {% endif %}
+
+    <header class="app-header ios-navbar">
+        <div class="ios-navbar-inner">
+            <div class="ios-navbar-left">
+                {% if back_href %}
+                <a href="{{ back_href }}" class="ios-back-button" aria-label="Back to {{ back_label }}">
+                    <i data-lucide="chevron-left" aria-hidden="true"></i>
+                    <span>{{ back_label }}</span>
                 </a>
-                {% endfor %}
-            </nav>{% endif %}
+                {% else %}
+                <a href="/" class="brand" aria-label="Arby home">
+                    <i data-lucide="chef-hat" aria-hidden="true"></i>
+                    <span class="brand-word">Arby</span>
+                </a>
+                {% endif %}
+            </div>
+
+            <div id="iosNavbarTitle" class="ios-navbar-title" aria-hidden="true">Arby</div>
+
             <div class="header-tools">
+                {% if current_user.is_authenticated and request.endpoint != 'workspace.chat_page' %}
+                <a href="/chat" aria-label="Ask Arby" title="Ask Arby" class="icon-button">
+                    <i data-lucide="messages-square" aria-hidden="true"></i>
+                </a>
+                {% endif %}
                 <button type="button" class="theme-toggle" data-theme-toggle aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
                     <span class="theme-sun" aria-hidden="true"><i data-lucide="sun"></i></span>
                     <span class="theme-moon" aria-hidden="true"><i data-lucide="moon"></i></span>
                 </button>
-                {% if current_user.is_authenticated %}<a href="/settings" aria-label="Settings" class="icon-button" {% if request.path.startswith('/settings') %}aria-current="page"{% endif %}>
+                {% if current_user.is_authenticated %}
+                <a href="/settings" aria-label="Settings" title="Settings" class="icon-button" {% if request.path.startswith('/settings') %}aria-current="page"{% endif %}>
                     <i data-lucide="settings-2" aria-hidden="true"></i>
-                </a>{% endif %}
+                </a>
+                {% endif %}
             </div>
         </div>
     </header>
@@ -79,7 +106,7 @@
         {% if messages %}
         {% for category, message in messages %}
         <div role="status"
-            class="p-4 rounded-xl mb-4 text-sm font-semibold
+            class="p-3.5 rounded-2xl mb-4 text-sm font-semibold
                     {% if category == 'success' %} bg-green-100 text-green-800 {% else %} bg-red-100 text-red-800 {% endif %}">
             {{ message }}
         </div>
@@ -87,7 +114,7 @@
         {% endif %}
         {% endwith %}
 
-        {% if active_kitchen %}<div class="kitchen-switch"><span>{{ active_kitchen.name }}{% if kitchen_role != 'owner' %} · {{ kitchen_role | title }}{% endif %}</span><a href="/household">Manage kitchens</a></div>{% endif %}
+        {% if active_kitchen %}<div class="kitchen-switch"><span>{{ active_kitchen.name }}{% if kitchen_role != 'owner' %} · {{ kitchen_role | title }}{% endif %}</span><a href="/household" class="font-semibold text-orange-600">Manage kitchens</a></div>{% endif %}
         {% block content %}{% endblock %}
     </main>
 
@@ -102,51 +129,53 @@
         </div>
     </footer>
 
-    <!-- Toast Notification Container -->
-    <div id="toastContainer" role="status" aria-live="polite" class="fixed bottom-24 right-6 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
-
-    {% if current_user.is_authenticated and request.endpoint != 'workspace.chat_page' %}
-    <a href="/chat" class="assistant-launcher" aria-label="Open Arby chat workspace"><i data-lucide="messages-square" aria-hidden="true"></i><span>Ask Arby</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    {% if current_user.is_authenticated %}
+    <nav class="primary-nav ios-tab-bar" aria-label="Main navigation">
+        {% for href, label, icon in [('/', 'Home', 'house'), ('/calendar', 'Calendar', 'calendar-days'), ('/pantry', 'Pantry', 'carrot'), ('/library', 'Library', 'book-open'), ('/ideas', 'Ideas', 'lightbulb')] %}
+        <a href="{{ href }}" class="nav-link" {% if request.path == href or (href != '/' and request.path.startswith(href + '/')) or (href == '/calendar' and request.path.startswith('/plan/')) %}aria-current="page"{% endif %}>
+            <i data-lucide="{{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
+        </a>
+        {% endfor %}
+    </nav>
     {% endif %}
 
-    <!-- Bug Report Modal -->
+    <!-- Compact Top Status Capsule (Errors & Urgent Status) -->
+    <div id="toastContainer" role="status" aria-live="polite"></div>
+
+    <!-- Bug Report Sheet -->
     <div id="bugReportModal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="bugModalTitle"
-        class="fixed inset-0 bg-stone-900/60 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-opacity">
-        <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-stone-200 overflow-hidden scale-100 transition-transform">
-            <div class="p-5 border-b border-stone-100 flex justify-between items-center bg-stone-50/80">
-                <h3 id="bugModalTitle" class="text-base font-bold text-slate-800 flex items-center gap-2">
-                    <i data-lucide="bug" class="w-4 h-4 text-orange-600"></i>
-                    <span>Report a Bug</span>
-                </h3>
-                <button onclick="closeBugModal()" aria-label="Close modal" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-stone-200/60 transition-colors">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+        class="ios-sheet-backdrop hidden">
+        <div class="ios-sheet">
+            <div class="ios-sheet-grabber" aria-hidden="true"></div>
+            <div class="ios-sheet-toolbar">
+                <div class="ios-sheet-toolbar-left">
+                    <button type="button" onclick="closeBugModal()" data-sheet-close class="ios-sheet-btn">Cancel</button>
+                </div>
+                <h3 id="bugModalTitle" class="ios-sheet-toolbar-title">Report a Bug</h3>
+                <div class="ios-sheet-toolbar-right">
+                    <button type="button" onclick="submitGithubIssue()" class="ios-sheet-btn is-confirm">Open</button>
+                </div>
             </div>
-            <div class="p-6">
-                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+            <div class="ios-sheet-body space-y-4">
+                <p class="text-xs text-slate-500 leading-relaxed">
                     Describe what happened. We'll automatically capture your current page context and app version to fix it swiftly.
                 </p>
-                <div class="mb-4">
-                    <label for="bugDescription" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">What went wrong?</label>
+                <div>
+                    <label for="bugDescription" class="ios-section-header block px-0">What went wrong?</label>
                     <textarea id="bugDescription" rows="4"
-                        class="w-full bg-stone-50 border border-stone-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                        placeholder="e.g. I clicked 'Generate Plan' and..."></textarea>
+                        class="w-full bg-white border border-stone-200 rounded-2xl px-4 py-3 text-sm focus:outline-none"
+                        placeholder="e.g. I clicked 'Plan Meals' and..."></textarea>
                 </div>
-                <div class="bg-orange-50/60 rounded-xl p-3 border border-orange-100/80 mb-5">
-                    <p class="text-[11px] text-orange-950 font-mono leading-relaxed">
-                        <span class="font-bold text-orange-700">Included Diagnostic Context:</span><br>
+                <div class="ios-grouped-list p-3.5">
+                    <p class="text-[11px] text-slate-500 font-mono leading-relaxed">
+                        <span class="font-bold text-orange-600">Diagnostic Context:</span><br>
                         Page: <span id="bugContextPage" class="font-medium text-slate-700"></span><br>
                         Version: {{ app_version }} ({{ git_hash }})
                     </p>
                 </div>
-                <button onclick="submitGithubIssue()"
-                    class="w-full bg-slate-900 text-white font-semibold py-3 rounded-xl hover:bg-slate-800 transition flex items-center justify-center gap-2 shadow-md">
-                    <span>Open GitHub Issue</span>
-                    <i data-lucide="external-link" class="w-4 h-4"></i>
-                </button>
             </div>
         </div>
     </div>
@@ -155,7 +184,6 @@
     try { sessionStorage.removeItem('arby-recipe-draft:' + {{ session.pop('saved_recipe_draft') | tojson }} + ':' + {{ current_user.id | tojson }}); } catch (error) {}
     </script>{% endif %}
     <script>
-        // Global Lucide Icon Initializer
         function renderLucide() {
             if (window.lucide) {
                 window.lucide.createIcons();
@@ -163,22 +191,23 @@
         }
         document.addEventListener('DOMContentLoaded', renderLucide);
 
-        // Global Toast Notification Helper
-        window.showToast = function(message, type = 'success', duration = 3500) {
+        // Compact Top Dynamic-Island-Style Status Pill (used for errors & status notifications)
+        window.showToast = function(message, type = 'success', duration = 3000) {
+            window.triggerHaptic?.(type === 'error' ? 'error' : 'light');
             const container = document.getElementById('toastContainer');
             if (!container) return;
 
             const toast = document.createElement('div');
-            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold transform transition-all duration-200 ease-out translate-y-2 opacity-0 ${
-                type === 'success' ? 'bg-emerald-800 text-white border-emerald-700 shadow-emerald-900/20' :
-                type === 'error' ? 'bg-red-700 text-white border-red-600 shadow-red-900/20' :
-                'bg-slate-900 text-white border-slate-800 shadow-slate-900/20'
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-full shadow-lg text-xs font-semibold transform transition-all duration-200 ease-out -translate-y-2 opacity-0 ${
+                type === 'error' ? 'bg-red-600 text-white' :
+                type === 'success' ? 'bg-slate-900 text-white' :
+                'bg-slate-900 text-white'
             }`;
 
             const iconMap = {
-                success: '<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-300"></i>',
-                error: '<i data-lucide="alert-circle" class="w-4 h-4 text-red-300"></i>',
-                info: '<i data-lucide="info" class="w-4 h-4 text-blue-300"></i>'
+                success: '<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>',
+                error: '<i data-lucide="alert-circle" class="w-4 h-4 text-white"></i>',
+                info: '<i data-lucide="info" class="w-4 h-4 text-blue-400"></i>'
             };
 
             toast.innerHTML = `
@@ -188,15 +217,13 @@
             container.appendChild(toast);
             renderLucide();
 
-            // Animate in
             requestAnimationFrame(() => {
-                toast.classList.remove('translate-y-2', 'opacity-0');
+                toast.classList.remove('-translate-y-2', 'opacity-0');
             });
 
-            // Animate out
             setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => toast.remove(), 250);
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 220);
             }, duration);
         };
 
@@ -235,7 +262,6 @@
             closeBugModal();
         }
 
-        // Close on clean click outside or Escape
         document.getElementById('bugReportModal').addEventListener('click', function (e) {
             if (e.target === this) closeBugModal();
         });

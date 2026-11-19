@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="max-w-5xl mx-auto pb-36" x-data='{
+<div class="max-w-5xl mx-auto pb-12" x-data='{
     focusMode: false,
     selectedMealId: {{ request.args.get('meal', '') | tojson }},
     checkedIngredients: {{ cooking_ingredients | tojson }},
@@ -24,45 +24,41 @@
     }
 }'>
 
-    <!-- Header -->
-    <div class="mb-6 text-center">
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-100 text-orange-700 text-xs font-bold uppercase tracking-wider mb-2">
-            <i data-lucide="flame" class="w-3.5 h-3.5 text-orange-600"></i>
-            <span>Interactive Kitchen Assistant</span>
-        </div>
-        <h1 class="text-3xl font-black text-slate-800 tracking-tight">Cooking Mode</h1>
-        <p class="text-xs text-stone-400 mt-1 font-medium">Step-by-step cooking with saved checklists and screen wake lock</p>
+    <!-- Left-aligned iOS Large Title -->
+    <div class="mb-4">
+        <h1 class="ios-large-title">Cooking Mode</h1>
+        <p class="text-xs text-slate-500 mt-1">Step-by-step cooking with saved checklists and screen wake lock</p>
     </div>
 
     {% include 'active_plan_nav.html' %}
 
     {% if not upcoming_meals %}
     <!-- Empty State -->
-    <div class="bg-white rounded-3xl p-12 text-center border border-stone-200/80 shadow-sm my-8">
-        <div class="w-16 h-16 bg-orange-50 text-orange-600 rounded-full flex items-center justify-center mx-auto mb-4">
-            <i data-lucide="chef-hat" class="w-8 h-8"></i>
+    <div class="ios-grouped-list p-10 text-center my-6">
+        <div class="empty-state-icon">
+            <i data-lucide="chef-hat"></i>
         </div>
-        <h2 class="text-xl font-bold text-slate-800 mb-2">No Upcoming Meals to Cook</h2>
-        <p class="text-sm text-slate-500 max-w-md mx-auto mb-6">
+        <h2 class="text-lg font-bold text-slate-900 mb-1.5">No Upcoming Meals to Cook</h2>
+        <p class="text-xs text-slate-500 max-w-md mx-auto mb-5">
             You don't have any scheduled upcoming meals in your calendar. Pick a meal slot to get cooking!
         </p>
-        <a href="/calendar" class="inline-flex items-center gap-2 px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-xl shadow-md transition">
+        <a href="/calendar" class="arby-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold rounded-full min-h-[44px]">
             <span>Schedule on Calendar</span>
-            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
         </a>
     </div>
     {% else %}
 
-    <!-- Meal Selector Carousel / Tabs -->
-    <div class="mb-6 flex items-center gap-2 overflow-x-auto pb-2 border-b border-stone-200/80">
+    <!-- Meal Selector Horizontal Scroller -->
+    <div class="ios-scroller mb-4 pb-1">
         <template x-for="m in upcoming" :key="m.date + '-' + m.meal_type">
             <button type="button" @click="selectedMealId = m.date + '-' + m.meal_type"
-                class="px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 flex-shrink-0 border"
+                class="px-3.5 py-2 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 min-h-[40px]"
                 :class="selectedMealId === (m.date + '-' + m.meal_type) 
-                    ? 'bg-orange-600 text-white border-orange-600 shadow-md shadow-orange-600/20' 
-                    : (m.completed ? 'bg-stone-50 text-stone-400 border-stone-200 line-through' : 'bg-white text-slate-700 border-stone-200 hover:bg-stone-50')">
-                <span class="uppercase text-[9px] px-1.5 py-0.5 rounded"
-                    :class="selectedMealId === (m.date + '-' + m.meal_type) ? 'bg-orange-700 text-orange-100' : 'bg-stone-100 text-stone-500'"
+                    ? 'bg-orange-600 text-white' 
+                    : (m.completed ? 'bg-stone-100 text-stone-400 line-through' : 'bg-white text-slate-800')">
+                <span class="uppercase text-[10px] px-1.5 py-0.5 rounded-full"
+                    :class="selectedMealId === (m.date + '-' + m.meal_type) ? 'bg-white/20 text-white' : 'bg-stone-100 text-stone-500'"
                     x-text="m.meal_type.slice(0, 3)"></span>
                 <span x-text="m.name" class="truncate max-w-[140px]"></span>
                 <template x-if="m.completed">
@@ -73,95 +69,87 @@
     </div>
 
     <!-- Controls Toolbar -->
-    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/80 mb-8 flex flex-wrap items-center justify-between gap-3">
-        <!-- Screen Wake Lock Toggle -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <button type="button" onclick="toggleScreenWakeLock()" id="wakeLockBtn"
-            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100 active:scale-95">
-            <i data-lucide="sun" id="wakeLockIcon" class="w-4 h-4 text-stone-400"></i>
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-white text-slate-700 min-h-[40px]">
+            <i data-lucide="sun" id="wakeLockIcon" class="w-4 h-4 text-slate-400"></i>
             <span id="wakeLockLabel">Keep Screen Awake</span>
         </button>
 
-        <!-- View Switcher: Focus Mode vs Overview -->
-        <div class="flex items-center p-1 bg-stone-100/80 rounded-xl border border-stone-200/60">
-            <button type="button" @click="focusMode = false"
-                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all"
-                :class="!focusMode ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+        <div class="ios-segmented">
+            <button type="button" @click="focusMode = false" :class="!focusMode ? 'is-active' : ''">
                 <i data-lucide="list" class="w-3.5 h-3.5"></i>
                 <span>All Steps</span>
             </button>
-            <button type="button" @click="focusMode = true"
-                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all"
-                :class="focusMode ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+            <button type="button" @click="focusMode = true" :class="focusMode ? 'is-active' : ''">
                 <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
-                <span>Kitchen Focus Mode</span>
+                <span>Focus Mode</span>
             </button>
         </div>
     </div>
 
-    <!-- Selected Active Meal Card -->
+    <!-- Selected Active Meal -->
     <template x-if="activeMeal">
-        <div class="bg-white rounded-3xl shadow-lg border border-stone-200/80 overflow-hidden transition-all"
+        <div class="space-y-6"
             x-data='{
                 currentStep: 0,
                 init() { this.$watch("selectedMealId", () => this.currentStep = 0); },
                 get steps() { return activeMeal.instructions || []; }
             }'>
             
-            <!-- Header with Recipe Image Thumbnail -->
-            <div class="p-6 sm:p-8 border-b border-stone-100 bg-stone-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div class="flex items-start gap-4 flex-1">
+            <!-- Meal Header Summary -->
+            <div class="ios-grouped-list p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-4 flex-1 min-w-0">
                     <template x-if="activeMeal.image_url">
-                        <img :src="activeMeal.image_url" :alt="activeMeal.name" class="w-20 h-20 rounded-2xl object-cover border border-stone-200 shadow-sm flex-shrink-0">
+                        <img :src="activeMeal.image_url" :alt="activeMeal.name" class="w-16 h-16 rounded-2xl object-cover flex-shrink-0">
                     </template>
-                    <div>
-                        <div class="flex items-center gap-2 mb-2">
-                            <span class="px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-[10px] font-extrabold uppercase tracking-widest"
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 mb-1 flex-wrap">
+                            <span class="px-2.5 py-0.5 bg-orange-50 text-orange-700 rounded-full text-[10px] font-bold uppercase tracking-wider"
                                 x-text="activeMeal.meal_type"></span>
-                            <span class="text-xs font-bold text-stone-400"
-                                x-text="(activeMeal.day_name || '') + ' • ' + (activeMeal.date || '')"></span>
+                            <span class="text-xs font-medium text-slate-500"
+                                x-text="(activeMeal.day_name || '') + ' · ' + (activeMeal.date || '')"></span>
                             <template x-if="activeMeal.source === 'library'">
-                                <span class="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-bold border border-purple-100">Cookbook</span>
+                                <span class="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-semibold">Cookbook</span>
                             </template>
                         </div>
-                        <h2 class="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight" x-text="activeMeal.name"></h2>
+                        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight" x-text="activeMeal.name"></h2>
                     </div>
                 </div>
 
-                <!-- Done Cooking Button -->
                 <button type="button" @click="toggleMealDone(activeMeal)"
-                    class="px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm"
-                    :class="activeMeal.completed ? 'bg-emerald-600 text-white' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'">
+                    class="px-4 py-2.5 rounded-full text-xs font-semibold transition flex items-center gap-2 min-h-[42px]"
+                    :class="activeMeal.completed ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700'">
                     <i data-lucide="check-circle" class="w-4 h-4"></i>
                     <span x-text="activeMeal.completed ? 'Cooked ✓' : 'Mark as Cooked'"></span>
                 </button>
             </div>
 
-            <!-- Ingredients Checklist -->
-            <div class="p-6 sm:p-8 border-b border-stone-100">
-                <div class="flex items-center justify-between mb-4">
-                    <h3 class="text-xs font-extrabold text-stone-400 uppercase tracking-wider flex items-center gap-2">
-                        <i data-lucide="check-square" class="w-4 h-4 text-orange-600"></i>
-                        <span>Ingredients Required</span>
-                    </h3>
-                    <span class="text-[11px] font-semibold text-stone-400" x-text="(activeMeal.ingredients || []).length + ' items'"></span>
+            <!-- Ingredients Checklist (Single Inset Grouped Section) -->
+            <section>
+                <div class="flex items-center justify-between px-4 pb-2">
+                    <h3 class="ios-section-header p-0">Ingredients Required</h3>
+                    <span class="text-[11px] font-semibold text-slate-400" x-text="(activeMeal.ingredients || []).length + ' items'"></span>
                 </div>
 
-                <div class="grid sm:grid-cols-2 gap-2.5">
+                <div class="ios-grouped-list">
                     <template x-for="(ing, idx) in activeMeal.ingredients" :key="idx">
-                        <div class="flex items-center justify-between p-3 rounded-xl border border-stone-200/70 hover:bg-stone-50 transition-all bg-white min-h-[44px]">
-                            <label class="flex items-center gap-3 flex-grow cursor-pointer pr-2 min-w-0">
-                                <input type="checkbox" :checked="checkedIngredients.includes(activeMeal.ingredient_keys[idx])" @change="saveCookingCheck($event, activeMeal.ingredient_keys[idx], checkedIngredients, false)" class="w-4 h-4 rounded-md border-stone-300 text-orange-600 focus:ring-orange-500">
-                                <span class="text-xs font-semibold text-slate-700" x-text="ing"></span>
-                            </label>
-                        </div>
+                        <label class="ios-row ios-row-interactive cursor-pointer">
+                            <div class="flex items-center gap-3 min-w-0 flex-1">
+                                <input type="checkbox" :checked="checkedIngredients.includes(activeMeal.ingredient_keys[idx])"
+                                    @change="saveCookingCheck($event, activeMeal.ingredient_keys[idx], checkedIngredients, false)"
+                                    class="w-5 h-5 rounded-md border-stone-300 text-orange-600 flex-shrink-0">
+                                <span class="text-[15px] font-medium text-slate-900" x-text="ing"></span>
+                            </div>
+                        </label>
                     </template>
                 </div>
-            </div>
+            </section>
 
             <!-- VIEW A: Focus Mode (Giant Text) -->
-            <div x-show="focusMode" class="p-6 sm:p-10 bg-orange-50/20">
-                <div class="flex items-center justify-between mb-4">
-                    <span class="text-xs font-black uppercase tracking-widest text-orange-600"
+            <section x-show="focusMode" class="ios-grouped-list p-5 sm:p-8 space-y-5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-orange-600"
                         x-text="'Step ' + (currentStep + 1) + ' of ' + steps.length"></span>
                     
                     <div class="w-32 h-2 bg-stone-200 rounded-full overflow-hidden">
@@ -170,58 +158,54 @@
                     </div>
                 </div>
 
-                <div class="bg-white p-6 sm:p-8 rounded-2xl border border-stone-200 shadow-sm mb-6 min-h-[140px] flex items-center">
-                    <p class="text-xl sm:text-2xl font-bold leading-relaxed text-slate-800"
+                <div class="py-4 min-h-[120px] flex items-center">
+                    <p class="text-xl sm:text-2xl font-bold leading-relaxed text-slate-900"
                         x-text="steps[currentStep] || 'No instructions provided.'"></p>
                 </div>
 
-                <!-- Navigation between steps -->
-                <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center justify-between gap-3 pt-2 border-t border-stone-200/60">
                     <button type="button" @click="currentStep = Math.max(0, currentStep - 1)"
                         :disabled="currentStep === 0"
-                        class="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold border border-stone-200 bg-white text-slate-700 hover:bg-stone-50 disabled:opacity-30 disabled:pointer-events-none min-h-[48px] shadow-sm">
-                        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-stone-100 text-slate-800 disabled:opacity-30 min-h-[46px]">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
                         <span>Previous</span>
                     </button>
 
                     <button type="button" @click="currentStep = Math.min(steps.length - 1, currentStep + 1)"
                         :disabled="currentStep >= steps.length - 1"
-                        class="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold bg-orange-600 text-white hover:bg-orange-700 disabled:opacity-30 disabled:pointer-events-none min-h-[48px] shadow-md shadow-orange-600/20">
+                        class="arby-primary inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold disabled:opacity-30 min-h-[46px]">
                         <span>Next Step</span>
-                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
                     </button>
                 </div>
-            </div>
+            </section>
 
-            <!-- VIEW B: All Steps Overview -->
-            <div x-show="!focusMode" class="p-6 sm:p-8">
-                <h3 class="text-xs font-extrabold text-stone-400 uppercase tracking-wider mb-6 flex items-center gap-2">
-                    <i data-lucide="list-ordered" class="w-4 h-4 text-orange-600"></i>
-                    <span>Step-by-Step Instructions</span>
-                </h3>
-
-                <div class="space-y-4">
+            <!-- VIEW B: All Steps Overview (Inset Grouped Section) -->
+            <section x-show="!focusMode">
+                <h3 class="ios-section-header">Step-by-Step Instructions</h3>
+                <div class="ios-grouped-list">
                     <template x-for="(step, sIdx) in steps" :key="sIdx">
-                        <div class="p-4 rounded-2xl border border-stone-200 transition-all bg-white hover:border-orange-300">
-                            <div class="flex items-start gap-4">
-                                <div class="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 font-black text-xs flex items-center justify-center flex-shrink-0 border border-orange-200/60"
-                                    x-text="sIdx + 1"></div>
-                                <div class="flex-grow pt-1">
-                                    <label class="flex items-start gap-3"><input type="checkbox" :checked="checkedSteps.includes(activeMeal.step_keys[sIdx])" @change="saveCookingCheck($event, activeMeal.step_keys[sIdx], checkedSteps, true)" class="mt-1 w-4 h-4"><span class="text-sm sm:text-base font-semibold text-slate-800 leading-relaxed" x-text="step"></span></label>
-                                </div>
+                        <label class="ios-row ios-row-interactive cursor-pointer items-start">
+                            <div class="flex items-start gap-3.5 flex-1">
+                                <span class="w-7 h-7 rounded-full bg-orange-50 text-orange-600 font-bold text-xs flex items-center justify-center flex-shrink-0 mt-0.5"
+                                    x-text="sIdx + 1"></span>
+                                <input type="checkbox" :checked="checkedSteps.includes(activeMeal.step_keys[sIdx])"
+                                    @change="saveCookingCheck($event, activeMeal.step_keys[sIdx], checkedSteps, true)"
+                                    class="mt-1.5 w-5 h-5 flex-shrink-0">
+                                <span class="text-[15px] leading-relaxed text-slate-900" x-text="step"></span>
                             </div>
-                        </div>
+                        </label>
                     </template>
                 </div>
 
-                <div class="mt-8 pt-6 border-t border-stone-100 flex justify-end">
+                <div class="mt-6 flex justify-end">
                     <button type="button" @click="toggleMealDone(activeMeal)"
-                        class="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md transition flex items-center gap-2">
-                        <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
-                        <span>Done with this meal!</span>
+                        class="px-6 py-3 bg-emerald-600 text-white font-semibold text-sm rounded-full flex items-center gap-2 min-h-[46px]">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>Done with this meal</span>
                     </button>
                 </div>
-            </div>
+            </section>
 
         </div>
     </template>
@@ -233,6 +217,7 @@
     async function saveCookingCheck(event, id, collection, step) {
         const field = event.target;
         field.disabled = true;
+        window.triggerHaptic?.('light');
         try {
             const response = await fetch(step ? '/api/plan/cook/toggle_step' : '/api/plan/cook/toggle_ingredient', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(step ? {step_id:id} : {item_id:id})});
             const data = await response.json();
@@ -257,14 +242,13 @@
         .then(data => {
             if (data.status === 'ok') {
                 meal.completed = newCompleted;
-                if (window.showToast) window.showToast(newCompleted ? 'Marked as cooked!' : 'Meal unmarked');
+                window.triggerHaptic?.('light');
                 window.location.reload();
             }
         })
         .catch(() => window.showToast('Could not update this meal. Please try again.', 'error'));
     }
 
-    // Screen Wake Lock Handler
     let screenWakeLock = null;
     async function toggleScreenWakeLock() {
         const btn = document.getElementById('wakeLockBtn');
@@ -279,23 +263,23 @@
         if (screenWakeLock) {
             await screenWakeLock.release();
             screenWakeLock = null;
-            btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100 active:scale-95";
-            icon.className = "w-4 h-4 text-stone-400";
+            btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-white text-slate-700 min-h-[40px]";
+            icon?.setAttribute('class', "w-4 h-4 text-slate-400");
             label.innerText = "Keep Screen Awake";
-            if (window.showToast) window.showToast("Screen sleep resumed");
+            window.triggerHaptic?.('light');
         } else {
             try {
                 screenWakeLock = await navigator.wakeLock.request('screen');
                 screenWakeLock.addEventListener('release', () => {
                     screenWakeLock = null;
-                    btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100 active:scale-95";
-                    icon.className = "w-4 h-4 text-stone-400";
+                    btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-white text-slate-700 min-h-[40px]";
+                    icon?.setAttribute('class', "w-4 h-4 text-slate-400");
                     label.innerText = "Keep Screen Awake";
                 });
-                btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/20 active:scale-95";
-                icon.className = "w-4 h-4 text-white";
+                btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-orange-600 text-white min-h-[40px]";
+                icon?.setAttribute('class', "w-4 h-4 text-white");
                 label.innerText = "Screen Awake On";
-                if (window.showToast) window.showToast("Screen locked awake for cooking!");
+                window.triggerHaptic?.('light');
             } catch (err) {
                 console.error(err);
                 if (window.showToast) window.showToast("Failed to lock screen: " + err.message, "error");

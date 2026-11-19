@@ -1,17 +1,14 @@
-<div class="plan-nav flex items-center justify-center p-1.5 rounded-2xl mb-8 max-w-md mx-auto border border-stone-200/80">
-    <a href="/plan/view"
-        class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] {% if request.path == '/plan/view' %}bg-white shadow-sm text-orange-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+<div class="ios-segmented w-full max-w-md mb-6 grid grid-cols-3" role="navigation" aria-label="Plan views">
+    <a href="/plan/view" {% if request.path == '/plan/view' %}aria-current="page"{% endif %}>
         <i data-lucide="utensils" class="w-4 h-4"></i>
-        <span>Upcoming Meals</span>
+        <span>Meals</span>
     </a>
-    <a href="/plan/grocery"
-        class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] {% if request.path == '/plan/grocery' %}bg-white shadow-sm text-orange-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+    <a href="/plan/grocery" {% if request.path == '/plan/grocery' %}aria-current="page"{% endif %}>
         <i data-lucide="shopping-cart" class="w-4 h-4"></i>
-        <span>Grocery List</span>
+        <span>Grocery</span>
     </a>
-    <a href="/plan/cook"
-        class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] {% if request.path == '/plan/cook' %}bg-white shadow-sm text-orange-600{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+    <a href="/plan/cook" {% if request.path == '/plan/cook' %}aria-current="page"{% endif %}>
         <i data-lucide="flame" class="w-4 h-4"></i>
-        <span>Cooking Mode</span>
+        <span>Cooking</span>
     </a>
 </div>

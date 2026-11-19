@@ -2,88 +2,82 @@
 
 {% block content %}
 
-<div class="flex items-center justify-between mb-4">
-    <h1 class="text-2xl font-bold text-slate-800">Meal History</h1>
-    <a href="/" class="text-sm font-semibold text-slate-500 hover:text-slate-800">Back</a>
+<div class="mb-5">
+    <h1 class="ios-large-title">Meal History</h1>
+    <p class="text-xs text-slate-500 mt-1">Past meal plans and recipe feedback</p>
 </div>
 
 <div class="space-y-6">
     {% for idx, entry in history %}
-    <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
-        <div class="bg-slate-50 p-4 border-b border-slate-100 flex justify-between items-center">
-            <h2 class="font-bold text-slate-700">{{ entry.date }}</h2>
-            <div class="flex gap-2">
-                <button onclick="openReviewModal({{ idx }})"
-                    class="text-sm bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-semibold hover:bg-indigo-200 inline-flex items-center gap-1.5">
+    <section>
+        <div class="flex justify-between items-center px-4 pb-2">
+            <h2 class="ios-section-header p-0">{{ entry.date }}</h2>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="openReviewModal({{ idx }})"
+                    class="text-xs bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 min-h-[34px]">
                     <i data-lucide="star" class="w-3.5 h-3.5"></i>
                     <span>Review</span>
                 </button>
                 <form action="/history/delete/{{ idx }}" method="POST"
                     onsubmit="return confirm('Delete this history entry?')">
-                    <button type="submit"
-                        class="text-sm bg-red-50 text-red-500 p-2 rounded-lg font-semibold hover:bg-red-100 inline-flex items-center justify-center" title="Delete Entry">
-                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <button type="submit" aria-label="Delete history entry"
+                        class="text-xs bg-red-50 text-red-600 p-2 rounded-full inline-flex items-center justify-center min-h-[34px] min-w-[34px]" title="Delete Entry">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                 </form>
             </div>
         </div>
-        <div class="p-4 prose prose-sm max-w-none text-slate-600">
-            <div class="mb-4 whitespace-pre-line">{{ entry.summary }}</div>
+        <div class="ios-grouped-list">
+            <div class="p-4 text-sm text-slate-700 whitespace-pre-line">{{ entry.summary }}</div>
 
             {% if entry.meals %}
-            <div class="border-t border-slate-100 pt-4">
-                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Meals & Ratings</h3>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {% for meal in entry.meals %}
-                    <div class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-                        <span class="text-xs font-bold text-slate-700 truncate mr-2">{{ meal.name }}</span>
-                        <div class="flex items-center gap-1">
-                            {% for i in range(1, 6) %}
-                            <form action="/history/rate/{{ idx }}/{{ loop.index0 }}/{{ i }}" method="POST"
-                                class="inline">
-                                <button type="submit"
-                                    class="text-xs {{ 'text-yellow-400' if i <= (meal.rating|int) else 'text-slate-300' }} hover:scale-125 transition-transform">
-                                    ★
-                                </button>
-                            </form>
-                            {% endfor %}
-                        </div>
+            <div class="border-t border-stone-200/60">
+                {% for meal in entry.meals %}
+                <div class="ios-row">
+                    <span class="text-sm font-semibold text-slate-900 truncate mr-2">{{ meal.name }}</span>
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        {% for i in range(1, 6) %}
+                        <form action="/history/rate/{{ idx }}/{{ loop.index0 }}/{{ i }}" method="POST" class="inline">
+                            <button type="submit" aria-label="Rate {{ i }} stars"
+                                class="text-sm {{ 'text-amber-500' if i <= (meal.rating|int) else 'text-slate-300' }}">
+                                ★
+                            </button>
+                        </form>
+                        {% endfor %}
                     </div>
-                    {% endfor %}
                 </div>
+                {% endfor %}
             </div>
             {% endif %}
         </div>
-    </div>
+    </section>
     {% endfor %}
 </div>
 
-<!-- Review Modal -->
-<div id="reviewModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4">
-    <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
-        <div class="p-6 border-b border-slate-100 flex justify-between items-center">
-            <h3 class="text-xl font-bold">Review Meal Plan</h3>
-            <button onclick="closeReviewModal()" class="text-2xl text-slate-400 hover:text-slate-600">&times;</button>
-        </div>
-        <form id="reviewForm" method="POST">
-            <div class="p-6">
-                <p class="text-sm text-slate-500 mb-3">
-                    Tell Arby what you thought about this week's meals.
-                </p>
-                <div class="bg-blue-50 p-3 rounded-lg text-xs text-blue-800 mb-3">
-                    <strong>Tip:</strong> Say "I loved the [Recipe Name]" to save it to your book, or "I hated [Recipe
-                    Name]" to never see it again.
-                </div>
-                <textarea name="feedback" rows="4"
-                    class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder="e.g. The Chicken Curry was delicious! Please save it. I didn't like the Lentil Soup though."></textarea>
+<!-- Review Native iOS Sheet -->
+<div id="reviewModal" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle" class="ios-sheet-backdrop hidden">
+    <div class="ios-sheet">
+        <div class="ios-sheet-grabber" aria-hidden="true"></div>
+        <div class="ios-sheet-toolbar">
+            <div class="ios-sheet-toolbar-left">
+                <button type="button" onclick="closeReviewModal()" data-sheet-close class="ios-sheet-btn">Cancel</button>
             </div>
-            <div class="p-6 border-t border-slate-100 flex justify-end space-x-2">
-                <button type="button" onclick="closeReviewModal()"
-                    class="px-4 py-2 text-slate-500 font-semibold hover:bg-slate-100 rounded-lg">Cancel</button>
-                <button type="submit"
-                    class="px-6 py-2 bg-slate-900 text-white font-semibold rounded-lg hover:opacity-90">Submit
-                    Feedback</button>
+            <h3 id="reviewModalTitle" class="ios-sheet-toolbar-title">Review Meal Plan</h3>
+            <div class="ios-sheet-toolbar-right">
+                <button type="submit" form="reviewForm" class="ios-sheet-btn is-confirm">Submit</button>
+            </div>
+        </div>
+        <form id="reviewForm" method="POST" class="ios-sheet-body space-y-4">
+            <p class="text-xs text-slate-500">
+                Tell Arby what you thought about this week's meals.
+            </p>
+            <div class="ios-grouped-list p-3 text-xs text-blue-600">
+                <strong>Tip:</strong> Say "I loved the [Recipe Name]" to save it to your book, or "I hated [Recipe Name]" to never see it again.
+            </div>
+            <div class="ios-grouped-list p-3">
+                <textarea name="feedback" rows="4"
+                    class="w-full bg-transparent text-sm focus:outline-none"
+                    placeholder="e.g. The Chicken Curry was delicious! Please save it. I didn't like the Lentil Soup though."></textarea>
             </div>
         </form>
     </div>
@@ -98,6 +92,9 @@
     function closeReviewModal() {
         document.getElementById('reviewModal').classList.add('hidden');
     }
+    document.getElementById('reviewModal').addEventListener('click', function(e) {
+        if (e.target === this) closeReviewModal();
+    });
 </script>
 
 {% endblock %}

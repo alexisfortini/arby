@@ -202,6 +202,37 @@ class SignInTests(unittest.TestCase):
         document_store.begin_request_reads()
         self.assertEqual(document_store.read('probe.json', lambda: None), 'changed elsewhere')
 
+    def test_ios_native_redesign_chrome_and_screens(self):
+        for route in ('/login', '/register'):
+            response = self.client.get(route, base_url='https://localhost')
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(b'viewport-fit=cover', response.data)
+            self.assertIn(b'<meta name="color-scheme" content="light dark">', response.data)
+            self.assertIn(b'ios-ui.js', response.data)
+            self.assertIn(b'autocapitalize="none"', response.data)
+            self.assertNotIn(b'unpkg.com/lucide', response.data)
+            self.assertNotIn(b'fonts.googleapis.com', response.data)
+
+        self.login()
+        routes = ('/', '/calendar', '/pantry', '/library', '/ideas', '/settings',
+                  '/plan/grocery', '/plan/view', '/plan/cook')
+        for route in routes:
+            response = self.client.get(route, base_url='https://localhost')
+            self.assertEqual(response.status_code, 200, route)
+            self.assertIn(b'ios-navbar', response.data, route)
+            self.assertIn(b'ios-tab-bar', response.data, route)
+            self.assertIn(b'ios-large-title', response.data, route)
+            self.assertIn(b'ios-sheet', response.data, route)
+            self.assertNotIn(b'unpkg.com/lucide', response.data, route)
+
+        for grouped_route in ('/', '/pantry', '/ideas'):
+            response = self.client.get(grouped_route, base_url='https://localhost')
+            self.assertIn(b'ios-grouped-list', response.data, grouped_route)
+
+        for sub_route in ('/settings', '/plan/grocery'):
+            response = self.client.get(sub_route, base_url='https://localhost')
+            self.assertIn(b'ios-back-button', response.data, sub_route)
+
 
 class DocumentNamesTests(unittest.TestCase):
     def test_logical_document_names_never_stat_the_media_mount(self):

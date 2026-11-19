@@ -74,7 +74,7 @@ def inject_version():
     except:
         git_hash = "local"
         
-    return dict(app_version="v1.0.20", git_hash=git_hash)
+    return dict(app_version="v1.0.21", git_hash=git_hash)
 
 # --- DYNAMIC AGENT HELPER ---
 def get_agent():
@@ -416,8 +416,8 @@ def health_check():
         if not isinstance(read_json(user_manager.users_file, None), list):
             raise ValueError('Account store unavailable.')
     except Exception:
-        return {"status": "unavailable", "version": "1.0.20"}, 503
-    return {"status": "healthy", "version": "1.0.20"}
+        return {"status": "unavailable", "version": "1.0.21"}, 503
+    return {"status": "healthy", "version": "1.0.21"}
 
 @app.route('/settings', methods=['GET', 'POST'])
 @login_required

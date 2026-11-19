@@ -5,56 +5,49 @@
 
 
 <div class="settings-layout mx-auto" x-data="{ tab: '{{ active_tab }}' }">
-    <div class="settings-heading mb-6 flex items-center justify-between">
-        <h1 class="text-2xl font-bold text-slate-800">Settings</h1>
-        <div class="flex items-center gap-4">
+    <div class="settings-heading mb-4 flex items-center justify-between gap-3">
+        <h1 class="ios-large-title">Settings</h1>
+        <div class="flex items-center gap-3">
             <form action="/logout" method="post"><button type="submit"
-                class="text-red-500 hover:text-red-700 text-sm font-bold flex items-center gap-1">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1">
-                    </path>
-                </svg>
+                class="text-red-500 text-xs font-semibold flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-50">
                 Sign Out
             </button></form>
-            <a href="/help" class="text-blue-600 hover:text-blue-700 text-sm font-bold flex items-center gap-1">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z">
-                    </path>
-                </svg>
-                Help Guide
+            <a href="/help" class="text-blue-600 text-xs font-semibold px-3 py-1.5 rounded-full bg-blue-50">
+                Help
             </a>
-            <a href="/" class="text-slate-500 hover:text-slate-800 text-sm font-bold">Done</a>
         </div>
     </div>
 
-    <div class="recipe-toolbar"><a class="workspace-button" href="/household">Household sharing</a><a class="workspace-button" href="/settings/security">Passkeys &amp; recovery</a><a class="workspace-button" href="/settings/backups">Backups &amp; restore</a></div>
-    <!-- Tabs Header -->
-    <div class="settings-tabs flex gap-1 bg-slate-100 p-1 rounded-xl mb-6 overflow-x-auto" aria-label="Settings sections">
+    <div class="ios-scroller mb-4 pb-1">
+        <a class="workspace-button rounded-full" href="/household">Household sharing</a>
+        <a class="workspace-button rounded-full" href="/settings/security">Passkeys &amp; recovery</a>
+        <a class="workspace-button rounded-full" href="/settings/backups">Backups &amp; restore</a>
+    </div>
+    <!-- Tabs Header (iOS Segmented) -->
+    <div class="settings-tabs ios-segmented mb-6 overflow-x-auto w-full" aria-label="Settings sections">
         <button @click="tab = 'models'; window.history.replaceState({}, '', '/settings?tab=models')"
-            :class="tab === 'models' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
+            :class="tab === 'models' ? 'is-active' : ''"
+            class="flex-1">
             Models
         </button>
         <button @click="tab = 'data'; window.history.replaceState({}, '', '/settings?tab=data')"
-            :class="tab === 'data' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
+            :class="tab === 'data' ? 'is-active' : ''"
+            class="flex-1">
             Data
         </button>
         <button @click="tab = 'system'; window.history.replaceState({}, '', '/settings?tab=system')"
-            :class="tab === 'system' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
+            :class="tab === 'system' ? 'is-active' : ''"
+            class="flex-1">
             System
         </button>
         <button @click="tab = 'account'; window.history.replaceState({}, '', '/settings?tab=account')"
-            :class="tab === 'account' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
+            :class="tab === 'account' ? 'is-active' : ''"
+            class="flex-1">
             Account
         </button>
         <button @click="tab = 'notifications'; window.history.replaceState({}, '', '/settings?tab=notifications')"
-            :class="tab === 'notifications' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            class="flex-1 py-2 px-3 text-sm font-bold rounded-lg transition-all whitespace-nowrap">
+            :class="tab === 'notifications' ? 'is-active' : ''"
+            class="flex-1">
             Notifications
         </button>
     </div>
@@ -785,8 +778,8 @@
                     <input type="hidden" name="target" value="ideas_prefs">
                     <button type="submit"
                         class="w-full bg-white border border-red-200 text-red-600 font-bold py-3 rounded-xl hover:bg-red-100 transition flex items-center justify-center gap-2">
-                        <i data-lucide="sparkles" class="w-4 h-4"></i>
-                        <span>Clear Ideas & Preferences</span>
+                        <i data-lucide="lightbulb" class="w-4 h-4"></i>
+                        <span>Clear Ideas &amp; Preferences</span>
                     </button>
                 </form>
 

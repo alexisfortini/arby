@@ -1,5 +1,5 @@
 {% extends 'base.html' %}{% block content %}
-<div class="pro-page"><a href="/library">← Library</a><h1>Bring your recipes together</h1><p class="pro-lead">Start with a link, a photo, or pasted text. Review every detail in the editor before saving.</p>
+<div class="pro-page"><h1>Bring your recipes together</h1><p class="pro-lead">Start with a link, a photo, or pasted text. Review every detail in the editor before saving.</p>
 <form id="recipeImportForm" class="pro-card" enctype="multipart/form-data">
 <label for="importKind">Import from</label><select id="importKind" name="kind"><option value="link">Website link</option><option value="photo">Recipe photo · AI</option><option value="text">Pasted text · AI</option></select>
 <div data-import-kind="link"><label for="importUrl">Recipe link</label><input id="importUrl" name="url" type="url" placeholder="https://…"><p class="pro-hint">Reads public recipe data directly. Pages requiring sign-in may need pasted text.</p></div>
