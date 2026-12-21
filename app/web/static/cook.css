@@ -1,0 +1,101 @@
+/* Cooking tab and step-by-step mode. */
+#cookingHub .page-heading {margin-bottom:12px}
+#cookingHub #timerTray {margin-bottom:12px}
+#cookingHub section {margin-bottom:16px}
+#cookingHub .section-head {margin-bottom:6px}
+#cookingHub .section-head h2 {font:680 1.16rem/1.2 var(--ui);letter-spacing:-.03em}
+#cookingHub .section-head .text-action {gap:1px;color:var(--muted)}
+#cookingHub .section-head svg {width:16px;height:16px}
+#cookingHub .search-wrap {margin-bottom:12px}
+#cookingHub .menu-item {overflow-wrap:anywhere;padding-block:13px}
+#cookingHub .menu-item strong {display:block;font-weight:640}
+#cookingHub .menu-item small {color:var(--muted);font-weight:480;margin:2px 0}
+#cookingHub .menu-item b {color:var(--tomato-ink);font-size:.88rem;font-weight:640}
+#cookingHub .menu-item:focus-visible {outline-offset:-3px}
+#cookingHub #resumeInstant {color:var(--tomato-ink);background:var(--apricot);border-radius:var(--r);margin-bottom:12px}
+#cookingHub #resumeInstant small,#cookingHub #resumeInstant svg {color:inherit}
+#cookingHub #resumeInstant strong {color:var(--text)}
+#resumeInstant:not([hidden]) ~ #findCooking :is(.food-symbol,h2) {display:none}
+#cookMore {justify-content:center;color:var(--pine);font-size:.9rem}
+#cookMore[aria-expanded=true] svg {transform:rotate(180deg)}
+#cookingPage {max-width:760px}
+.arby-content:has(#cookWork:not([hidden]))>.ios-back-button {display:none}
+#cookBack {margin-inline-start:-4px;gap:3px;color:var(--muted)}
+#switchMeal {max-width:100%;margin-bottom:17px}
+#cookWork .cook-top {gap:0 12px;margin-bottom:8px}
+#cookWork .cook-top .actions {gap:0 15px;margin-inline-start:auto}
+#cookClock,#standaloneTimer {color:var(--pine);font-variant-numeric:tabular-nums}
+#cookClock.time-up,#standaloneTimer.time-up {color:var(--tomato-ink)}
+#timerTray {margin:11px -4px -5px;padding:5px}
+#timerTray button {display:grid;gap:1px;flex-basis:calc(50% - 4px);max-width:calc(50% - 4px);padding:7px 12px;min-height:48px;background:var(--tint);color:var(--pine);border-radius:14px;text-align:left;font-size:.78rem}
+#timerTray span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#timerTray b {font-size:1rem;font-variant-numeric:tabular-nums}
+#timerTray .finished {background:var(--apricot);color:var(--tomato-ink)}
+#cookTabs {margin:18px 0 0}
+#focusStep {gap:12px;padding-bottom:10px;margin-top:16px}
+#focusStep #currentStep {padding:7px 0 11px;overflow-wrap:anywhere;white-space:pre-line}
+#focusStep #stepTimers {gap:8px;margin-bottom:3px}
+#focusStep #stepActions {gap:9px}
+#stepActions button {min-height:48px}
+#prevStep {min-width:82px}
+#nextStep {min-width:min(120px,100%)}
+#cookWork .cook-foot:has(#cookEditor[hidden]) {justify-content:flex-end}
+#cookWork .cook-foot:has(#cookEditor[hidden]):has(#finishMeal[hidden]) {display:none}
+#cookWork:has(#focusStep:not([hidden])) #finishMeal {background:none;padding-inline:0;color:var(--pine);font-size:.9rem}
+#toastContainer .rb-toast button {flex-shrink:0}
+#cookMeta:empty,#cookAudioStatus:empty {display:none}
+#cookAudioStatus {padding-bottom:7px;font-size:.83rem}
+.cook-audio {display:flex;flex-wrap:wrap;gap:3px 8px;margin-top:3px;padding-top:7px;border-top:var(--hair)}
+.cook-audio .text-action {flex:1 0 auto;justify-content:center;gap:6px;border-radius:15px;padding:2px 6px;max-width:100%;min-width:0;color:var(--muted);font-size:.875rem}
+.cook-audio .text-action[aria-pressed=true] {background:var(--tint);color:var(--pine)}
+.cook-audio #listenStep[aria-pressed=true] {background:var(--apricot);color:var(--tomato-ink)}
+#runningTimer:not([hidden]) + #timerForm {padding-top:18px;border-top:var(--hair)}
+.timer-card {min-width:0;padding:8px 15px 13px;border:var(--hair);border-radius:18px;background:var(--paper)}
+.timer-card .actions {gap:5px 10px}
+.timer-card .timer-name {flex:1 1 116px;text-align:left;padding-block:4px;font-weight:680}
+.timer-name svg {width:15px;height:15px;color:var(--muted)}
+#runningTimer .timer-card output {line-height:1.2;letter-spacing:-.03em;font-weight:620;font-size:1.55rem;overflow-wrap:anywhere}
+.timer-card.finished {background:var(--apricot);border-color:transparent}
+.timer-card.finished output {color:var(--tomato-ink)}
+.timer-card label {display:block;font-size:.83rem;font-weight:580;color:var(--muted);padding-block:4px}
+.timer-card label input {margin-top:6px}
+.timer-buttons {margin-top:8px}
+.timer-buttons .button {padding:10px 14px;min-height:44px;font-size:.89rem}
+.timer-buttons [data-timer-stop] {margin-left:auto}
+.timer-phone {margin-top:8px;border-top:var(--hair)}
+.timer-phone .caption {font-size:.82rem}
+@media (hover:hover) {
+  #timerTray button:hover {box-shadow:inset 0 0 0 1px currentColor}
+  .cook-audio .text-action:hover {background:var(--wash);color:var(--text)}
+  .timer-card .timer-name:hover {color:var(--tomato-ink)}
+}
+@media(min-width:580px) {
+  #timerTray button {flex-basis:190px;max-width:190px}
+}
+@media(max-width:480px) {
+  #cookTitle {font-size:1.77rem}
+  #cookWork .cook-top {gap:2px 7px;margin-top:-11px}
+  #cookWork .cook-top .actions {gap:0 11px}
+  #focusStep {padding:8px 15px 9px}
+  #focusStep #currentStep {font-size:1.25rem;line-height:1.45}
+  #focusStep #stepTimers button {padding-inline:11px}
+  #stepCounter {font-size:.78rem}
+  #showIngredients {font-size:.85rem}
+}
+@media(max-width:355px) {
+  #focusStep .cook-audio {gap:2px}
+  #focusStep .cook-audio .text-action {font-size:.81rem;padding-inline:3px}
+  #focusStep #stepActions button {padding-inline:11px}
+  #cookWork .cook-top .actions {gap:0 8px}
+  #cookWork .cook-top .text-action {font-size:.82rem}
+  .timer-card {padding-inline:12px}
+  .timer-buttons .button {padding-inline:12px}
+}
+@media(max-height:620px) {
+  #cookWork .cook-top {margin-bottom:4px}
+  #cookTabs,#focusStep {margin-top:10px}
+  #focusStep {gap:7px}
+}
+@media print {
+  .cook-audio,#cookAudioStatus,#stepTimers,#cookWork .cook-top {display:none}
+}

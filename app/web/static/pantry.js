@@ -1,0 +1,137 @@
+(() => {
+  'use strict';
+  const { $, $$, esc, icon, submit, request, done, show, hide } = window.RB;
+  const items = JSON.parse($('#pantryData').textContent);
+  const rows = $('#pantryRows');
+  const edit = $('#editPantry');
+  const add = $('#addPantry');
+  const filter = $('#pantryFilter');
+  const field = $('#pantryList');
+  let selected;
+  const categories = {
+    produce:/apple|banana|berr|lemon|lime|onion|garlic|potato|tomato|carrot|lettuce|spinach|herb|cilantro|avocado|pepper|broccoli|pea|squash|kale|basil|cucumber|grape|orange|fruit|parsley/i,
+    protein:/chicken|beef|pork|fish|salmon|shrimp|turkey|tofu|bean|lentil|sausage|ham|tuna|tempeh|steak|meat/i,
+    dairy:/milk|cream|cheese|butter|yogurt|egg/i,
+    spices:/salt|pepper|paprika|cumin|oregano|cinnamon|sauce|oil|vinegar|soy|mustard|spice/i,
+    pantry:/flour|sugar|rice|pasta|noodle|cereal|oat|bread|canned|snack/i
+  };
+  const iso = window.localDateISO();
+  const ago = row => row.expiry_date ? (Date.parse(row.expiry_date)-Date.parse(iso))/86400000 : Infinity;
+  const soon = row => ago(row) <= 3 && row.quantity > 0;
+  function render() {
+    if (!rows) return;
+    const query = $('#pantrySearch').value.toLowerCase().trim();
+    const {category, order} = Object.fromEntries(new FormData(filter));
+    const results = items.slice().reverse().filter(row => {
+      const text = (row.item + ' ' + (row.brand || '')).toLowerCase();
+      return text.includes(query) && (category === 'all' || (category === 'expiring' && soon(row)) ||
+        (category==='staple' && row.staple) || (category==='unmeasured' && row.unmeasured) ||
+        (category === 'low' && !row.unmeasured && row.quantity<=1) || categories[category]?.test(text));
+    });
+    if (order === 'alpha') results.sort((a,b) => a.item.localeCompare(b.item));
+    if (order === 'date') results.sort((a,b) => ago(a) - ago(b));
+    $('#resetFilter').hidden = !query && category==='all';
+    const count = items.filter(soon).length;
+    $('#useSoon').hidden = !count || !$('#resetFilter').hidden;
+    $('#useSoon').textContent = count+' to check';
+    $('#pantryCount').textContent = results.length+(results.length === 1 ? ' item' : ' items');
+    $('#noItems').hidden = rows.hidden = false;
+    if (!results.length) rows.hidden = true;
+    else $('#noItems').hidden = true;
+    rows.innerHTML = results.map(row => {
+      const days = ago(row);
+      const date = !Number.isFinite(days) ? '' : days===0 ? 'Dated today' : days===1 ? 'Dated tomorrow' :
+        days>1 && days<=3 ? 'Dated in '+days+' days' : new Date(row.expiry_date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+      const detail = [row.staple?'Staple':'', row.brand, row.size_value ? (row.size_value+' '+(row.size_unit || '')) : '', !row.quantity ? 'Out of stock' : ''].filter(Boolean).map(esc);
+      if (date) detail.push(`<span class="${soon(row)?'danger':''}">${days<0?'Past date · ':''}${esc(date)}</span>`);
+      if (row.unmeasured){
+        const label = '<strong>'+esc(row.item)+'</strong>'+(detail.length?'<small>'+detail.join(' · ')+'</small>':'');
+        return `<div class="pantry-row" data-item="${esc(row.id)}">${document.body.dataset.role==='viewer'?'<div>'+label+'</div>':'<button type="button" data-edit-item>'+label+'</button>'}<small>On hand</small></div>`;
+      }
+      if (document.body.dataset.role==='viewer') return '<div class="pantry-row"><div class="item-info"><strong>'+esc(row.item)+'</strong>'+
+        (detail.length ? '<small>'+detail.join(' · ')+'</small>' : '')+'</div><strong>'+esc(row.quantity)+' '+esc(row.unit==='ct'?'':row.unit)+'</strong></div>';
+      return `<div class="pantry-row" data-item="${esc(row.id)}">
+        <button type="button" data-edit-item><strong>${esc(row.item)}</strong>${detail.length ? '<small>'+detail.join(' · ')+'</small>' : ''}</button>
+        <div class="stepper"><button class="round quiet" type="button" data-delta="-1" aria-label="Use one ${esc(row.item)}" ${row.quantity<=0?'disabled':''}>${icon('minus')}</button>
+        <button class="quantity" type="button" data-edit-item aria-label="Edit ${esc(row.item)}, ${esc(row.quantity)} ${esc(row.unit)}">${esc(row.quantity)} ${esc(row.unit==='ct'?'':row.unit)}</button>
+        <button class="round quiet" type="button" data-delta="1" aria-label="Add one ${esc(row.item)}">${icon('plus')}</button></div>
+      </div>`;
+    }).join('');
+  }
+  function openItem(row) {
+    selected = row;
+    edit.reset();
+    for (const el of $$('[name]',edit)) {
+      if(el.type==='checkbox')el.checked=Boolean(row?.[el.name]);
+      else el.value = row?.unmeasured && el.name==='quantity' ? '' : row?.[el.name] ?? '';
+    }
+    $('#itemActions').hidden = !row;
+    $('details',edit).open = false;
+    $('.status',edit).textContent = '';
+    show('pantryItem');
+    if (!row) edit.elements.item.focus();
+  }
+  function save(data, label) { return request('/api/kitchen/pantry',data).then(r => {
+    hide(); done(label || (r.count === 1 ? 'Added to pantry.' : 'Added '+r.count+' items.'), r, '/pantry');
+  }); }
+  add.addEventListener('submit',e=>{
+    e.preventDefault();
+    submit(e.submitter,()=>save({text:field.value}), '');
+  });
+  $$('#pantryPage [data-stock]').forEach(el=>el.addEventListener('click',()=>submit(el,()=>save({text:el.dataset.stock}),'')));
+  $('#manualPantry').onclick=()=>openItem();
+  $('#pantryIdeas').onclick=()=>window.sendAssistantPrompt(items.length?'What can I make with what I have in my pantry?':'Surprise me with something quick.');
+  $('#typeInstead')?.addEventListener('click',()=>{hide();field.focus();});
+  $('#pantrySearch')?.addEventListener('input',render);
+  $('#resetFilter')?.addEventListener('click',()=>{$('#pantrySearch').value=''; filter.reset(); render();});
+  $('#useSoon')?.addEventListener('click',()=>{filter.elements.category.value='expiring'; filter.elements.order.value='date'; render();});
+  filter?.addEventListener('submit',e=>{e.preventDefault();hide();render();});
+  rows?.addEventListener('click',e=>{
+    const el=e.target.closest('button');
+    if (!el) return;
+    const row=items.find(i=>i.id===el.closest('[data-item]').dataset.item);
+    if (!el.dataset.delta) return openItem(row);
+    const controls=$$('button',el.closest('.pantry-row'));
+    submit(el, async()=>{
+      controls.forEach(b=>b.disabled=true);
+      try {
+        const result=await request('/pantry/increment/'+encodeURIComponent(row.id),{delta:Number(el.dataset.delta)});
+        row.quantity=result.new_quantity;
+      } finally {
+        render();
+        const updated=$$('[data-item]',rows).find(node=>node.dataset.item===row.id);
+        if(updated) $(`[data-delta="${el.dataset.delta}"]:not(:disabled)`,updated)?.focus({preventScroll:true});
+      }
+    },'');
+  });
+  edit.onsubmit=e=>{
+    e.preventDefault();
+    const item=Object.fromEntries(new FormData(edit));
+    item.staple=edit.elements.staple.checked;
+    item.unmeasured=item.quantity==='';
+    submit(e.submitter,()=>save(selected?{id:selected.id,item}:{items:[item]},selected?'Ingredient updated.':''),'Saving…',$('.status',edit));
+  };
+  $('#removePantry').onclick=e=>submit(e.currentTarget,()=>save({id:selected.id},'Removed from pantry.'),'Removing…',$('.status',edit));
+  $('#restock').onclick=e=>submit(e.currentTarget,async()=>{
+    const result=await request('/api/kitchen/shop',{items:[selected.item]});
+    hide();done('Added to shopping.',result);
+  });
+  const scan = $('#scanPantry'), review = $('#scanReview');
+  scan?.addEventListener('submit',e=>{
+    e.preventDefault();
+    submit(e.submitter,async()=>{
+      const data=new FormData(scan);
+      if(!data.get('image')?.size) data.delete('image');
+      const result=await request('/pantry/scan',data);
+      review.elements.items.value=result.items.map(i=>[i.quantity,i.unit,i.brand,i.item].filter(x=>x || x===0).join(' ')).join('\n');
+      scan.hidden=true;review.hidden=false;
+    },'Reading…',$('.status',scan));
+  });
+  review?.addEventListener('submit',e=>{
+    e.preventDefault();
+    submit(e.submitter,()=>save({text:review.elements.items.value}),'Adding…',$('.status',review));
+  });
+  $('#retryScan')?.addEventListener('click',()=>{scan.hidden=false;review.hidden=true;});
+  if(new URLSearchParams(location.search).has('add')) field.focus();
+  render();
+})();

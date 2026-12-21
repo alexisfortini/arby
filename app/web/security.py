@@ -13,17 +13,31 @@ from werkzeug.exceptions import HTTPException
 from pydantic import ValidationError
 
 def install_security(app, base_dir):
+    def log_exception(info):
+        # Keep useful stack locations, never request arguments, file contents
+        # or exception bodies from providers and user-controlled inputs.
+        import traceback
+        frames = traceback.extract_tb(info[2])
+        locations = [f'{Path(f.filename).name}:{f.lineno}' for f in frames[-8:]]
+        app.logger.error('Request failure at %s (%s) %s', request.endpoint, info[0].__name__, ' '.join(locations))
+    app.log_exception = log_exception
+
     class RedactRecoveryLinks(logging.Filter):
         def filter(self, record):
             message = record.getMessage()
-            if '/reset-password?token=' in message:
-                record.msg = re.sub(r'(/reset-password\?token=)[^\s&"]+', r'\1[redacted]', message)
+            if '/reset-password?token=' in message or '/household?invite=' in message:
+                record.msg = re.sub(r'(/reset-password\?token=|/household\?invite=)[^\s&"]+', r'\1[redacted]', message)
                 record.args = ()
             return True
     logging.getLogger('werkzeug').addFilter(RedactRecoveryLinks())
     configured = os.environ.get('FLASK_SECRET', '').strip()
     if configured and configured != 'dev-secret-key-change-me':
-        app.secret_key = configured
+        from app.core.paths import BETA
+        if BETA:
+            import hmac
+            app.secret_key = hmac.digest(configured.encode(), ('rb-preview/'+BETA).encode(), 'sha256')
+        else:
+            app.secret_key = configured
     else:
         if os.environ.get('K_SERVICE') or os.environ.get('ARBY_ENV') == 'production':
             raise RuntimeError('Set a unique FLASK_SECRET before running Arby in production.')
@@ -36,6 +50,8 @@ def install_security(app, base_dir):
         except FileExistsError:
             pass
         app.secret_key = path.read_text().strip()
+    from app.core import credentials
+    credentials.configure(app.secret_key)
     secure = os.environ.get('ARBY_HTTPS', '').lower() in ('true', '1')
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
                       SESSION_COOKIE_SECURE=secure, REMEMBER_COOKIE_HTTPONLY=True,
@@ -68,8 +84,13 @@ def install_security(app, base_dir):
             expected = session.get('csrf_token', '')
             if not expected or not secrets.compare_digest(str(supplied).encode('utf-8'), str(expected).encode('utf-8')):
                 return error_response('Your session changed or expired. Reload this page and try again.', 400)
-            if request.endpoint in ('login', 'register', 'admin_login', 'forgot_password', 'reset_password', 'recovery_mail_settings', 'recovery_mail_check', 'passkeys.login_options', 'passkeys.login_verify', 'passkeys.register_options'):
-                key = (request.remote_addr, request.endpoint)
+            if request.is_json and not isinstance(request.get_json(silent=True), dict):
+                return error_response('Send the request as a JSON object.', 400)
+            checking_key = (request.endpoint in ('settings_page', 'add_custom_model', 'set_personal_limits')
+                            and bool(request.form.get('current_password')))
+            if checking_key or request.endpoint in ('login', 'register', 'try_rb', 'admin_login', 'forgot_password', 'reset_password', 'recovery_mail_settings', 'recovery_mail_check', 'passkeys.login_options', 'passkeys.login_verify', 'passkeys.register_options'):
+                key = (('key-change', current_user.get_id()) if checking_key else
+                       (request.remote_addr, request.endpoint))
                 now = time.time()
                 from app.core.storage import file_lock, read_json, write_json
                 import hashlib
@@ -94,11 +115,30 @@ def install_security(app, base_dir):
     def security_headers(response):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+        from app.core.paths import BETA
+        if BETA or request.path.startswith(('/admin','/settings','/api/','/media/','/decisions')):
+            response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+        if response.mimetype == 'text/html':
+            response.headers.setdefault('Content-Security-Policy',
+                "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'; "
+                "script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: blob: data:; "
+                "connect-src 'self'; font-src 'self'; media-src 'self' blob:; worker-src 'self'")
         response.headers['Referrer-Policy'] = 'same-origin'
-        response.headers['Permissions-Policy'] = 'camera=(self), microphone=(), geolocation=()'
-        if current_user.is_authenticated or request.path.startswith('/admin') or request.path in ('/login', '/forgot-password', '/reset-password'):
+        response.headers['Permissions-Policy'] = 'camera=(self), microphone=(self), geolocation=()'
+        if request.endpoint == 'static':
+            if request.path == '/static/vendor/print/worker.min.js':
+                # Isolate WebAssembly to the same-origin OCR worker. No
+                # external requests, blob code or dynamic script evaluation.
+                response.headers['Content-Security-Policy'] = ("default-src 'none'; "
+                    "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
+            response.headers['Cache-Control'] = 'public, max-age=86400' if 'v' in request.args else 'public, max-age=3600'
+        elif request.endpoint in ('service_worker', 'manifest', 'health_check', 'kitchen.apple_domain'):
+            # Never load Flask-Login for public resources. An anonymous resource
+            # racing sign-in could otherwise replace the freshly rotated session.
+            response.headers.setdefault('Cache-Control', 'no-cache')
+        elif response.mimetype == 'text/html' or current_user.is_authenticated or request.path.startswith('/api/'):
             response.headers['Cache-Control'] = 'no-store'
-        if request.path == '/reset-password':
+        if request.path in ('/reset-password','/household'):
             response.headers['Referrer-Policy'] = 'no-referrer'
         if secure:
             response.headers['Strict-Transport-Security'] = 'max-age=31536000'
@@ -119,4 +159,4 @@ def install_security(app, base_dir):
 
     @app.errorhandler(500)
     def server_error(error):
-        return error_response('Arby could not finish this action. Your last saved data is still available. Try again or report the issue.', 500)
+        return error_response('Arby couldn’t finish that action. Check what saved before trying again.', 500)

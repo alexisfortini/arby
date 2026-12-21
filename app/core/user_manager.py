@@ -60,8 +60,8 @@ class UserManager:
         self._ensure_setup()
         
     def _ensure_setup(self):
-        if not path_exists(self.users_dir):
-            os.makedirs(self.users_dir)
+        if not os.environ.get('ARBY_STATE_BUCKET'):
+            os.makedirs(self.users_dir, exist_ok=True)
             
         if read_json(self.users_file, None) is None:
             write_json(self.users_file, [])
@@ -116,7 +116,8 @@ class UserManager:
         
         # Create User Directory
         user_path = os.path.join(self.users_dir, user_id)
-        os.makedirs(user_path, exist_ok=True)
+        if not os.environ.get('ARBY_STATE_BUCKET'):
+            os.makedirs(user_path, exist_ok=True)
         
         return new_user, None
         
@@ -220,6 +221,20 @@ class UserManager:
             return False
         from app.core.document_store import remove_prefix
         remove_prefix('users/'+user_id+'/')
+        # Remove authentication and sharing references outside the user's prefix too.
+        for file in ('passkeys.json', 'passkey_challenges.json'):
+            path = os.path.join(self.state_dir, file)
+            rows = read_json(path, {})
+            remaining = {k:v for k,v in rows.items() if v.get('user') != user_id}
+            if len(remaining) != len(rows):
+                write_json(path, remaining)
+        path = os.path.join(self.state_dir, 'households.json')
+        kitchens = read_json(path, {})
+        kitchens.pop(user_id, None)
+        for kitchen in kitchens.values():
+            kitchen.get('members', {}).pop(user_id, None)
+            kitchen['invites'] = [i for i in kitchen.get('invites', []) if i.get('target') != user_id]
+        write_json(path, kitchens)
         users = self.load_users()
         users = [u for u in users if u.id != user_id]
         self.save_users(users)
@@ -227,6 +242,9 @@ class UserManager:
         # Delete User Directory
         user_path = os.path.join(self.users_dir, user_id)
         if path_exists(user_path):
+            resolved = os.path.realpath(user_path)
+            if os.path.dirname(resolved) != os.path.realpath(self.users_dir) or os.path.basename(resolved) != user_id:
+                raise ValueError('The account storage path could not be verified.')
             shutil.rmtree(user_path)
             
         return True
@@ -249,15 +267,18 @@ class UserManager:
         if not self.get_user(user_id) or str(uuid.UUID(user_id)) != user_id:
             return False, 'User not found'
         user_path = os.path.join(self.users_dir, user_id)
-        if not path_exists(user_path):
-            return False, "User data directory not found"
+        resolved = os.path.realpath(user_path)
+        if os.path.dirname(resolved) != os.path.realpath(self.users_dir) or os.path.basename(resolved) != user_id:
+            raise ValueError('The account storage path could not be verified.')
         
         # Keep essential config, wipe everything else
-        files_to_preserve = ['preferences.json', 'model_config.json']
+        from app.core.allowance import period
+        files_to_preserve = ['preferences.json', 'model_config.json', 'personal_ai_limits.json',
+                             f'ai_usage_{period()}.json']
         from app.core.document_store import remove_prefix
         remove_prefix('users/'+user_id+'/',files_to_preserve)
         
-        for item in os.listdir(user_path):
+        for item in os.listdir(user_path) if path_exists(user_path) else []:
             item_path = os.path.join(user_path, item)
             if item in files_to_preserve:
                 continue
@@ -267,7 +288,7 @@ class UserManager:
                 elif os.path.isdir(item_path):
                     shutil.rmtree(item_path)
             except Exception as e:
-                print(f"Error wiping {item_path}: {e}")
+                raise ValueError("Some files could not be removed. Check storage access before retrying.") from None
         
         return True, None
 

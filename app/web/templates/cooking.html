@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Cooking · Arby{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/cook.css?v={{ asset_version }}">{% endblock %}
+{% block content %}
+<div id="cookingHub" class="narrow-page">
+  {% call page('Cooking') %}
+    <button id="standaloneTimer" class="button soft" type="button" data-open="timerSheet" aria-haspopup="dialog" aria-controls="timerSheet">{{ icon('timer') }} <span>Timers</span></button>
+  {% endcall %}
+  <div id="timerTray" class="ios-scroller" role="group" aria-label="Kitchen timers" hidden></div>
+  <a href="/plan/cook?now=1" class="menu-item" id="resumeInstant" hidden>
+    {{ icon('cooking-pot') }}<span><small>Resume cooking</small><strong></strong></span>{{ icon('arrow-right') }}
+  </a>
+  {% if planned %}
+  <section aria-labelledby="cookingPlanned">
+    <div class="section-head">
+      <h2 id="cookingPlanned">On your plan</h2>
+      <a class="text-action" href="/plan/cook">View all {{ icon('chevron-right') }}</a>
+    </div>
+    <div class="ios-grouped-list">
+      {% for item in planned %}
+      <a class="menu-item" href="{{ url_for('cook_plan_page', date=item.date, key=item.meal_type) }}">
+        <span>
+          <small>
+            {{ 'Today' if item.date_obj == today else 'Tomorrow' if item.date_obj == tomorrow else item.date_formatted }}
+            {% if item.time %} · <time data-clock="{{ item.time }}">{{ item.time }}</time>{% endif %}
+          </small>
+          <strong>{{ item.name }}</strong>
+        </span>
+        <b>{{ 'Resume' if item.steps_done else 'Cook' }}</b>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% if recipes %}
+  <section aria-labelledby="cookingSaved">
+    <div class="section-head">
+      <h2 id="cookingSaved">Saved recipes</h2>
+      <a class="text-action" href="/library">Browse {{ icon('chevron-right') }}</a>
+    </div>
+    {% if recipes|length > 5 %}
+    <label class="search-wrap">{{ icon('search') }}<input type="search" id="findToCook" name="recipe" aria-label="Search saved recipes" placeholder="Search recipes…" autocomplete="off"></label>
+    <p id="cookNoMatch" class="caption center" role="status" hidden>No matching recipes</p>
+    {% endif %}
+    <div class="ios-grouped-list" id="cookSaved">
+      {% for recipe in recipes|reverse %}
+      <a class="menu-item" href="{{ url_for('cook_saved_recipe', recipe_id=recipe.id) }}" {% if loop.index > 5 %}hidden{% endif %}>
+        <span>
+          <strong>{{ recipe.name }}</strong>
+          {% set mins = (recipe.prep_minutes or 0) + (recipe.cook_minutes or 0) %}
+          {% if mins or recipe.instructions %}
+          <small>{% if mins %}{{ mins }} min{% endif %}{% if recipe.instructions %}{{ ' · ' if mins else '' }}{{ recipe.instructions|length }} {{ 'step' if recipe.instructions|length == 1 else 'steps' }}{% endif %}</small>
+          {% endif %}
+        </span>
+        <b>Cook</b>
+      </a>
+      {% endfor %}
+      {% if recipes|length > 5 %}
+      <button id="cookMore" type="button" class="menu-item" aria-expanded="false" aria-controls="cookSaved">Show all {{ recipes|length }} recipes {{ icon('chevron-down') }}</button>
+      {% endif %}
+    </div>
+  </section>
+  {% else %}
+  <div class="empty-line" id="findCooking">
+    {% if not planned %}
+    <span class="food-symbol">{{ icon('cooking-pot') }}</span>
+    <h2>Ready to cook?</h2>
+    {% endif %}
+    <a class="button primary" href="/library">Browse recipes</a>
+  </div>
+  {% endif %}
+  <div class="center">
+    <a class="text-action" href="/chat?prompt=What%20can%20I%20cook%20tonight%3F">{{ icon('sparkles') }} Ask Arby for ideas</a>
+  </div>
+</div>
+{% include 'timer_sheet.html' %}
+{% endblock %}
+{% block scripts %}
+  <script defer src="/static/cooking.js?v={{ asset_version }}"></script>
+  <script defer src="/static/cook-timers.js?v={{ asset_version }}"></script>
+{% endblock %}

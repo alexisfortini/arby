@@ -1,25 +1,27 @@
-
+"""Verify Arby's pinned runtime without opening a kitchen or contacting a provider."""
+import importlib.metadata as packages
+from pathlib import Path
 import sys
 
-try:
-    import flask
-    import pydantic
-    import dotenv
-    import schedule
-    import markdown
-    
-    # Check for Gemini SDK
-    try:
-        import google.genai
-    except ImportError:
-        # Fallback check for older installs logic if needed, but we require google-genai
-        raise ImportError("google.genai not found")
 
-    print("✅ Dependencies verified.")
-    sys.exit(0)
-except ImportError as e:
-    print(f"❌ Missing dependency: {e}")
-    sys.exit(1)
-except Exception as e:
-    print(f"❌ Verification error: {e}")
-    sys.exit(1)
+def main():
+    if sys.version_info < (3, 11):
+        raise SystemExit('Arby needs Python 3.11 or newer. Use Python 3.12 if available.')
+    requirements = Path(__file__).resolve().with_name('requirements.txt')
+    updates = []
+    for line in requirements.read_text(encoding='utf-8').splitlines():
+        if line.strip() and not line.startswith('#'):
+            name, expected = line.strip().split('==')
+            try:
+                if packages.version(name) == expected:
+                    continue
+            except packages.PackageNotFoundError:
+                pass
+            updates.append(line)
+    if updates:
+        raise SystemExit('Arby dependencies to install or update · ' + ', '.join(updates))
+    print('Arby runtime dependencies verified.')
+
+
+if __name__ == '__main__':
+    main()

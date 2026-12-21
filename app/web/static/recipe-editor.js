@@ -1,101 +1,232 @@
 (() => {
-  const form = document.getElementById('recipeEditor');
-  if (!form) return;
-  const $ = id => document.getElementById(id);
-  const key = `arby-recipe-draft:${form.dataset.draftKey}:${document.body.dataset.account || ''}:${document.body.dataset.kitchen || ''}`;
-  const fields = [['name','Recipe name'],['category','Category'],['protein','Protein / diet'],['servings','Servings'],['prep_minutes','Prep minutes'],['cook_minutes','Cook minutes'],['ingredients','Ingredients'],['instructions','Instructions'],['notes','Notes'],['tags','Tags']];
-  let dirty = false, saving = false, proposal = null, proposalBasis = null, undo = null;
-  let scaleBasis = Number(form.elements.servings.value), scaleUndo = null, scaling = false;
-  const values = () => Object.fromEntries([...new FormData(form)].filter(([name, value]) => !['csrf_token','image_file'].includes(name) && typeof value === 'string'));
-  const display = (name, value) => Array.isArray(value) ? value.join(name === 'tags' ? ', ' : '\n') : String(value ?? '');
-  function fill(data) {
-    Object.entries(data).forEach(([name, value]) => { const field = form.elements.namedItem(name); if (field && !['csrf_token','revision','id','meal_version','date','meal_type'].includes(name) && field.type !== 'file') field.value = display(name, value); });
-    scaleBasis = Number(form.elements.servings.value);
-    form.dispatchEvent(new Event('input'));
+  'use strict';
+  const { $, $$, esc, request, submit, show, hide, store } = window.RB;
+  const form=$('#recipeEditor'), fields=form.elements, params=new URLSearchParams(location.search);
+  const scope=document.body.dataset.account+':'+document.body.dataset.kitchen;
+  const key='arby-recipe-draft:'+form.dataset.draftKey+':'+scope;
+  const draftStatus=$('#recipeDraftStatus'), saveStatus=$('#recipeSaveStatus');
+  const prompt=$('#recipePrompt');
+  const names={name:'Name',ingredients:'Ingredients',instructions:'Steps',servings:'Servings',
+    prep_minutes:'Prep time',cook_minutes:'Cook time',notes:'Notes',category:'Category',
+    protein:'Protein or diet',tags:'Tags',image_url:'Image link',source:'Source',source_url:'Source link',
+    original_text:'Original text'};
+  const capture=()=>Object.fromEntries(Object.keys(names).map(name=>[name,fields.namedItem(name)?.value??'']));
+  const text=(name,value)=>Array.isArray(value)?value.join(name==='tags'?', ':'\n'):String(value??'');
+  const revision=fields.revision.value+'|'+(fields.meal_version?.value||'');
+  let dirty=false, saving=false, scaling=false, scaleUndo, undo, proposal;
+  let scaleBasis=Number(fields.servings.value)||2;
+  function remember() {
+    dirty=true;
+    const success=store.set(key,JSON.stringify({revision,data:capture()}));
+    draftStatus.textContent=success?'Draft kept in this tab.':'Unsaved changes. Browser storage is unavailable.';
   }
-  function store() { dirty = true; try { sessionStorage.setItem(key, JSON.stringify(values())); $('recipeDraftStatus').textContent = 'Unsaved draft kept in this browser tab.'; } catch { $('recipeDraftStatus').textContent = 'Unsaved changes. Device storage is unavailable.'; } }
-  form.addEventListener('input', store);
-  try {
-    const saved = sessionStorage.getItem(key);
-    if (saved) {
-      $('recipeDraftStatus').textContent = 'An unsaved draft is available. ';
-      const restore = document.createElement('button'); restore.type = 'button'; restore.className = 'underline'; restore.textContent = 'Restore draft';
-      restore.onclick = () => { try { fill(JSON.parse(saved)); } catch { $('recipeDraftStatus').textContent = 'This draft could not be read. Your saved recipe is unchanged.'; } }; $('recipeDraftStatus').append(restore);
+  function fill(data) {
+    for(const [k,v] of Object.entries(data)) {
+      if(Object.hasOwn(names,k) && fields.namedItem(k)) fields.namedItem(k).value=text(k,v);
     }
-    $('recipePrompt').value = sessionStorage.getItem(key + ':prompt') || '';
-  } catch {}
-  try {
-    const importKey = 'arby-recipe-import:' + document.body.dataset.account + ':' + document.body.dataset.kitchen;
-    const imported = sessionStorage.getItem(importKey);
-    if (imported && new URLSearchParams(location.search).get('import') === '1') {
-      if (!sessionStorage.getItem(key) || confirm('Replace the unsaved new-recipe draft with this import?')) { fill(JSON.parse(imported)); sessionStorage.removeItem(importKey); $('recipeDraftStatus').textContent = 'Imported draft ready. Review the quantities and instructions before saving.'; }
-    }
-  } catch {}
-  const applyScale = async () => {
-    if (saving || scaling) return;
-    const target = Number(form.elements.servings.value), previous = form.elements.ingredients.value;
-    if (!$('autoScaleRecipe').checked && $('recipeUnits').value === 'original') { scaleBasis = target; return; }
-    scaling = true; $('saveRecipeButton').disabled = true; form.elements.servings.disabled = true; form.elements.ingredients.readOnly = true;
+    scaleBasis=Number(fields.servings.value)||2;
+    if(data.ingredients) $('#autoScaleRecipe').checked=true;
+    remember();
+  }
+  function restore() {
+    const saved=store.get(key);
+    if(!saved) return;
     try {
-      const response = await fetch('/api/recipes/scale',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ingredients:previous.split('\n'),from_servings:scaleBasis,to_servings:target,units:$('recipeUnits').value})});
-      const result = await response.json(); if(!response.ok) throw new Error(result.message || 'Could not scale these quantities.');
-      scaleUndo = {servings:scaleBasis,ingredients:previous}; form.elements.ingredients.value = result.ingredients.join('\n'); scaleBasis = target;
-      $('undoRecipeScale').hidden = false; $('recipeScaleStatus').textContent = result.notice + (result.unchanged.length ? ' Check unchanged lines: '+result.unchanged.join('; ') : '');
-    } catch(error) { form.elements.servings.value = scaleBasis; $('recipeScaleStatus').textContent = error.message; }
-    finally { scaling = false; $('saveRecipeButton').disabled = false; form.elements.servings.disabled = false; form.elements.ingredients.readOnly = false; store(); }
-  };
-  form.elements.servings.addEventListener('change',applyScale); $('recipeUnits').addEventListener('change',applyScale);
-  $('undoRecipeScale').onclick = () => { if(saving || scaling || !scaleUndo) return; fill(scaleUndo); scaleBasis = Number(scaleUndo.servings); scaleUndo = null; $('undoRecipeScale').hidden=true; $('recipeScaleStatus').textContent='Original quantities restored.'; };
-  $('recipePrompt').addEventListener('input', () => { try { sessionStorage.setItem(key + ':prompt', $('recipePrompt').value); } catch {} });
-  document.querySelectorAll('[data-recipe-prompt]').forEach(button => button.onclick = () => { $('recipePrompt').value = button.dataset.recipePrompt; $('recipePrompt').dispatchEvent(new Event('input')); $('recipePrompt').focus(); });
-  window.addEventListener('beforeunload', event => { if (dirty || saving) { event.preventDefault(); event.returnValue = ''; } });
-  form.addEventListener('submit', async event => {
-    event.preventDefault(); if (saving || scaling) return;
-    const asCopy = event.submitter?.value === 'copy', data = new FormData(form);
-    if (asCopy) data.set('name', String(data.get('name')).slice(0,193) + ' (copy)');
-    store(); saving = true;
-    const controls = [...form.elements].map(control => [control, control.disabled]);
-    controls.forEach(([control]) => control.disabled = true); form.setAttribute('aria-busy', 'true');
-    $('recipeSaveStatus').textContent = asCopy ? 'Saving a new copy…' : 'Saving…'; $('recipeSaveStatus').dataset.error = 'false';
+      const snapshot=JSON.parse(saved);
+      const old=snapshot.revision!==revision;
+      draftStatus.textContent=old?'This recipe has changed since your last draft. ':'You have an unsaved draft. ';
+      const button=document.createElement('button');
+      button.type='button';button.className='inline-link';button.textContent=old?'Review draft':'Restore draft';
+      button.onclick=()=>{
+        if(old) compare(snapshot.data||snapshot,capture(),false);
+        else fill(snapshot.data||snapshot);
+      };
+      draftStatus.append(button);
+    } catch {draftStatus.textContent='Your browser could not read the previous draft.';}
+  }
+  function loadImport() {
+    if(params.get('import')!=='1') return false;
+    const importKey='arby-recipe-import:'+scope;
+    const raw=store.get(importKey);
+    if(!raw) return false;
     try {
-      const response = await fetch(asCopy ? '/library/add' : form.action, {method:'POST',headers:{Accept:'application/json'},body:data});
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.status !== 'ok' || !result.url) throw new Error(response.status === 401 ? 'Your session expired. Sign in in another tab, then retry. Your draft is kept here.' : result.message || 'The recipe could not be saved. Your edits are still here; please retry.');
-      dirty = false; saving = false;
-      try { sessionStorage.removeItem(key); sessionStorage.removeItem(key + ':prompt'); } catch {}
-      window.location.assign(result.url);
-    } catch (error) { saving = false; controls.forEach(([control, disabled]) => control.disabled = disabled); form.removeAttribute('aria-busy'); $('recipeSaveStatus').textContent = error.message; $('recipeSaveStatus').dataset.error = 'true'; }
+      const data=JSON.parse(raw);
+      if(store.get(key) && !confirm('Replace the unsaved recipe in this tab with the new import?')) return false;
+      fill(data);
+      store.remove(importKey);
+      draftStatus.textContent='Imported draft. Check quantities and steps before saving.';
+      return true;
+    } catch {draftStatus.textContent='Couldn’t read the import. Try pasting the recipe instead.';return false;}
+  }
+  if(!loadImport()) restore();
+  if(params.get('assist')==='1') show('editorAI');
+  form.addEventListener('input',event=>{if(event.target.name) remember();});
+  form.addEventListener('invalid',event=>{
+    const closed=event.target.closest('details:not([open])');
+    if(closed) closed.open=true;
+  },true);
+  window.addEventListener('beforeunload',event=>{
+    if(saving || (dirty && !store.get(key))) {event.preventDefault();event.returnValue='';}
   });
-  document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); form.requestSubmit($('saveRecipeButton')); } });
-  $('draftRecipe').onclick = async () => {
-    if (saving || scaling) return;
-    const prompt = $('recipePrompt').value.trim(); if (!prompt) { $('recipePrompt').focus(); return; }
-    $('draftRecipe').disabled = true; $('recipeAIStatus').textContent = 'Preparing a draft… Your edits have not been changed.';
-    const baseline = values(), data = {...baseline}; data.ingredients = data.ingredients.split('\n').filter(Boolean); data.instructions = data.instructions.split('\n').filter(Boolean); data.tags = data.tags.split(',').map(s => s.trim()).filter(Boolean);
+  document.addEventListener('keydown',event=>{
+    if ((event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='s' && !$('dialog[open]')) {
+      event.preventDefault();form.requestSubmit($('#saveRecipeButton'));
+    }
+  });
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(saving||scaling) return;
+    const asCopy=event.submitter?.value==='copy', data=new FormData(form);
+    if(asCopy) data.set('name',data.get('name').slice(0,193)+' (copy)');
+    remember();saving=true;
+    const controls=[...fields].map(el=>[el,el.disabled]);
+    controls.forEach(([el])=>el.disabled=true);
+    form.setAttribute('aria-busy','true');
+    saveStatus.textContent='Saving…';
     try {
-      const response = await fetch('/api/library/draft', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,recipe:data,model_id:$('recipeModel').value})});
-      const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'The draft could not be generated. Check your AI settings.');
-      proposal = result; proposalBasis = baseline; const content = $('recipeAIContent'); content.replaceChildren();
-      fields.forEach(([name,title]) => {
-        if (!(name in result) || display(name,result[name]) === baseline[name]) return;
-        const section = document.createElement('section'); section.className = 'recipe-ai-change';
-        const label = document.createElement('label'), checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = true; checkbox.dataset.aiField = name; label.append(checkbox,document.createTextNode(title));
-        const body = document.createElement('p'); body.textContent = display(name,result[name]) || '(empty)';
-        const old = document.createElement('details'), summary = document.createElement('summary'), before = document.createElement('p'); summary.textContent = 'Previous value'; before.textContent = baseline[name] || '(empty)'; old.append(summary,before);
-        section.append(label,body,old); content.append(section);
-      });
-      $('recipeAIPreview').hidden = false; const hasChanges = content.childElementCount > 0; $('acceptRecipeDraft').disabled = !hasChanges;
-      $('recipeAIStatus').textContent = hasChanges ? 'Review the proposed changes, then choose which fields to apply.' : 'The draft matches your current recipe. No changes to apply.';
-    } catch (error) { $('recipeAIStatus').textContent = error.message; } finally { $('draftRecipe').disabled = $('recipeModel').disabled; }
+      const result=await request(asCopy?'/library/add':form.action,data);
+      if(!result.url) throw Error('Your changes are still here. Please try saving again.');
+      dirty=false;saving=false;store.remove(key);store.remove(key+':prompt');
+      location.assign(result.url);
+    } catch(e) {
+      saving=false;
+      controls.forEach(([el,disabled])=>el.disabled=disabled);
+      form.removeAttribute('aria-busy');
+      saveStatus.textContent=e.status===401?'Your session expired. Sign in again and restore this draft.':e.message;
+      saveStatus.scrollIntoView({block:'center'});
+    }
+  });
+  const scaleStatus=$('#recipeScaleStatus');
+  async function scale() {
+    if(saving||scaling) return;
+    const value=fields.servings, target=Number(value.value)||2, original=fields.ingredients.value;
+    if(!value.checkValidity()) return;
+    if(!original.trim() || (!$('#autoScaleRecipe').checked && $('#recipeUnits').value==='original')){
+      scaleBasis=target;return;
+    }
+    scaling=true;
+    const previous=scaleBasis;
+    fields.ingredients.readOnly=true;value.readOnly=true;$('#recipeUnits').disabled=true;
+    try {
+      const result=await request('/api/recipes/scale',{ingredients:original.split('\n'),from_servings:previous,
+        to_servings:target,units:$('#recipeUnits').value});
+      scaleUndo={ingredients:original,servings:previous};
+      fields.ingredients.value=result.ingredients.join('\n');
+      scaleBasis=target;
+      $('#undoRecipeScale').hidden=false;
+      scaleStatus.textContent=result.notice+(result.unchanged.length?' Double-check '+result.unchanged.join(', ')+'.':'');
+      $('#editorScale').open=true;
+    } catch(error) {
+      fields.servings.value=previous;
+      scaleStatus.textContent=error.message;
+      $('#editorScale').open=true;
+    } finally {
+      scaling=false;fields.ingredients.readOnly=false;value.readOnly=false;$('#recipeUnits').disabled=false;remember();
+    }
+  }
+  fields.servings.addEventListener('change',scale);
+  $('#recipeUnits').onchange=scale;
+  $('#undoRecipeScale').onclick=()=>{
+    if(saving||scaling||!scaleUndo) return;
+    fill(scaleUndo);scaleUndo=null;$('#undoRecipeScale').hidden=true;
+    $('#recipeUnits').value='original';
+    scaleStatus.textContent='Previous quantities restored.';
   };
-  $('acceptRecipeDraft').onclick = () => {
-    if (saving || scaling || !proposal) return;
-    const selected = [...$('recipeAIContent').querySelectorAll('[data-ai-field]:checked')].map(box => box.dataset.aiField);
-    if (!selected.length) { $('recipeAIStatus').textContent = 'Select at least one field to apply.'; return; }
-    const current = values();
-    if (selected.some(name => current[name] !== proposalBasis[name]) && !confirm('You edited some selected fields after requesting this draft. Replace those fields with the AI version? Cancel to keep your edits.')) return;
-    undo = current; fill(Object.fromEntries(selected.map(name => [name,proposal[name]]))); $('undoRecipeDraft').hidden = false; $('recipeAIPreview').hidden = true; $('recipeAIStatus').textContent = 'Selected changes applied to the editor. Review and save when ready.'; form.elements.name.focus();
+  function compare(next,baseline,fromPaste=false) {
+    const body=$('#recipeAIContent');
+    $('#draftReviewStatus').textContent='';
+    const entries=Object.keys(names).filter(n=>Object.hasOwn(next,n) && next[n]!=null &&
+      text(n,next[n])!==baseline[n] && (!fromPaste || (!!text(n,next[n]).trim() && !['Uncategorized','Unspecified','user'].includes(next[n]))));
+    if(!entries.length) {showToast('No new changes to apply.','info');return;}
+    proposal={next,baseline};
+    body.innerHTML=entries.map(n=>{
+      const before=baseline[n],after=text(n,next[n]);
+      const canAppend=before && ['ingredients','instructions','notes','tags','original_text'].includes(n);
+      return `<section class="recipe-ai-change">
+        <label class="check"><input type="checkbox" data-field="${n}" checked>${esc(names[n])}</label>
+        ${before?(before.length<160?`<p class="field-before">Current · ${esc(before)}</p>`:`<details><summary>Current value</summary><p class="field-before">${esc(before)}</p></details>`):''}
+        <p class="field-change">${esc(after)||'Remove current value'}</p>
+        ${canAppend ? `<label class="check"><input type="checkbox" data-append="${n}">Keep both</label>`:''}
+      </section>`;
+    }).join('');
+    const fields=$$('[data-field]',body);
+    const lists=$$('[data-append]',body).filter(el=>['ingredients','instructions','tags'].includes(el.dataset.append));
+    const all=$('#toggleRecipeFields'),both=$('#appendRecipeFields');
+    function refresh() {
+      all.textContent=fields.every(el=>el.checked)?'Deselect all':'Select all';
+      both.hidden=!lists.length;
+      both.textContent=lists.every(el=>el.checked)?'Replace lists':'Combine lists';
+    }
+    all.onclick=()=>{
+      const check=fields.some(el=>!el.checked);
+      for(const el of fields)el.checked=check;
+      refresh();
+    };
+    both.onclick=()=>{
+      const check=lists.some(el=>!el.checked);
+      for(const el of lists){
+        el.checked=check;
+        if(check)$('[data-field]',el.closest('section')).checked=true;
+      }
+      refresh();
+    };
+    body.onchange=e=>{
+      if(e.target.dataset.append && e.target.checked)$('[data-field]',e.target.closest('section')).checked=true;
+      refresh();
+    };
+    refresh();
+    show('recipeAIPreview');
+  }
+  $('#acceptRecipeDraft').onclick=()=>{
+    if(saving||scaling||!proposal) return;
+    const keys=$$('[data-field]:checked',$('#recipeAIContent')).map(el=>el.dataset.field);
+    if(!keys.length) {$('#draftReviewStatus').textContent='Select at least one change.';return;}
+    const current=capture();
+    if(keys.some(n=>current[n]!==proposal.baseline[n]) && !confirm('Replace edits made since the draft was prepared?')) return;
+    const changes={};
+    for(const n of keys) {
+      const keep=$(`[data-append="${n}"]`,$('#recipeAIContent'))?.checked;
+      changes[n]=(keep?current[n]+(n==='tags'?', ':'\n'):'')+text(n,proposal.next[n]);
+    }
+    undo={before:current,changes};
+    fill(changes);undo.applied=capture();hide();proposal=null;
+    $('#undoRecipeDraft').hidden=false;
+    showToast('Changes applied to the draft.');
   };
-  $('undoRecipeDraft').onclick = () => { if (saving || scaling || !undo || !confirm('Restore the form to how it was before applying the AI changes? Any edits since then will be replaced.')) return; fill(undo); undo = null; $('undoRecipeDraft').hidden = true; $('recipeAIStatus').textContent = 'Previous form values restored. No saved recipe was changed.'; };
-  $('dismissRecipeDraft').onclick = () => { proposal = null; $('recipeAIPreview').hidden = true; $('recipeAIStatus').textContent = 'AI draft discarded. Your edits are unchanged.'; };
+  $('#undoRecipeDraft').onclick=()=>{
+    if(!undo||saving||scaling) return;
+    const keys=Object.keys(undo.changes), current=capture();
+    if(keys.some(n=>current[n]!==undo.applied[n]) && !confirm('Undo these fields and their recent edits?')) return;
+    fill(Object.fromEntries(keys.map(n=>[n,undo.before[n]])));
+    undo=null;$('#undoRecipeDraft').hidden=true;
+    showToast('Previous fields restored.');
+  };
+  $('#pasteInEditor').onsubmit=event=>{
+    event.preventDefault();
+    const input=new FormData(event.currentTarget);input.set('kind','text');
+    const baseline=capture();
+    submit(event.submitter,async()=>{
+      const result=await request('/library/import-review',input);
+      compare(result,baseline,true);
+    },'Reading…',$('.status',event.currentTarget));
+  };
+  if(prompt) {
+    prompt.value=store.get(key+':prompt','');
+    prompt.oninput=()=>store.set(key+':prompt',prompt.value);
+    $$('[data-recipe-prompt]').forEach(b=>b.onclick=()=>{
+      prompt.value=b.dataset.recipePrompt;prompt.oninput();prompt.focus();
+    });
+    $('#draftRecipe').onclick=e=>{
+      if(!prompt.value.trim()) return prompt.focus();
+      const baseline=capture();
+      const recipe={...baseline};
+      for(const k of ['original_text','source_url','image_url']) delete recipe[k];
+      for(const k of ['ingredients','instructions','tags']) recipe[k]=recipe[k].split(k==='tags'?',':'\n').map(s=>s.trim()).filter(Boolean);
+      submit(e.currentTarget,async()=>{
+        const model=$('#recipeModel').selectedOptions[0];
+        const result=await request('/api/library/draft',{model_id:model.value,recipient:model.dataset.recipient,prompt:prompt.value,recipe});
+        compare(result,baseline);
+      },'Drafting…',$('#recipeAIStatus'));
+    };
+  }
 })();

@@ -1,167 +1,22 @@
-<!-- Calendar Grid Partial -->
-<div class="w-full">
-    <!-- Window Navigation Header -->
-    <div class="flex items-center justify-between px-3 py-2 border-b border-slate-100 bg-slate-50/80 rounded-t-xl mb-2">
-        <div class="flex items-center gap-1.5">
-            <button type="button" onclick="loadMiniCalendar('{{ prev_date }}')"
-                class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition" title="Previous {{ duration }} days">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-            </button>
-            <button type="button" onclick="loadMiniCalendar('{{ today_date }}')"
-                class="px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 rounded-lg transition border border-slate-200 bg-white">
-                Today
-            </button>
-            <button type="button" onclick="loadMiniCalendar('{{ next_date }}')"
-                class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition" title="Next {{ duration }} days">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-            </button>
-        </div>
-        <div class="text-xs font-bold text-slate-700 tracking-wide">
-            {{ date_range_label }}
-        </div>
-        <div class="text-[11px] text-slate-400 font-medium">
-            {{ duration }}d Window
-        </div>
+{% from 'ui.html' import icon %}
+<section class="panel stack" aria-label="Upcoming meals">
+  <div class="section-head">
+    <h2>{{ date_range_label }}</h2>
+    <div class="actions">
+      <a class="round quiet" aria-label="Previous {{ duration }} days" href="{{ url_for('calendar_widget', date=prev_date, duration=duration) }}">{{ icon('chevron-left') }}</a>
+      <a class="button soft small" href="{{ url_for('calendar_widget', date=today_date, duration=duration) }}">Today</a>
+      <a class="round quiet" aria-label="Next {{ duration }} days" href="{{ url_for('calendar_widget', date=next_date, duration=duration) }}">{{ icon('chevron-right') }}</a>
     </div>
-
-    <!-- Flexible Grid for Custom Range -->
-    <div class="grid w-full gap-1.5 p-1" style="grid-template-columns: repeat({{ calendar_days|length }}, minmax(0, 1fr));">
+  </div>
+  <div class="ios-grouped-list">
     {% for day in calendar_days %}
-    {% set day_config = config.schedule[day.day_name] %}
-
-    <div class="bg-white rounded-xl border border-slate-200 px-1.5 py-3 shadow-sm relative group hover:shadow-md transition-all
-            {% if day.is_today %} ring-2 ring-blue-500 {% endif %}">
-
-        <div class="flex justify-between items-center mb-3">
-            <div class="flex items-center gap-2">
-                <span class="text-xs font-bold uppercase text-slate-500">{{ day.day_name[:3] }}</span>
-                <span class="text-sm font-bold text-slate-800">{{ day.date_num }}</span>
-            </div>
-        </div>
-
-        <!-- Meal Slots (Interactive) -->
-        <div class="space-y-1.5">
-            <!-- BREAKFAST -->
-            <div onclick="toggleWidgetSlot('{{ day.day_name }}', 'breakfast', '{{ day.date_iso }}')"
-                class="cursor-pointer group/slot relative h-[52px]">
-
-                {% if day.content.breakfast %}
-                {% if day_config.breakfast %}
-                <!-- ON + FILLED = OVERWRITE -->
-                <div
-                    class="h-full w-full p-1.5 rounded-lg bg-green-500 text-white shadow-sm border-b-2 border-green-700 flex flex-col justify-center overflow-hidden transition-all active:scale-95">
-                    <span
-                        class="font-black uppercase block text-green-100 text-[7px] leading-tight mb-0.5">Overwrite</span>
-                    <span class="leading-tight truncate block text-[10px] italic">{{ day.content.breakfast.name
-                        }}</span>
-                </div>
-                {% else %}
-                <!-- OFF + FILLED = SAVED MEAL (Normal Appearance) -->
-                <div
-                    class="h-full w-full p-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 shadow-sm border-l-4 border-slate-400 flex flex-col justify-center overflow-hidden transition-all active:scale-95">
-                    <span class="font-bold flex items-center gap-1 text-slate-400 text-[7px] leading-tight mb-0.5 uppercase">
-                        <i data-lucide="coffee" class="w-2.5 h-2.5"></i>
-                        <span>Breakfast</span>
-                    </span>
-                    <span class="leading-tight truncate block text-[10px] font-medium">{{ day.content.breakfast.name
-                        }}</span>
-                </div>
-                {% endif %}
-                {% else %}
-                {% if day_config.breakfast %}
-                <!-- ON + EMPTY = PLAN NEEDED -->
-                <div
-                    class="h-full w-full rounded-lg bg-green-500 text-white shadow-sm flex items-center justify-center transition-all active:scale-95">
-                    <span class="text-[8px] font-black tracking-tighter truncate px-0.5">BREAKFAST</span>
-                </div>
-                {% else %}
-                <!-- OFF + EMPTY = SKIP -->
-                <div
-                    class="h-full w-full border border-slate-100 border-dashed rounded-lg flex items-center justify-center text-slate-300 hover:bg-slate-50 transition-colors">
-                    <span class="text-[7px] font-bold uppercase">SKIP</span>
-                </div>
-                {% endif %}
-                {% endif %}
-            </div>
-
-            <!-- LUNCH -->
-            <div onclick="toggleWidgetSlot('{{ day.day_name }}', 'lunch', '{{ day.date_iso }}')"
-                class="cursor-pointer group/slot relative h-[52px]">
-                {% if day.content.lunch %}
-                {% if day_config.lunch %}
-                <div
-                    class="h-full w-full p-1.5 rounded-lg bg-green-500 text-white shadow-sm border-b-2 border-green-700 flex flex-col justify-center overflow-hidden transition-all active:scale-95">
-                    <span
-                        class="font-black uppercase block text-green-100 text-[7px] leading-tight mb-0.5">Overwrite</span>
-                    <span class="leading-tight truncate block text-[10px] italic">{{ day.content.lunch.name }}</span>
-                </div>
-                {% else %}
-                <div
-                    class="h-full w-full p-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 shadow-sm border-l-4 border-slate-400 flex flex-col justify-center overflow-hidden transition-all active:scale-95">
-                    <span class="font-bold flex items-center gap-1 text-slate-400 text-[7px] leading-tight mb-0.5 uppercase">
-                        <i data-lucide="utensils" class="w-2.5 h-2.5"></i>
-                        <span>Lunch</span>
-                    </span>
-                    <span class="leading-tight truncate block text-[10px] font-medium">{{ day.content.lunch.name
-                        }}</span>
-                </div>
-                {% endif %}
-                {% else %}
-                {% if day_config.lunch %}
-                <div
-                    class="h-full w-full rounded-lg bg-green-500 text-white shadow-sm flex items-center justify-center transition-all active:scale-95">
-                    <span class="text-[8px] font-black tracking-tighter truncate px-0.5">LUNCH</span>
-                </div>
-                {% else %}
-                <div
-                    class="h-full w-full border border-slate-100 border-dashed rounded-lg flex items-center justify-center text-slate-300 hover:bg-slate-50 transition-colors">
-                    <span class="text-[7px] font-bold uppercase">SKIP</span>
-                </div>
-                {% endif %}
-                {% endif %}
-            </div>
-
-            <!-- DINNER -->
-            <div onclick="toggleWidgetSlot('{{ day.day_name }}', 'dinner', '{{ day.date_iso }}')"
-                class="cursor-pointer group/slot relative h-[52px]">
-                {% if day.content.dinner %}
-                {% if day_config.dinner %}
-                <div
-                    class="h-full w-full p-1.5 rounded-lg bg-green-500 text-white shadow-sm border-b-2 border-green-700 flex flex-col justify-center overflow-hidden transition-all active:scale-95">
-                    <span
-                        class="font-black uppercase block text-green-100 text-[7px] leading-tight mb-0.5">Overwrite</span>
-                    <span class="leading-tight truncate block text-[10px] italic">{{ day.content.dinner.name }}</span>
-                </div>
-                {% else %}
-                <div
-                    class="h-full w-full p-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 shadow-sm border-l-4 border-slate-400 flex flex-col justify-center overflow-hidden transition-all active:scale-95">
-                    <span class="font-bold flex items-center gap-1 text-slate-400 text-[7px] leading-tight mb-0.5 uppercase">
-                        <i data-lucide="moon" class="w-2.5 h-2.5"></i>
-                        <span>Dinner</span>
-                    </span>
-                    <span class="leading-tight truncate block text-[10px] font-medium">{{ day.content.dinner.name
-                        }}</span>
-                </div>
-                {% endif %}
-                {% else %}
-                {% if day_config.dinner %}
-                <div
-                    class="h-full w-full rounded-lg bg-green-500 text-white shadow-sm flex items-center justify-center transition-all active:scale-95">
-                    <span class="text-[8px] font-black tracking-tighter truncate px-0.5">DINNER</span>
-                </div>
-                {% else %}
-                <div
-                    class="h-full w-full border border-slate-100 border-dashed rounded-lg flex items-center justify-center text-slate-300 hover:bg-slate-50 transition-colors">
-                    <span class="text-[7px] font-bold uppercase">SKIP</span>
-                </div>
-                {% endif %}
-                {% endif %}
-            </div>
-        </div>
-    </div>
+    <a class="menu-item" href="{{ url_for('calendar_page',date=day.date_iso) }}">
+      <span>{{ day.day_name }} {{ day.date_num }}{% if day.date_iso==today_date %} · Today{% endif %}
+        {% for meal in day.content.values() %}
+        <small>{% if meal.time %}<time data-clock="{{ meal.time }}">{{ meal.time }}</time> · {% endif %}{% if meal.label %}{{ meal.label }} · {% endif %}{{ meal.name }}{% if meal.completed %} ✓{% endif %}</small>
+        {% else %}<small>Add anything</small>{% endfor %}
+      </span>{{ icon('chevron-right') }}
+    </a>
     {% endfor %}
-</div>
-</div>
-<script>
-    if (window.lucide) lucide.createIcons();
-</script>
+  </div>
+</section>

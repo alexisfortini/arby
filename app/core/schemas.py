@@ -1,9 +1,16 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+from pydantic import BaseModel, Field, WithJsonSchema
+
+# The Gemini schema dialect supports inclusive bounds. Pydantic still enforces > 0
+# on every returned value and on edits from the application.
+ServingSize = Annotated[float, Field(gt=0, le=1000), WithJsonSchema({
+    'type':'number', 'minimum':0, 'maximum':1000, 'description':'Positive number of servings.'
+})]
 
 # Pydantic Schemas for Structured Output
 class MealDetail(BaseModel):
     name: str
-    servings: float = Field(default=2, gt=0, le=1000)
+    servings: ServingSize = 2
     prep_minutes: int = Field(default=0, ge=0, le=10080)
     cook_minutes: int = Field(default=0, ge=0, le=10080)
     notes: str = ''

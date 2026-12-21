@@ -1,0 +1,56 @@
+<form method="post" action="/settings/kitchen" class="panel form-stack">
+  <h2>Kitchen defaults</h2>
+  <div class="fields">
+    <label>People<input name="household_size" type="number" min="1" max="100" value="{{ prefs.household_size|default(2) }}" required inputmode="numeric"></label>
+    <label>Servings<input name="default_servings" type="number" min="0.25" max="100" step="0.25" value="{{ prefs.default_servings|default(2) }}" required inputmode="decimal"></label>
+  </div>
+  <label class="check"><input type="checkbox" name="scale_suggestions" {% if prefs.get('scale_suggestions') %}checked{% endif %}>Scale suggestions to this amount</label>
+  <label>Food preferences<span class="input-action"><textarea name="long_term_preferences" id="foodPreferences" rows="4" maxlength="20000" placeholder="Dislikes, staples, budget, dietary needs, weekday time limits…">{{ prefs.long_term_preferences|default('') }}</textarea>{{ field_mic('foodPreferences') }}</span></label>
+  <div id="sources" class="stack tight">
+    <h2>Share with AI</h2>
+    <p class="caption">Your model receives recent messages, the draft, style instructions and selected sources. Ask before sharing household data.</p>
+    <input type="hidden" name="includes_ai_sources" value="yes">
+    <div class="ios-grouped-list">
+      {% for key,(field,title) in source_fields.items() %}
+        <label class="menu-item check"><input type="checkbox" name="ai_{{ field }}" {% if external_sources.get(key) %}checked{% endif %}>{{ title }}</label>
+      {% endfor %}
+    </div>
+    <details class="fold">
+      <summary>Built-in suggestions {{ icon('chevron-down') }}</summary>
+      <p class="caption">These sources stay in Arby when using Built-in.</p>
+      <input type="hidden" name="includes_sources" value="1">
+      {% for key,(field,title) in source_fields.items() %}
+        <label class="menu-item check"><input type="checkbox" name="{{ field }}" {% if local_sources.get(key) %}checked{% endif %}>{{ title }}</label>
+      {% endfor %}
+    </details>
+    <label>Past meals to consider<input type="number" name="history_depth" min="1" max="1000" value="{{ prefs.history_depth|default(10) }}" inputmode="numeric"></label>
+  </div>
+  <button class="button primary">Save preferences</button>
+</form>
+<section class="stack tight">
+  <h2>Import & export</h2>
+  <p class="muted">JSON exports exclude passwords, API keys and images.</p>
+  <div class="ios-grouped-list">
+    {{ setting('/settings/export','Download kitchen data','download') }}
+    {% if kitchen_role!='viewer' %}
+      {{ setting('/library/import-review?kind=file','Import recipes','file-up') }}
+    {% endif %}
+    {% if not trial_mode and kitchen_role=='owner' %}{{ setting('/settings/backups','Backup & restore','archive') }}{% endif %}
+    {{ setting('/library/trash','Recently deleted recipes','trash-2') }}
+  </div>
+</section>
+{% if not trial_mode and kitchen_role=='owner' %}
+<details class="fold danger-zone">
+  <summary>Reset kitchen data {{ icon('chevron-down') }}</summary>
+  <form class="form-stack" method="post" action="/settings/data/delete" data-confirm="Clear the selected kitchen data for everyone in this kitchen? Download a backup first if you need a copy.">
+    <p class="muted">This affects the selected kitchen. Your account, conversations and connections stay in place.</p>
+    <label>Data to clear<select name="target" required>
+      <option value="">Choose an area…</option>
+      {% for key,title in [('pantry','Pantry'),('library','Saved recipes'),('calendar','Upcoming meals'),('history','History'),('ideas_prefs','Ideas & preferences'),('all','Kitchen data & preferences')] %}
+        <option value="{{ key }}">{{ title }}</option>
+      {% endfor %}
+    </select></label>
+    <button class="button outline-btn danger">Clear selected data</button>
+  </form>
+</details>
+{% endif %}

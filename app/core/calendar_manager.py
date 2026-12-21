@@ -3,6 +3,7 @@ import os
 import json
 import calendar
 import re
+import uuid
 from datetime import datetime, timedelta, date, time as dt_time
 from app.core.storage import read_json, write_json, transaction, delete_file
 
@@ -95,29 +96,87 @@ class CalendarManager:
                 archived_path = os.path.join(self.state_dir, 'active_plan_archive.json')
                 write_json(archived_path,plan)
                 delete_file(active_plan_path)
-                print(f"Migrated active_plan.json to calendar.json in {self.state_dir}")
+                print("Legacy meal plan imported.")
             except Exception as e:
-                print(f"Error migrating active_plan.json: {e}")
+                print(f"Error migrating active_plan.json: {type(e).__name__}")
 
     def meal_slots(self):
         return read_json(self.config_file, {}).get('meal_slots', ['breakfast','lunch','dinner','snack'])
 
-    def save_slots(self, slots):
-        if not 1 <= len(slots) <= 12 or len(set(slots)) != len(slots) or any(not re.fullmatch(r'[a-z][a-z0-9 _-]{0,29}', s) for s in slots):
-            raise ValueError('Choose 1–12 unique meal names using letters, numbers, spaces, or hyphens.')
-        used = {key for meals in self.load_calendar().values() for key in meals}
-        if used - set(slots):
-            raise ValueError('Keep slots with existing meals: ' + ', '.join(sorted(used - set(slots))))
-        self.save_config({**self.load_config(), 'meal_slots':slots})
+    @classmethod
+    def validate_shortcuts(cls, slots):
+        # A shortcut is an optional label. Entries never depend on this list.
+        if not isinstance(slots, list) or any(
+                not isinstance(s, str) or not re.fullmatch(r'[a-z][a-z0-9 _-]{0,59}', s)
+                or s in ('date', 'constructor') or cls.is_entry(s) for s in slots
+        ) or len(set(slots)) != len(slots):
+            raise ValueError('Use distinct shortcut names up to 60 characters.')
 
-    def validate_slot(self, date_str, meal_type):
+    def save_slots(self, slots):
+        self.validate_shortcuts(slots)
+        self.save_config({**self.load_config(), 'meal_slots': slots})
+
+    @staticmethod
+    def entry_id():
+        return 'entry_' + uuid.uuid4().hex
+
+    @staticmethod
+    def is_entry(key):
+        return bool(isinstance(key, str) and re.fullmatch(r'entry_[0-9a-f]{32}', key))
+
+    @staticmethod
+    def validate_date(day):
         try:
-            if date.fromisoformat(date_str).isoformat() != date_str:
+            if date.fromisoformat(day).isoformat() != day:
                 raise ValueError()
         except (ValueError, TypeError):
             raise ValueError('Choose a valid calendar date.')
-        if meal_type not in self.meal_slots():
-            raise ValueError('Choose a configured meal slot in Calendar → Planning tools.')
+        return day
+
+    @classmethod
+    def validate_slot(cls, date_str, meal_type):
+        cls.validate_date(date_str)
+        if not isinstance(meal_type, str) or not re.fullmatch(r'[a-z][a-z0-9 _-]{0,59}', meal_type):
+            raise ValueError('Choose an existing entry or add a new one.')
+        if meal_type in ('date', 'constructor'):
+            raise ValueError('Choose another name for this entry.')
+
+    @staticmethod
+    def check_timing(meal):
+        for key in ('time', 'label'):
+            if key in meal and meal[key] is None:
+                meal.pop(key)
+            if key in meal and not isinstance(meal[key], str):
+                raise ValueError('Use text for the label and time.')
+        if meal.get('time') and not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', meal['time']):
+            raise ValueError('Choose a time between 00:00 and 23:59 or leave it blank.')
+        if len(meal.get('label', '')) > 80:
+            raise ValueError('Use up to 80 characters for the label.')
+        if 'position' in meal and type(meal['position']) is not int:
+            raise ValueError('Use a whole number for the position.')
+
+    @classmethod
+    def label_for(cls, key, meal):
+        return meal.get('label', '' if cls.is_entry(key) else key.capitalize())
+
+    @staticmethod
+    def ordered(day):
+        # Preserve insertion order on ties. A user-selected sequence takes
+        # precedence over the initial chronological ordering.
+        times = {'breakfast': '08:00', 'lunch': '12:00', 'snack': '15:00', 'dinner': '18:00'}
+        def order(row):
+            key, meal = row
+            position = meal.get('position')
+            return (position if type(position) is int else 10**9, meal.get('time') or times.get(key, '25:00'))
+        rows = [(key, {'name': value} if isinstance(value, str) else value)
+                for key, value in day.items() if isinstance(value, (dict, str)) and value]
+        return sorted(rows, key=order)
+
+    @transaction('calendar_file')
+    def append(self, day, meal_data):
+        key = self.entry_id()
+        self.set_meal(day, key, meal_data)
+        return key
 
     @transaction('calendar_file')
     def set_meal(self, date_str, meal_type, meal_data):
@@ -140,9 +199,22 @@ class CalendarManager:
                 meal_data["completed"] = False
         if not isinstance(meal_data['completed'], bool):
             raise ValueError('Completed must be true or false.')
+        self.check_timing(meal_data)
         calendar[date_str][meal_type] = meal_data
         self.save_calendar(calendar)
         return True
+
+    @staticmethod
+    def swap_entries(first, second):
+        """Exchange dish content while retaining each position, time and label."""
+        def in_place(content, place):
+            result = dict(content)
+            for field in ('time', 'label', 'position'):
+                result.pop(field, None)
+                if field in place:
+                    result[field] = place[field]
+            return result
+        return in_place(second, first), in_place(first, second)
 
     @transaction('calendar_file')
     def swap_meals(self, date1, meal_type1, date2, meal_type2):
@@ -152,6 +224,13 @@ class CalendarManager:
         calendar = self.load_calendar()
         meal1 = calendar.get(date1, {}).get(meal_type1)
         meal2 = calendar.get(date2, {}).get(meal_type2)
+
+        if meal1 and meal2:
+            one = meal1 if isinstance(meal1, dict) else {'name': meal1}
+            two = meal2 if isinstance(meal2, dict) else {'name': meal2}
+            calendar[date1][meal_type1], calendar[date2][meal_type2] = self.swap_entries(one, two)
+            self.save_calendar(calendar)
+            return True
 
         if date1 not in calendar:
             calendar[date1] = {}
@@ -198,7 +277,7 @@ class CalendarManager:
         if not isinstance(history, list): raise ValueError('Meal history needs repair. The saved file has been preserved.')
 
         entry = {
-            "date": datetime.now().strftime("%Y-%m-%d"),
+            "date": date_str,
             "summary": f"Cooked {meal.get('name', 'Meal')}",
             "meals": [{
                 "name": meal.get('name'),
@@ -206,6 +285,7 @@ class CalendarManager:
                 "source": meal.get('source', 'chef'),
                 "scheduled_date": date_str,
                 "meal_type": meal_type,
+                "label": self.label_for(meal_type, meal), "time": meal.get('time'),
                 "recipe_id": meal.get('recipe_id'),
                 "ingredients": meal.get('ingredients', []),
                 "instructions": meal.get('instructions', [])
@@ -215,10 +295,7 @@ class CalendarManager:
         if already_logged:
             return
         history.append(entry)
-        try:
-            write_json(history_path, history)
-        except Exception as e:
-            print(f"Error logging meal to history: {e}")
+        write_json(history_path, history)
 
     def get_upcoming_meals(self, start_date=None, days_ahead=30):
         """
@@ -254,8 +331,7 @@ class CalendarManager:
             if not isinstance(day_data, dict):
                 continue
 
-            for mt in self.meal_slots():
-                meal = day_data.get(mt)
+            for mt, meal in self.ordered(day_data):
                 if meal and isinstance(meal, dict) and meal.get('name'):
                     upcoming.append({
                         "date": d_str,
@@ -263,7 +339,9 @@ class CalendarManager:
                         "day_name": d_obj.strftime("%A"),
                         "date_formatted": d_obj.strftime("%a, %b %d"),
                         "meal_type": mt,
-                        "meal_title": mt.capitalize(),
+                        "meal_title": self.label_for(mt, meal) or 'Anytime',
+                        "label": self.label_for(mt, meal),
+                        "time": meal.get('time') or '',
                         "name": meal.get('name'),
                         "recipe_id": meal.get('recipe_id'),
                         "source": meal.get('source', 'chef'),
@@ -285,12 +363,12 @@ class CalendarManager:
                     data['schedule_enabled'] = False
                     return data
             except Exception as e:
-                print(f"DEBUG: Error loading schedule config at {self.config_file}: {e}")
+                print(f"Schedule settings could not be loaded ({type(e).__name__}).")
         # Default fallback
         days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         today_name = datetime.now().strftime("%A")
         return {
-            "duration_days": 4,
+            "duration_days": 3,
             "schedule_enabled": False,
             "schedule": {d: {"breakfast": True, "lunch": True, "dinner": True} for d in days},
             "view_mode": "work_week",
@@ -358,10 +436,10 @@ class CalendarManager:
             
             return next_run_dt
         except Exception as e:
-            print(f"CalendarManager Error: Failed to calculate next run: {e}")
+            print(f"CalendarManager Error: Failed to calculate next run: {type(e).__name__}")
             return None
 
-    def get_days_for_view(self, ref_date, view_mode, next_run_dt=None, duration_override=None):
+    def get_days_for_view(self, ref_date, view_mode, next_run_dt=None, duration_override=None, local_today=None):
         """
         Generates a list of day objects for the requested view mode.
         Past dates (< today) sourced from history.json.
@@ -373,7 +451,7 @@ class CalendarManager:
         if isinstance(ref_date, datetime):
             ref_date = ref_date.date()
             
-        today = datetime.now().date()
+        today = local_today or datetime.now().date()
         year = ref_date.year
         month = ref_date.month
         
@@ -393,13 +471,13 @@ class CalendarManager:
                         if d and mt:
                             if d not in history_events:
                                 history_events[d] = {}
-                            history_events[d][mt] = {'name': m.get('name'), 'recipe_id': m.get('recipe_id'), 'source': m.get('source'), 'rating': m.get('rating')}
+                            history_events[d][mt] = {'name': m.get('name'), 'recipe_id': m.get('recipe_id'), 'source': m.get('source'), 'rating': m.get('rating'), 'completed': True, 'history_only': True, 'label': self.label_for(mt, m), 'time': m.get('time')}
             except Exception as e:
-                print(f"Error loading history for calendar: {e}")
+                print(f"Error loading history for calendar: {type(e).__name__}")
         
         # Determine Plan Window (Visual only)
         config = self.load_config()
-        duration = duration_override if duration_override is not None else config.get('duration_days', 4)
+        duration = duration_override if duration_override is not None else config.get('duration_days', 3)
         schedule_enabled = config.get('schedule_enabled', True)
         
         if not next_run_dt:
@@ -436,7 +514,7 @@ class CalendarManager:
             # If start_plan is today/future, show from start_plan.
             # If we are viewing a past date, this mode behaves like 'week' unless specified.
             # But typically 'planning' implies looking at the upcoming partial horizon.
-            dates_to_show = [start_plan + timedelta(days=i) for i in range(duration)]
+            dates_to_show = [ref_date + timedelta(days=i) for i in range(duration)]
         else:
             dates_to_show = list(cal.itermonthdates(year, month))
 
@@ -455,16 +533,9 @@ class CalendarManager:
                 # Future/Today -> Calendar
                 raw_content = calendar_events.get(date_str, {})
             
-            # NORMALIZATION 
-            content = {}
-            for mt in self.meal_slots():
-                if mt in raw_content:
-                    val = raw_content[mt]
-                    if isinstance(val, str):
-                        content[mt] = {"name": val, "recipe_id": None, "source": "unknown"}
-                    elif isinstance(val, dict):
-                        content[mt] = val
-            
+            content = {key: {**meal, 'label': self.label_for(key, meal)}
+                       for key, meal in self.ordered(raw_content) if meal.get('name')}
+
             day_data = {
                 "date_obj": date_obj,
                 "date_iso": date_str,
@@ -583,7 +654,7 @@ class CalendarManager:
                     last_date = max(dates)
                     return max(today + timedelta(days=1), last_date + timedelta(days=1))
             except Exception as e:
-                print(f"Error finding last meal: {e}")
+                print(f"Error finding last meal: {type(e).__name__}")
                 
         # 3. Fallback
         return today + timedelta(days=1)

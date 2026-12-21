@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>RBAppGroup</key>
+	<string>group.$(RB_BUNDLE_ID)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Arby</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>RBHost</key>
+	<string>$(RB_HOST)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>KitchenBackground</string>
+	</dict>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan a printed recipe or receipt, or choose to take a photo for your kitchen.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Dictate a recipe or ask Arby a cooking question when you tap the microphone.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn a spoken recipe, list or question into editable text when you request dictation.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose an image to attach to a recipe or send for an optional scan.</string>
+</dict>
+</plist>

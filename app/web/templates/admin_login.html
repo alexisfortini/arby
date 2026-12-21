@@ -1,32 +1,14 @@
 {% extends 'base.html' %}
-
+{% block title %}Owner sign-in · Arby{% endblock %}
 {% block content %}
-<div class="auth-layout">
-    <div class="auth-story">
-        <h1>Admin portal</h1>
-        <p>Manage Arby’s accounts and recovery-email setup.</p>
-        {% include 'auth_art.html' %}
-    </div>
-    <div class="auth-card glass">
-
-        <form action="{{ url_for('admin_login') }}" method="POST">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div>
-                <label for="password" class="block text-sm font-medium text-slate-400 mb-1">{{ 'Your Arby owner password' if owner_login else 'Administrator password' }}</label>
-                <input type="password" name="password" id="password" required autofocus
-                    class="w-full px-4 py-3 rounded-xl bg-white/50 border border-slate-200 focus:ring-2 focus:ring-orange-400 outline-none transition-all font-mono" autocomplete="current-password">
-            </div>
-
-            <button type="submit"
-                class="auth-submit arby-primary">
-                Open admin portal
-            </button>
-        </form>
-
-        <div class="auth-footnote">
-            {% if not owner_login %}<p class="mb-3">App owner? <a href="/login?next=%2Fadmin%2Flogin">Sign in to your Arby account first</a>, then use your account password here.</p>{% endif %}
-            <a href="/" class="text-slate-500 text-sm hover:text-slate-300">← Back to Arby</a>
-        </div>
-    </div>
-</div>
+<section class="narrow-page stack admin-signin">
+  <h1 class="ios-large-title">Administration</h1>
+  <form method="post" class="panel form-stack">
+    <p class="muted">{{ 'Confirm your account password to manage this server.' if owner_login else 'Use the server administrator password. If you own this kitchen service, you can also sign in to your owner account first.' }}</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Password<span class="input-action"><input type="password" id="password" name="password" required autocomplete="current-password"><button type="button" class="round quiet" data-reveal="password" aria-pressed="false" aria-label="Show password">{{ icon('eye') }}</button></span></label>
+    <button class="button primary">Continue</button>
+    {% if not owner_login %}<a class="text-action center" href="/login?next=/admin/login">Sign in to Arby</a>{% endif %}
+  </form>
+</section>
 {% endblock %}

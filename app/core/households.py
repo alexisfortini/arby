@@ -34,6 +34,23 @@ class Households:
             write_json(self.path, data)
             return token
 
+    def describe_invitation(self, user_id, token):
+        digest = hashlib.sha256(str(token).encode()).hexdigest()
+        for row in self.load().values():
+            for invite in row.get('invites', []):
+                if (secrets.compare_digest(invite['digest'], digest)
+                        and invite['target'] == user_id and invite['expires'] > time.time()):
+                    return {'name': row.get('name') or 'Shared kitchen', 'role': invite['role']}
+        return {'error': 'This link expired, was used or is for another account. Sign in with the invited email or ask for a fresh invitation.'}
+
+    def cancel_invitation(self, owner_id, target_id):
+        with file_lock(self.path):
+            data = self.load()
+            row = data.get(owner_id, {})
+            row['invites'] = [item for item in row.get('invites', []) if item['target'] != target_id]
+            if owner_id in data:
+                write_json(self.path, data)
+
     def accept(self, user_id, token):
         digest = hashlib.sha256(str(token).encode()).hexdigest()
         with file_lock(self.path):

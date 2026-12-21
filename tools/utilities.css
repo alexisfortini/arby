@@ -1,0 +1,3 @@
+/* Build utilities used by older administrative and editor screens offline. */
+@tailwind base;
+@tailwind utilities;

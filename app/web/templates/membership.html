@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Arby Pro · Plans & usage{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/membership.css?v={{ asset_version }}">{% endblock %}
+{% block content %}
+<div class="membership narrow-page stack">
+  <div class="pro-intro">
+    <div>
+      <h1>Arby Pro</h1>
+      <p>Free during beta. No card required.</p>
+    </div>
+  </div>
+  <section class="panel stack tight">
+    <div class="actions spread"><h2>AI usage</h2><span class="caption">{{ active_kitchen.name }}</span></div>
+    {% if meter.available %}
+      <p><strong>{{ meter.left }} of {{ meter.limit }}</strong> shared credits left this month</p>
+      <progress aria-label="Monthly AI credits used" value="{{ meter.used }}" max="{{ meter.limit }}"></progress>
+      {% if personal_override %}
+        <p>Your key covers all available {{ meter.provider }} models. Shared credits stay untouched.</p>
+        {% if meter.enabled %}
+          <p class="caption">Included AI resumes if you disconnect your {{ meter.provider }} key.</p>
+        {% endif %}
+      {% elif meter.enabled and not meter.left %}
+        <p class="notice">Included AI is paused until next month. Select Built-in to keep working for free.</p>
+      {% elif meter.warning and not meter.continued %}
+        <form method="post" class="stack">
+          <p class="notice">You’ve reached the last 20% of your household allowance. Choose whether to use the rest this month.</p>
+          <input name="model" value="{{ meter.model }}" type="hidden">
+          <button class="button primary" name="action" value="continue">Use remaining credits</button>
+        </form>
+      {% endif %}
+      {% if meter.enabled %}
+        {% if not personal_override %}<p class="muted">Included AI uses {{ meter.provider }} · {{ meter.model }}. You can choose Built-in or another connection in a chat.</p>{% endif %}
+        <form method="post"><button class="text-action" name="action" value="pause">Turn off included AI</button></form>
+      {% elif not personal_override %}
+        <form method="post" class="stack">
+          <p>Enabling included AI adds {{ meter.provider }} · {{ meter.model }} to Automatic and to your model picker for this kitchen.</p>
+          <input name="model" value="{{ meter.model }}" type="hidden">
+          <label class="check"><input type="checkbox" name="permission" value="yes" required>I agree to send requests, relevant messages, selected kitchen sources and submitted photos to {{ meter.provider }} when I use this connection.</label>
+          <button class="button primary" name="action" value="enable">Enable included AI</button>
+        </form>
+      {% endif %}
+    {% else %}
+      <p class="muted">Included AI is {{ 'separate from your personal key plan' if meter.plan=='personal' else 'off for this kitchen during the beta' }}. Built-in suggestions, plan edits and on-device reading use no credits.</p>
+    {% endif %}
+    {% if keys %}<p class="caption">Your providers bill personal keys separately. <a class="inline-link" href="/settings?tab=models#personalLimits">Manage personal limits</a>.</p>{% endif %}
+    <div class="actions spread"><a class="text-action" href="/settings?tab=models">Assistant settings {{ icon('chevron-right') }}</a><a class="text-action" href="/settings/compare">Compare models {{ icon('arrow-right') }}</a></div>
+  </section>
+  <section class="stack tight">
+    <h2>After the beta</h2>
+    <p class="muted">Proposed prices in USD. These options are for feedback only.</p>
+    <div class="tier-grid">
+      <article class="panel stack tight">
+        <h3>Free</h3>
+        <p class="tier-price">$0</p>
+        <ul>
+          <li>Unlimited manual recipes, plans and revisions</li>
+          <li>Pantry, shopping, timers and dictation</li>
+          <li>Starter recipes, single imports and on-device scans</li>
+          <li>{{ limits.free }} included AI credits per month</li>
+        </ul>
+      </article>
+      <article class="panel stack tight tier-pro">
+        <h3>Arby Pro</h3>
+        <p class="tier-price">$4.99 <small>/ month</small></p>
+        <ul>
+          <li>Everything in Free</li>
+          <li>{{ limits.pro }} AI credits per month for one household</li>
+          <li>Shared editing and reusable plans</li>
+          <li>Bulk cookbook imports and model comparisons</li>
+        </ul>
+        <p class="caption">Or $49.99 a year after a free trial.</p>
+      </article>
+    </div>
+    <p class="caption">A trial would be optional. You keep your work and can still open, edit and export it if you stay on Free.</p>
+  </section>
+  <div>
+    <details class="fold"><summary>How credits work {{ icon('chevron-down') }}</summary>
+      <p>One standard AI request uses one credit. Long text uses one per 32 KB, up to three. An AI photo adds one. Each submitted voice turn that uses a model counts like text. Dictation, spoken cooking steps and built-in commands are free.</p>
+      <p>Credits reset on the first of each month in UTC. Arby pauses at 80% for confirmation and stops at the limit. There are no automatic overage charges. Failed provider calls return their credits.</p>
+    </details>
+    <details class="fold" id="personal"><summary>Already have an API key? {{ icon('chevron-down') }}</summary>
+      <p>We’re considering a $2.99 monthly version of Pro without included credits. Each person connects their own key. Usage fees go directly to the provider. Set limits there first.</p>
+      <a href="/settings?tab=connections" class="text-action">Manage connections {{ icon('chevron-right') }}</a>
+    </details>
+  </div>
+  <a class="text-action" href="/privacy">{{ icon('shield-check') }} How Arby handles your data</a>
+</div>
+{% endblock %}

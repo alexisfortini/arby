@@ -10,11 +10,14 @@ import sqlite3
 import threading
 import uuid
 import zlib
+from app.core import trial
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2] / 'state'
+from app.core.paths import data_home, COLLECTION, BETA
+
+ROOT = data_home() / 'state'
 _local = threading.local()
 CHUNK = 600_000
 
@@ -40,7 +43,7 @@ def client():
     return firestore.Client(database=os.environ.get('ARBY_FIRESTORE_DATABASE','arby'))
 
 def ref(name):
-    return client().collection('arby_documents').document(hashlib.sha256(name.encode()).hexdigest())
+    return client().collection(COLLECTION).document(hashlib.sha256(name.encode()).hexdigest())
 
 @contextmanager
 def connection():
@@ -59,6 +62,9 @@ def connection():
         db.close()
 
 def load(name):
+    guest = trial.PREFIX.fullmatch(name)
+    if guest:
+        return trial.load(guest)
     if backend() == 'firestore':
         snapshot = ref(name).get(timeout=20)
         if not snapshot.exists: return None,None,None
@@ -75,6 +81,10 @@ def load(name):
         row = db.execute('SELECT version,content FROM documents WHERE name=?',(name,)).fetchone()
     return (row[0],zlib.decompress(row[1]).decode('utf-8') if row[1] is not None else None,None) if row else (None,None,None)
 
+class WriteConflict(ValueError):
+    """The atomic operation stopped before writing anything."""
+
+
 class UnitOfWork:
     def __init__(self):
         self.reads = {}; self.pending = {}; self.failed = False
@@ -83,7 +93,7 @@ class UnitOfWork:
         if name in self.pending: return self.pending[name]
         if name not in self.reads:
             version, content, meta = load(name)
-            if version is None: content = legacy()
+            if version is None and not BETA: content = legacy()
             self.reads[name] = (version,content,meta)
         return self.reads[name][1]
 
@@ -93,8 +103,8 @@ class UnitOfWork:
         self.pending[name] = content
 
     def commit(self):
-        if self.failed or not self.pending: return
-        conflict = 'This kitchen changed in another window. Reload before retrying; unsaved editor drafts remain in this browser.'
+        if self.failed or not self.pending or trial.commit(self): return
+        conflict = 'This kitchen changed in another window. Reload before retrying. Unsaved editor drafts remain in this browser.'
         if backend() == 'firestore':
             from google.cloud import firestore
             @firestore.transactional
@@ -102,7 +112,7 @@ class UnitOfWork:
                 for name,(version,_,_) in self.reads.items():
                     snapshot = ref(name).get(transaction=transaction)
                     actual = snapshot.to_dict().get('version') if snapshot.exists else None
-                    if actual != version: raise ValueError(conflict)
+                    if actual != version: raise WriteConflict(conflict)
                 total = 0
                 for name,content in self.pending.items():
                     version = uuid.uuid4().hex
@@ -125,7 +135,7 @@ class UnitOfWork:
                 db.execute('BEGIN IMMEDIATE')
                 for name,(version,_,_) in self.reads.items():
                     row = db.execute('SELECT version FROM documents WHERE name=?',(name,)).fetchone()
-                    if (row[0] if row else None) != version: raise ValueError(conflict)
+                    if (row[0] if row else None) != version: raise WriteConflict(conflict)
                 for name,content in self.pending.items():
                     db.execute('INSERT OR REPLACE INTO documents VALUES (?,?,?)',(name,uuid.uuid4().hex,zlib.compress(content.encode('utf-8')) if content is not None else None))
 
@@ -153,7 +163,7 @@ def read(name,legacy):
     if cached is not None and name in cached:
         return cached[name]
     version,content,_ = load(name)
-    content = legacy() if version is None else content
+    content = legacy() if version is None and not BETA else content
     if cached is not None:
         cached[name] = content
     return content
@@ -169,7 +179,7 @@ def remove_prefix(prefix,preserve=()):
     """Tombstone database documents as part of an explicitly requested data wipe."""
     if backend() == 'firestore':
         from google.cloud.firestore_v1.base_query import FieldFilter
-        query=client().collection('arby_documents').where(filter=FieldFilter('name','>=',prefix)).where(filter=FieldFilter('name','<',prefix+'\uf8ff'))
+        query=client().collection(COLLECTION).where(filter=FieldFilter('name','>=',prefix)).where(filter=FieldFilter('name','<',prefix+'\uf8ff'))
         names=[row.to_dict()['name'] for row in query.stream()]
     else:
         with connection() as db: names=[row[0] for row in db.execute('SELECT name FROM documents WHERE name LIKE ?',(prefix+'%',))]

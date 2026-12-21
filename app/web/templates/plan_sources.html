@@ -1,0 +1,8 @@
+<fieldset id="planSources" data-library="{{ has_saved_recipes|default(false)|int }}">
+  <legend>Kitchen sources</legend>
+  <p id="planSourceNote" class="caption" role="status"></p>
+  <input type="checkbox" hidden name="providerOptIn">
+  {% for key, (field, title) in source_fields.items() %}
+  <label class="check"><input type="checkbox" name="{{ field }}" data-local="{{ local_sources.get(key,false)|int }}" data-ai="{{ external_sources.get(key,false)|int }}">{{ title }}</label>
+  {% endfor %}
+</fieldset>

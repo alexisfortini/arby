@@ -1,960 +1,128 @@
-{% extends "base.html" %}
-
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% from 'entry.html' import row, entry_editor %}
+{% block title %}Plan · Arby{% endblock %}
 {% block content %}
-
-<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <h1 class="ios-large-title">{{ date_range_label }}</h1>
-        <p class="text-xs text-slate-500 mt-0.5 font-medium">{{ month_name }} {{ year }}</p>
+<div id="planPage" class="compact-page" data-date="{{ ref_date }}">
+  {% call page('Plan') %}
+    <button type="button" class="button primary" data-open="draftPlan">{{ icon('sparkles') }} Plan with Arby</button>
+    <button type="button" class="round outline-btn" aria-label="Planning tools" data-open="planMore">{{ icon('ellipsis') }}</button>
+  {% endcall %}
+  <div class="week-control">
+    <label class="calendar-date">{{ reference.strftime('%B %Y') }}{{ icon('chevron-down') }}<input type="date" id="jumpTo" aria-label="Jump to a date" name="date" value="{{ ref_date }}"></label>
+    <div class="actions">
+      <a href="/calendar?view={{ view_mode }}" class="text-action">Today</a>
+      <a class="round quiet" aria-label="Previous dates" href="/calendar?view={{ view_mode }}&date={{ nav.prev_date }}">{{ icon('chevron-left') }}</a>
+      <a class="round quiet" aria-label="Next dates" href="/calendar?view={{ view_mode }}&date={{ nav.next_date }}">{{ icon('chevron-right') }}</a>
     </div>
-    <a class="workspace-button rounded-full" href="/calendar/planning">Planning tools · repeat &amp; templates</a>
+  </div>
+  <div class="date-strip {{ 'month' if view_mode=='month' else 'ios-scroller' }}" aria-label="Calendar dates">
+    {% if view_mode=='month' %}{% for d in ['M','T','W','T','F','S','S'] %}<span class="dow">{{ d }}</span>{% endfor %}{% endif %}
+    {% for day in calendar_days %}
+    <button class="date-choice{% if not day.in_month and view_mode=='month' %} other-month{% endif %}" type="button" data-show-day="{{ day.date_iso }}" aria-label="{% if view_mode!='month' %}{{ day.day_name[:3] }} {% endif %}{{ day.date_num }} {{ day.date_obj.strftime('%B %Y') }}, {{ day.content|length }} entries" aria-pressed="{{ 'true' if day.date_iso == ref_date else 'false' }}" {% if day.is_today %}aria-current="date"{% endif %}>
+      {% if view_mode!='month' %}<span>{{ day.day_name[:3] }}</span>{% endif %}
+      <strong>{{ day.date_num }}</strong><i class="day-dot {{ 'filled' if day.content else '' }}" aria-hidden="true"></i>
+    </button>
+    {% endfor %}
+  </div>
+  <div class="plan-day-head section-head">
+    <h2 id="chosenDay" data-today="{{ today_date }}">{{ 'Today' if ref_date == today_date else reference.strftime('%A, %b') ~ ' ' ~ reference.day }}</h2>
+    <label class="view-picker">{{ icon('calendar') }}<select id="planView" name="view" aria-label="Calendar range">{% for code,name in [('day','Day'),('3day','3 days'),('work_week','5 days'),('week','Week'),('month','Month'),('planning','Custom')] %}<option value="{{ code }}" {% if view_mode==code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>{{ icon("chevron-down") }}</label>
+  </div>
+  <form class="quick-line" id="planQuick">
+    <input name="name" type="text" id="quickName" autocomplete="off" aria-label="Add anything to your plan" required list="savedRecipes" maxlength="200" placeholder="Meal, snack or drink…">
+    {{ field_mic('quickName') }}
+    <button class="round primary" type="submit" aria-label="Add to plan">{{ icon('plus') }}</button>
+  </form>
+  <datalist id="savedRecipes">{% for r in recipes %}<option value="{{ r.name }}" data-recipe="{{ r.id }}">{{ r.category }}</option>{% endfor %}</datalist>
+  <div class="actions quick-extras"><button class="text-action" type="button" id="planTime">{{ icon('clock') }} Time & repeat</button><a href="/calendar/planning" class="text-action" id="fromLibrary">{{ icon('book-open') }} From recipes</a>{% if kitchen_role!='viewer' %}<a href="/calendar/organize?date={{ ref_date }}" id="editWeek" class="text-action">{{ icon('pen-line') }} Edit week</a>{% else %}<a href="/plan/view" class="text-action">{{ icon('list') }} Upcoming</a>{% endif %}</div>
+  {% for day in calendar_days %}
+  <section data-schedule="{{ day.date_iso }}" {% if day.date_iso != ref_date %}hidden{% endif %} class="day-panel">
+    {% if day.content %}
+      <div class="ios-grouped-list">
+        {% for key,meal in day.content.items() %}{{ row(day.date_iso,key,meal,meal.label,day.versions.get(key, '')) }}{% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-line">
+        <div class="food-symbol">{{ icon('calendar-plus') }}</div>
+        <h3>Nothing planned yet</h3>
+        <button class="text-action" type="button" data-idea-day="{{ day.date_iso }}">{{ icon('sparkles') }} Suggest a meal</button>
+      </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+  {% if kitchen_role!='viewer' and recent %}
+  <section class="repeat-strip">
+    <h3>Add again</h3>
+    <div class="ios-scroller" aria-label="Recent items" role="group">
+    {% for entry in recent %}
+      <button class="outline-btn" type="button" data-repeat-item data-day="{{ entry.date }}" data-key="{{ entry.key }}" data-version="{{ entry.version }}">
+        {{ icon('plus') }}<span>{{ entry.name }}</span>{% if entry.time %}<small data-recent-time="{{ entry.time }}">{{ entry.time }}</small>{% endif %}
+      </button>
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
 </div>
-
-<!-- Controls Bar -->
-<div class="flex flex-col space-y-3 mb-5">
-    <div class="ios-grouped-list p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="calendar-heading flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
-            <div class="ios-segmented">
-                <a href="/calendar?date={{ prev_date }}&view={{ view_mode }}" aria-label="Previous date"
-                    title="Previous window (moves {{ view_mode }})">
-                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
-                </a>
-                <a href="/calendar?view={{ view_mode }}" class="text-xs uppercase tracking-wider">
-                    Today
-                </a>
-                <a href="/calendar?date={{ next_date }}&view={{ view_mode }}" aria-label="Next date"
-                    title="Next window (moves {{ view_mode }})">
-                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                </a>
-            </div>
-        </div>
-
-        <!-- View Modes (iOS Segmented Control) -->
-        <div class="ios-segmented w-full sm:w-auto overflow-x-auto justify-between sm:justify-center">
-            {% for mode, label in [('day', 'Day'), ('3day', '3D'), ('work_week', '5D'), ('week', 'Week'), ('month', 'Month')] %}
-            <a href="/calendar?view={{ mode }}&date={{ ref_date }}"
-                class="flex-1 sm:flex-none {% if view_mode == mode %}is-active text-orange-600{% endif %}">
-                {{ label }}
-            </a>
-            {% endfor %}
-        </div>
+{{ entry_editor(recipes) }}
+{% call sheet('planMore','Planning tools') %}
+  <div class="ios-grouped-list">
+    <button type="button" class="menu-item" data-plan-batch>{{ icon('calendar') }}<span>{% if kitchen_role=='viewer' %}Share a range{% else %}Edit or share a range{% endif %}</span>{{ icon('chevron-right') }}</button>
+    {% if kitchen_role!='viewer' %}<button type="button" class="menu-item" data-paste-plan>{{ icon('clipboard-paste') }}<span>Paste a plan</span>{{ icon('chevron-right') }}</button>{% endif %}
+    {{ setting('/plan/view','Upcoming meals','list') }}
+    {{ setting('/plan/cook','Cooking mode','cooking-pot') }}
+    {{ setting('/calendar/planning?date=' ~ ref_date,'Repeats & templates','repeat-2') }}
+    {{ setting('/calendar/planning?date=' ~ ref_date ~ '#defaults','Planning defaults','sliders-horizontal') }}
+    {{ setting('/history','Cooking history','history') }}
+  </div>
+  <form action="/calendar/set_duration" method="post" class="form-stack">
+    <input type="hidden" name="view_mode" value="planning"><input type="hidden" name="date" value="{{ ref_date }}">
+    <label>Custom view length in days<input type="number" name="duration_days" required min="1" max="90" value="{{ duration_days }}"></label>
+    <button class="button soft">Use custom view</button>
+  </form>
+{% endcall %}
+{% if kitchen_role!='viewer' %}
+{% call sheet('pasteMenu','Paste a plan') %}
+  <form id="pastePlan" class="form-stack">
+    <label>One item per line<span class="input-action"><textarea name="text" rows="7" id="planSource" required maxlength="59980" placeholder="Monday&#10;8 am · Coffee&#10;Lunch: Leftover soup&#10;Tuesday&#10;Lemonade at 3 pm"></textarea>{{ field_mic('planSource','Dictate a plan') }}</span></label>
+    <label>Start undated items on<input name="start" type="date" value="{{ ref_date }}" required></label>
+    {% if recipes %}<label class="check"><input type="checkbox" name="match" {% if prefs.get('data_context',{}).get('use_cookbook',True) %}checked{% endif %}>Include saved recipes with matching names</label>{% endif %}
+    <p class="caption">Weekdays start from this date. Dates in your text take priority. Review in Ask Arby before anything goes on your plan.</p>
+    <p class="status" role="status"></p>
+    <button class="button primary wide" type="submit">Review entries {{ icon('arrow-right') }}</button>
+  </form>
+{% endcall %}
+{% endif %}
+{% call sheet('draftPlan','Plan with Arby') %}
+<form id="planDraft" class="form-stack">
+  <label>Meal ideas<span class="input-action"><textarea name="ideas" id="planCravings" rows="3" maxlength="12000" placeholder="Quick dinners, fresh lunches, something new…"></textarea>{{ field_mic('planCravings') }}</span></label>
+  <div class="fields">
+    <label>Starting<input name="start" type="date" value="{{ ref_date }}" required></label>
+    <label>Days<input name="duration" type="number" min="1" max="84" value="{{ [duration_days,84]|min }}" required></label>
+  </div>
+  <p class="caption" id="draftDestination" role="status"></p>
+  <label>What to include each day<input name="labels" value="Dinner" placeholder="Coffee, lunch, snack, snack…" autocomplete="off"></label>
+  <p class="caption">Separate entries with commas.</p>
+  <details class="fold"><summary>Customize {{ icon('chevron-down') }}</summary>
+    <div class="form-stack tight">
+      <label>Model<select name="model">
+        <option value="builtin" {% if assistant_default=='builtin' %}selected{% endif %}>Built-in recipes</option>
+        {% for m in planning_models %}
+        <option value="{{ m.id }}" data-recipient="{{ m.recipient }}" {% if m.id==assistant_default %}selected{% endif %}>{{ m.name }}</option>
+        {% endfor %}
+      </select></label>
+      <label>Recipes<select name="mix"><option value="50">Prefer saved recipes</option><option value="0">Saved recipes only</option><option value="100">New suggestions only</option></select></label>
+      {% include 'plan_sources.html' %}
+      <label class="check"><input type="checkbox" name="schedule">Use my weekly defaults instead of the names above</label>
+      <label class="check"><input type="checkbox" name="replace">Replace entries with matching labels</label>
+      <a class="text-action" href="/settings?tab=data">Edit my preferences {{ icon('chevron-right') }}</a>
+      {% if planning_models %}<button type="button" class="text-action" id="costPreview">Estimate AI cost</button><p id="costResult" class="muted" role="status"></p>{% endif %}
     </div>
-
-    <!-- Manual planning controls -->
-    <div class="calendar-plan-bar">
-        <div class="calendar-plan-intro"><h2>Plan your next meals</h2><p>Choose your dates, then review a draft before saving.</p></div>
-        <div class="calendar-plan-fields">
-            <label for="settingsStartDate">Start date<input type="date" id="settingsStartDate" value="{{ default_start_date }}" min="{{ today_iso }}"></label>
-            <label for="calDurationRange">Days to plan<select id="calDurationRange">{% for count in range(1, 8) %}<option value="{{ count }}" {% if count == duration_days %}selected{% endif %}>{{ count }} {{ 'day' if count == 1 else 'days' }}</option>{% endfor %}</select></label>
-            <button type="button" onclick="openModelModal()" class="plan-button arby-primary"><i data-lucide="sparkles" aria-hidden="true"></i>Plan with AI</button>
-        </div>
-        <p class="calendar-plan-hint">Add any meal manually in the calendar below. AI plans can fill empty slots or replace meals you choose.</p>
-    </div>
-</div>
-
-<!-- Calendar Grid -->
-{% set grid_cols = 'grid-cols-7' %}
-{% if view_mode == 'work_week' %}{% set grid_cols = 'grid-cols-5' %}{% endif %}
-{% if view_mode == '3day' %}{% set grid_cols = 'grid-cols-3' %}{% endif %}
-{% if view_mode == 'day' %}{% set grid_cols = 'grid-cols-1' %}{% endif %}
-
-<div class="bg-white rounded-2xl shadow-sm border border-stone-200/80 overflow-hidden">
-    <div class="overflow-x-auto">
-        <div class="{{ 'min-w-0' if view_mode == 'day' else 'min-w-[620px] sm:min-w-0' }}">
-            <!-- Headers -->
-            <div class="grid {{ grid_cols }} border-b border-stone-200/80 bg-stone-50/80">
-                {% set headers_count = 7 %}
-                {% if view_mode == 'work_week' %}{% set headers_count = 5 %}{% endif %}
-                {% if view_mode == '3day' %}{% set headers_count = 3 %}{% endif %}
-                {% if view_mode == 'day' %}{% set headers_count = 1 %}{% endif %}
-
-                {% for i in range(headers_count) %}
-                {% if calendar_days[i] %}
-                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-500">
-                    {{ calendar_days[i].day_name[:3] }}
-                </div>
-                {% endif %}
-                {% endfor %}
-            </div>
-
-            <!-- Dates -->
-            <div class="grid {{ grid_cols }} auto-rows-fr w-full border-t border-l border-stone-200/80">
-                {% for day in calendar_days %}
-                {% set day_config = config.schedule[day.day_name] %}
-                {% set is_active_plan_day = day.in_plan_window and (config.schedule_enabled != False) %}
-                {% set is_target_breakfast = is_active_plan_day and day_config.breakfast %}
-                {% set is_target_lunch = is_active_plan_day and day_config.lunch %}
-                {% set is_target_dinner = is_active_plan_day and day_config.dinner %}
-
-                <div
-                    class="calendar-day-cell min-h-[220px] border-b border-r border-stone-200/80 p-3 relative group transition-colors overflow-hidden
-                        {% if not day.in_month and view_mode == 'month' %} bg-stone-50/40 {% endif %}
-                        {% if is_active_plan_day %} ring-2 ring-inset ring-orange-200 bg-orange-50/20 {% elif day.is_today %} ring-2 ring-inset ring-blue-100 bg-blue-50/20 {% endif %}"
-                    data-date="{{ day.date_iso }}"
-                    data-day-name="{{ day.day_name }}"
-                    data-is-today="{{ 'true' if day.is_today else 'false' }}"
-                    data-in-month="{{ 'true' if day.in_month else 'false' }}">
-
-                    <div class="flex items-center justify-between mb-3">
-                        <span
-                            class="day-num-label text-sm font-bold flex items-center whitespace-nowrap {% if is_active_plan_day %} text-orange-700 {% elif day.is_today %} text-blue-600 {% else %} text-slate-700 {% endif %}">
-                            {{ day.date_num }}
-                            {% if view_mode != 'month' and view_mode != 'week' %}<span
-                                class="text-xs font-normal text-slate-400 ml-1.5">{{ day.day_name }}</span>{% endif %}
-                        </span>
-                        <span class="day-plan-badge text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-orange-100/80 text-orange-700 tracking-wider {% if not is_active_plan_day %}hidden{% endif %}">Plan</span>
-                    </div>
-
-                    <!-- Meal Slots -->
-                    <div class="space-y-2">
-                        {% for slot in meal_slots %}
-                        {% set meal = day.content.get(slot) %}
-                        {% if meal %}<button type="button" onclick="handleSlotCardClick(this)" class="slot-meal-card w-full text-left px-3 py-3 rounded-xl border border-stone-200 bg-white hover:ring-2 hover:ring-orange-400" data-date="{{ day.date_iso }}" data-meal="{{ slot }}" data-name="{{ meal.name|e }}" data-recipe-id="{{ meal.recipe_id or '' }}" data-completed="{{ 'true' if meal.completed else 'false' }}"><span class="block text-[10px] uppercase tracking-wide text-orange-600">{{ slot }}{% if meal.is_leftover %} · Leftovers{% endif %}{% if meal.completed %} · Cooked{% endif %}</span><span class="block text-xs font-semibold mt-1 {% if meal.completed %}line-through{% endif %}">{{ meal.name }}</span></button>
-                        {% else %}<button type="button" class="w-full text-xs text-left px-3 py-3 rounded-xl border border-dashed border-stone-200" onclick="openSlotModal('{{ day.date_iso }}', '{{ slot }}', '', '', false)">+ {{ slot | title }}</button>{% endif %}
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
-    </div>
-</div>
-
-{% include "modal_generate.html" %}
-
-<!-- Slot Edit / Action Native iOS Sheet -->
-<div role="dialog" aria-modal="true" aria-labelledby="slotModalTitle" id="slotModal" class="ios-sheet-backdrop hidden">
-    <div class="ios-sheet">
-        <div class="ios-sheet-grabber" aria-hidden="true"></div>
-        <!-- Sheet Toolbar -->
-        <div class="ios-sheet-toolbar">
-            <div class="ios-sheet-toolbar-left">
-                <button type="button" onclick="closeSlotModal()" data-sheet-close class="ios-sheet-btn">Cancel</button>
-            </div>
-            <h3 id="slotModalTitle" class="ios-sheet-toolbar-title">Assign Meal</h3>
-            <div class="ios-sheet-toolbar-right">
-                <button type="button" onclick="commitSlotAction()" id="btnSlotPrimaryAction" class="ios-sheet-btn is-confirm disabled:opacity-40 disabled:cursor-not-allowed">
-                    Assign
-                </button>
-            </div>
-        </div>
-
-        <div class="px-4 pt-3 pb-2 flex flex-col gap-2.5 flex-shrink-0 border-b border-stone-200/60">
-            <div class="flex items-center justify-between gap-2">
-                <p id="slotModalSubtitle" class="text-xs text-slate-500 font-semibold"></p>
-                <div id="slotSelectedSummary" class="text-xs text-slate-600 truncate max-w-[240px]">
-                    <span class="text-stone-400">Select a recipe or enter details</span>
-                </div>
-            </div>
-            <!-- Segmented Tabs -->
-            <div class="ios-segmented w-full grid grid-cols-3">
-                <button type="button" onclick="switchSlotTab('library')" id="tabBtnLibrary" class="is-active">
-                    <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
-                    <span>Library</span>
-                </button>
-                <button type="button" onclick="switchSlotTab('custom')" id="tabBtnCustom">
-                    <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
-                    <span>Custom</span>
-                </button>
-                <button type="button" onclick="switchSlotTab('swap')" id="tabBtnSwap">
-                    <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
-                    <span>Swap</span>
-                </button>
-            </div>
-        </div>
-
-        <!-- Body Content -->
-        <div class="ios-sheet-body space-y-4">
-            <!-- Hidden inputs -->
-            <input type="hidden" id="slotModalDate">
-            <input type="hidden" id="slotModalMealType">
-            <input type="hidden" id="slotModalRecipeId">
-
-            <!-- TAB 1: Cookbook Library Picker -->
-            <div id="slotTabLibrary" class="space-y-3">
-                <!-- Search and Filters Bar -->
-                <div class="space-y-2.5">
-                    <div class="relative">
-                        <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-3 text-stone-400 pointer-events-none"></i>
-                        <input type="search" id="slotRecipeSearch" aria-label="Search recipes for this meal" oninput="filterSlotCookbook()" placeholder="Search recipes by name, ingredient, protein…" class="ios-search w-full pl-10 pr-9 py-2 text-slate-800 placeholder-stone-400 focus:outline-none">
-                        <button type="button" aria-label="Clear recipe search" id="slotRecipeSearchClear" onclick="clearSlotSearch()" class="hidden absolute right-3 top-2 text-stone-400 hover:text-stone-600 p-0.5">
-                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                        </button>
-                    </div>
-
-                    <!-- Category Chips -->
-                    <div class="ios-scroller pb-1 text-xs" id="slotCategoryChips">
-                        <button type="button" onclick="setSlotCategoryFilter('ALL')" class="slot-cat-chip px-3 py-1 rounded-full text-[11px] font-bold transition bg-orange-600 text-white" data-cat="ALL">All</button>
-                        <button type="button" onclick="setSlotCategoryFilter('Main')" class="slot-cat-chip px-3 py-1 rounded-full text-[11px] font-medium transition bg-white text-stone-600" data-cat="Main">Main / Dinner</button>
-                        <button type="button" onclick="setSlotCategoryFilter('Lunch')" class="slot-cat-chip px-3 py-1 rounded-full text-[11px] font-medium transition bg-white text-stone-600" data-cat="Lunch">Lunch</button>
-                        <button type="button" onclick="setSlotCategoryFilter('Breakfast')" class="slot-cat-chip px-3 py-1 rounded-full text-[11px] font-medium transition bg-white text-stone-600" data-cat="Breakfast">Breakfast</button>
-                        <button type="button" onclick="setSlotCategoryFilter('Side')" class="slot-cat-chip px-3 py-1 rounded-full text-[11px] font-medium transition bg-white text-stone-600" data-cat="Side">Side</button>
-                        <button type="button" onclick="setSlotCategoryFilter('Dessert')" class="slot-cat-chip px-3 py-1 rounded-full text-[11px] font-medium transition bg-white text-stone-600" data-cat="Dessert">Dessert</button>
-                    </div>
-                </div>
-
-                <!-- Recipes List Container -->
-                <div id="slotRecipeGrid" class="ios-grouped-list overflow-y-auto max-h-[320px]">
-                    <!-- Populated dynamically via JS -->
-                </div>
-                <div id="slotRecipeEmpty" class="hidden py-8 text-center text-xs text-stone-400">
-                    <i data-lucide="utensils" class="w-8 h-8 mx-auto mb-2 text-stone-300"></i>
-                    <p>No matching recipes found in your library.</p>
-                </div>
-            </div>
-
-            <!-- TAB 2: Custom Meal Entry -->
-            <div id="slotTabCustom" class="space-y-4 hidden">
-                <div class="ios-grouped-list p-4 space-y-3.5">
-                    <div>
-                        <label for="slotMealName" class="block text-xs font-semibold text-slate-500 mb-1">Meal Title</label>
-                        <input type="text" id="slotMealName" placeholder="e.g. Lemon Herb Roasted Chicken" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800">
-                    </div>
-
-                    <div>
-                        <label for="slotMealIngredients" class="block text-xs font-semibold text-slate-500 mb-1">Ingredients (one per line)</label>
-                        <textarea id="slotMealIngredients" rows="4" placeholder="2 chicken breasts&#10;1 lemon&#10;2 tbsp olive oil" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-xs font-mono text-slate-700"></textarea>
-                    </div>
-
-                    <div>
-                        <label for="slotMealInstructions" class="block text-xs font-semibold text-slate-500 mb-1">Instructions (one per line)</label>
-                        <textarea id="slotMealInstructions" rows="4" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm"></textarea>
-                    </div>
-                </div>
-
-                <a id="fullMealEditor" href="#" class="workspace-button w-full">Open full editor · servings, notes, and AI</a>
-
-                <div class="ios-grouped-list">
-                    <label class="ios-row cursor-pointer">
-                        <span class="text-sm font-semibold text-slate-800">Mark as Cooked</span>
-                        <input type="checkbox" id="slotMealCompleted" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-5 h-5">
-                    </label>
-                </div>
-
-                <button type="button" onclick="deleteSlotMeal()" id="btnDeleteSlotMeal" class="w-full ios-grouped-list py-3 text-sm font-semibold text-red-600 text-center">
-                    Clear Meal
-                </button>
-            </div>
-
-            <!-- TAB 3: Swap -->
-            <div id="slotTabSwap" class="space-y-4 hidden">
-                <p class="text-xs text-slate-500">Swap this meal with any other slot in your schedule.</p>
-                <div class="ios-grouped-list p-4 space-y-3.5">
-                    <div>
-                        <label for="swapTargetDate" class="block text-xs font-semibold text-slate-500 mb-1">Target Date</label>
-                        <input type="date" id="swapTargetDate" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm font-medium text-slate-700">
-                    </div>
-                    <div>
-                        <label for="swapTargetMeal" class="block text-xs font-semibold text-slate-500 mb-1">Target Meal Slot</label>
-                        <select id="swapTargetMeal" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm font-medium text-slate-700">
-                            {% for slot in meal_slots %}<option value="{{ slot }}">{{ slot | title }}</option>{% endfor %}
-                        </select>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        document.querySelectorAll('.slot-meal-card, .slot-neutral-add-box').forEach(card => {
-            card.setAttribute('role', 'button'); card.tabIndex = 0;
-            card.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); } });
-        });
-    });
-    document.addEventListener('keydown', event => {
-        const modal = document.getElementById('slotModal');
-        if (modal.classList.contains('hidden')) return;
-        if (event.key === 'Escape') closeSlotModal();
-        if (event.key === 'Tab') {
-            const nodes = [...modal.querySelectorAll('button:not(:disabled),a[href],input,textarea,select')].filter(n => n.offsetParent !== null);
-            const first = nodes[0], last = nodes[nodes.length-1];
-            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-        }
-    });
-    const cookbookData = {{ recipes|tojson|safe if recipes else '[]' }};
-    let currentPlanStartDate = ('{{ plan_start_date }}' && '{{ plan_start_date }}' !== 'None') ? '{{ plan_start_date }}' : '{{ today_date }}';
-    let weeklySchedule = {{ (config.schedule or {})|tojson|safe }};
-    let currentSlotTab = 'library';
-    let slotActiveCategory = 'ALL';
-    let slotSelectedRecipe = null;
-    let slotOriginalMeal = null;
-    let slotPreviousFocus = null;
-
-    function escapeHtml(str) {
-        if (!str) return '';
-        return String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
-
-    function renderSlotRecipeGrid() {
-        const grid = document.getElementById('slotRecipeGrid');
-        const emptyEl = document.getElementById('slotRecipeEmpty');
-        const query = (document.getElementById('slotRecipeSearch')?.value || '').toLowerCase().trim();
-
-        if (!grid) return;
-
-        let filtered = cookbookData.filter(r => {
-            if (slotActiveCategory !== 'ALL') {
-                const cat = (r.category || '').toLowerCase();
-                if (slotActiveCategory === 'Main' && !cat.includes('main') && !cat.includes('dinner')) return false;
-                if (slotActiveCategory !== 'Main' && !cat.includes(slotActiveCategory.toLowerCase())) return false;
-            }
-            if (query) {
-                const inName = (r.name || '').toLowerCase().includes(query);
-                const inCat = (r.category || '').toLowerCase().includes(query);
-                const inProt = (r.protein || '').toLowerCase().includes(query);
-                const inIng = Array.isArray(r.ingredients) && r.ingredients.some(i => (typeof i === 'string' ? i : (i.item || '')).toLowerCase().includes(query));
-                if (!inName && !inCat && !inProt && !inIng) return false;
-            }
-            return true;
-        });
-
-        if (filtered.length === 0) {
-            grid.innerHTML = '';
-            emptyEl.classList.remove('hidden');
-            return;
-        }
-
-        emptyEl.classList.add('hidden');
-        grid.innerHTML = filtered.map(r => {
-            const isSelected = slotSelectedRecipe && (slotSelectedRecipe.id === r.id);
-            const ingCount = Array.isArray(r.ingredients) ? r.ingredients.length : 0;
-            const ratingHtml = (r.rating && r.rating > 0) ? `<span class="text-[10px] text-amber-500 font-bold ml-auto flex items-center gap-0.5">★ ${r.rating}</span>` : '';
-            const proteinBadge = r.protein ? `<span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">${escapeHtml(r.protein)}</span>` : '';
-            
-            const imgHtml = r.image_url 
-                ? `<img src="${escapeHtml(r.image_url)}" alt="${escapeHtml(r.name)}" class="w-12 h-12 rounded-lg object-cover flex-shrink-0 bg-stone-100 border border-stone-200">`
-                : `<div class="w-12 h-12 rounded-lg bg-gradient-to-br from-amber-50 to-orange-100 border border-orange-200/70 flex items-center justify-center text-orange-500 flex-shrink-0">
-                    <i data-lucide="utensils" class="w-5 h-5"></i>
-                   </div>`;
-
-            return `
-                <div onclick="selectSlotRecipe('${r.id}')" 
-                    class="slot-recipe-card ios-row ios-row-interactive ${isSelected ? 'bg-orange-50/60' : ''}" 
-                    data-id="${r.id}">
-                    ${imgHtml}
-                    <div class="flex-1 min-w-0 pr-1">
-                        <div class="flex items-center gap-1.5 mb-0.5">
-                            <span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-stone-100 text-stone-600">${escapeHtml(r.category || 'Recipe')}</span>
-                            ${proteinBadge}
-                            ${ratingHtml}
-                        </div>
-                        <div class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(r.name)}</div>
-                        <div class="text-[11px] text-slate-500 mt-0.5">${ingCount} ingredients</div>
-                    </div>
-                    <div class="${isSelected ? '' : 'hidden'} recipe-selected-badge w-6 h-6 bg-orange-600 text-white rounded-full flex items-center justify-center flex-shrink-0">
-                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        renderLucide();
-    }
-
-    function filterSlotCookbook() {
-        const query = document.getElementById('slotRecipeSearch')?.value || '';
-        const clearBtn = document.getElementById('slotRecipeSearchClear');
-        if (clearBtn) {
-            if (query) clearBtn.classList.remove('hidden');
-            else clearBtn.classList.add('hidden');
-        }
-        renderSlotRecipeGrid();
-    }
-
-    function clearSlotSearch() {
-        const input = document.getElementById('slotRecipeSearch');
-        if (input) input.value = '';
-        const clearBtn = document.getElementById('slotRecipeSearchClear');
-        if (clearBtn) clearBtn.classList.add('hidden');
-        renderSlotRecipeGrid();
-    }
-
-    function setSlotCategoryFilter(cat) {
-        slotActiveCategory = cat;
-        document.querySelectorAll('.slot-cat-chip').forEach(btn => {
-            if (btn.dataset.cat === cat) {
-                btn.className = 'slot-cat-chip px-3 py-1 rounded-full text-[11px] font-bold transition bg-orange-600 text-white shadow-sm';
-            } else {
-                btn.className = 'slot-cat-chip px-3 py-1 rounded-full text-[11px] font-medium transition bg-stone-100 text-stone-600 hover:bg-stone-200';
-            }
-        });
-        renderSlotRecipeGrid();
-    }
-
-    function selectSlotRecipe(recipeId) {
-        const recipe = cookbookData.find(r => r.id === recipeId);
-        if (!recipe) return;
-
-        slotSelectedRecipe = recipe;
-        document.getElementById('slotModalRecipeId').value = recipe.id;
-        document.getElementById('slotMealName').value = recipe.name;
-        
-        if (recipe.ingredients && Array.isArray(recipe.ingredients)) {
-            document.getElementById('slotMealIngredients').value = recipe.ingredients.map(i => {
-                if (typeof i === 'string') return i;
-                return `${i.amount || ''} ${i.unit || ''} ${i.item || ''}`.trim();
-            }).join('\n');
-        }
-
-        // Update selected summary
-        const summary = document.getElementById('slotSelectedSummary');
-        if (summary) {
-            summary.innerHTML = `<span class="text-stone-400">Selected:</span> <span class="font-bold text-slate-800">${escapeHtml(recipe.name)}</span>`;
-        }
-
-        const primaryBtn = document.getElementById('btnSlotPrimaryAction');
-        if (primaryBtn) {
-            primaryBtn.innerText = 'Assign';
-            primaryBtn.disabled = false;
-        }
-
-        renderSlotRecipeGrid();
-    }
-
-    async function openSlotModal(dateStr, mealType, mealName, recipeId, isCompleted) {
-        slotOriginalMeal = null;
-        slotPreviousFocus = document.activeElement;
-        document.getElementById('slotModalDate').value = dateStr;
-        document.getElementById('slotModalMealType').value = mealType;
-        document.getElementById('slotModalRecipeId').value = recipeId || '';
-        document.getElementById('slotMealName').value = mealName || '';
-        document.getElementById('slotMealIngredients').value = '';
-        document.getElementById('slotMealInstructions').value = '';
-        document.getElementById('fullMealEditor').href = '/calendar/edit?date=' + dateStr + '&meal_type=' + mealType;
-        document.getElementById('slotMealCompleted').checked = isCompleted || false;
-        
-        document.getElementById('slotModalTitle').innerText = mealName ? 'Edit Meal Slot' : 'Assign Meal';
-        document.getElementById('slotModalSubtitle').innerText = `${mealType.toUpperCase()} • ${dateStr}`;
-        
-        document.getElementById('btnDeleteSlotMeal').style.display = mealName ? 'block' : 'none';
-        
-        // Swap default date
-        document.getElementById('swapTargetDate').value = dateStr;
-        document.getElementById('swapTargetMeal').value = mealType === 'dinner' ? 'lunch' : 'dinner';
-
-        // Find recipe if recipeId provided
-        slotSelectedRecipe = null;
-        if (recipeId) {
-            slotSelectedRecipe = cookbookData.find(r => r.id === recipeId) || null;
-        } else if (mealName) {
-            slotSelectedRecipe = cookbookData.find(r => r.name.toLowerCase() === mealName.toLowerCase()) || null;
-        }
-
-        if (slotSelectedRecipe) {
-            const summary = document.getElementById('slotSelectedSummary');
-            if (summary) {
-                summary.innerHTML = `<span class="text-stone-400">Selected:</span> <span class="font-bold text-slate-800">${escapeHtml(slotSelectedRecipe.name)}</span>`;
-            }
-        } else {
-            const summary = document.getElementById('slotSelectedSummary');
-            if (summary) {
-                summary.innerHTML = `<span class="text-stone-400">Select a recipe or enter details</span>`;
-            }
-        }
-
-        // Reset search & filter
-        clearSlotSearch();
-        setSlotCategoryFilter('ALL');
-
-        // Default tab: if editing an existing custom meal without cookbook recipe, open custom tab; otherwise library
-        if (mealName && !slotSelectedRecipe) {
-            switchSlotTab('custom');
-        } else {
-            switchSlotTab('library');
-        }
-
-        document.getElementById('slotModal').classList.remove('hidden');
-        document.getElementById('slotRecipeSearch').focus();
-        try {
-            const response = await fetch('/api/calendar/meal?date=' + dateStr + '&meal_type=' + mealType);
-            if (!response.ok) throw new Error('Could not load this meal. Close this window and try again.');
-            const saved = await response.json();
-            if (document.getElementById('slotModalDate').value === dateStr && document.getElementById('slotModalMealType').value === mealType) {
-                slotOriginalMeal = saved;
-                document.getElementById('slotMealIngredients').value = (saved.ingredients || []).join('\n');
-                document.getElementById('slotMealInstructions').value = (saved.instructions || []).join('\n');
-            }
-        } catch (error) { window.showToast(error.message, 'error'); document.getElementById('btnSlotPrimaryAction').disabled = true; }
-
-        renderSlotRecipeGrid();
-        renderLucide();
-    }
-
-    function closeSlotModal() {
-        document.getElementById('slotModal').classList.add('hidden');
-        slotPreviousFocus?.focus();
-    }
-
-    function switchSlotTab(tab) {
-        currentSlotTab = tab;
-        const tabLibrary = document.getElementById('slotTabLibrary');
-        const tabCustom = document.getElementById('slotTabCustom');
-        const tabSwap = document.getElementById('slotTabSwap');
-        const btnLibrary = document.getElementById('tabBtnLibrary');
-        const btnCustom = document.getElementById('tabBtnCustom');
-        const btnSwap = document.getElementById('tabBtnSwap');
-        const primaryBtn = document.getElementById('btnSlotPrimaryAction');
-        const mealType = (document.getElementById('slotModalMealType')?.value || 'slot').toUpperCase();
-
-        tabLibrary.classList.add('hidden');
-        tabCustom.classList.add('hidden');
-        tabSwap.classList.add('hidden');
-
-        btnLibrary.className = '';
-        btnCustom.className = '';
-        btnSwap.className = '';
-
-        if (tab === 'library') {
-            tabLibrary.classList.remove('hidden');
-            btnLibrary.className = 'is-active';
-            if (primaryBtn) {
-                primaryBtn.innerText = slotSelectedRecipe ? `Assign` : `Assign`;
-                primaryBtn.disabled = !slotSelectedRecipe;
-            }
-        } else if (tab === 'custom') {
-            tabCustom.classList.remove('hidden');
-            btnCustom.className = 'is-active';
-            if (primaryBtn) {
-                primaryBtn.innerText = 'Save';
-                primaryBtn.disabled = false;
-            }
-        } else if (tab === 'swap') {
-            tabSwap.classList.remove('hidden');
-            btnSwap.className = 'is-active';
-            if (primaryBtn) {
-                primaryBtn.innerText = 'Swap';
-                primaryBtn.disabled = false;
-            }
-        }
-        renderLucide();
-    }
-
-    function commitSlotAction() {
-        if (slotOriginalMeal === null) { window.showToast('Meal details are still loading. Try again in a moment.', 'info'); return; }
-        if (currentSlotTab === 'library') {
-            if (!slotSelectedRecipe) {
-                if (window.showToast) window.showToast('Please select a recipe from the library', 'error');
-                return;
-            }
-            const dateStr = document.getElementById('slotModalDate').value;
-            const mealType = document.getElementById('slotModalMealType').value;
-            const r = slotSelectedRecipe;
-
-            fetch('/api/calendar/meal/set', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    date: dateStr,
-                    meal_type: mealType,
-                    expected_meal: slotOriginalMeal,
-                    meal_data: {
-                        ...r,
-                        name: r.name,
-                        recipe_id: r.id,
-                        ingredients: r.ingredients || [],
-                        instructions: r.instructions || [],
-                        image_url: r.image_url || null,
-                        rating: r.rating || 0,
-                        source: 'library',
-                        completed: false
-                    }
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.status === 'ok') {
-                    window.triggerHaptic?.('light');
-                    closeSlotModal();
-                    window.location.reload();
-                } else {
-                    if (window.showToast) window.showToast(data.message || 'Failed to assign recipe', 'error');
-                }
-            })
-            .catch(err => {
-                console.error(err);
-                if (window.showToast) window.showToast('Network error assigning recipe', 'error');
-            });
-        } else if (currentSlotTab === 'custom') {
-            saveSlotMeal();
-        } else if (currentSlotTab === 'swap') {
-            executeSwap();
-        }
-    }
-
-    function saveSlotMeal() {
-        const dateStr = document.getElementById('slotModalDate').value;
-        const mealType = document.getElementById('slotModalMealType').value;
-        const name = document.getElementById('slotMealName').value.trim();
-        const ingredientsText = document.getElementById('slotMealIngredients').value.trim();
-        const recipeId = document.getElementById('slotModalRecipeId').value;
-        const completed = document.getElementById('slotMealCompleted').checked;
-
-        if (!name) {
-            if (window.showToast) window.showToast('Please enter a meal name', 'error');
-            return;
-        }
-
-        const ingredients = ingredientsText ? ingredientsText.split('\n').map(l => l.trim()).filter(Boolean) : [];
-
-        fetch('/api/calendar/meal/set', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                date: dateStr,
-                meal_type: mealType,
-                expected_meal: slotOriginalMeal,
-                meal_data: {
-                    name: name,
-                    ingredients: ingredients,
-                    instructions: document.getElementById('slotMealInstructions').value.split('\n').map(s => s.trim()).filter(Boolean),
-                    recipe_id: recipeId || null,
-                    completed: completed,
-                    source: recipeId ? 'library' : 'manual'
-                }
-            })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                window.triggerHaptic?.('light');
-                closeSlotModal();
-                window.location.reload();
-            } else {
-                if (window.showToast) window.showToast(data.message || 'Error saving meal', 'error');
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            if (window.showToast) window.showToast('Network error', 'error');
-        });
-    }
-
-    function deleteSlotMeal() {
-        const dateStr = document.getElementById('slotModalDate').value;
-        const mealType = document.getElementById('slotModalMealType').value;
-
-        if (!confirm('Clear this meal from your calendar?')) return;
-
-        fetch('/api/calendar/meal/delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ date: dateStr, meal_type: mealType })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                window.triggerHaptic?.('light');
-                closeSlotModal();
-                window.location.reload();
-            } else {
-                if (window.showToast) window.showToast(data.message || 'Error removing meal', 'error');
-            }
-        })
-        .catch(err => console.error(err));
-    }
-
-    function executeSwap() {
-        const date1 = document.getElementById('slotModalDate').value;
-        const meal1 = document.getElementById('slotModalMealType').value;
-        const date2 = document.getElementById('swapTargetDate').value;
-        const meal2 = document.getElementById('swapTargetMeal').value;
-
-        if (!date2 || !meal2) {
-            if (window.showToast) window.showToast('Please select a target date and meal', 'error');
-            return;
-        }
-
-        fetch('/api/calendar/meal/swap', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ date1, meal1, date2, meal2 })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                window.triggerHaptic?.('light');
-                closeSlotModal();
-                window.location.reload();
-            } else {
-                if (window.showToast) window.showToast(data.message || 'Swap failed', 'error');
-            }
-        })
-        .catch(err => console.error(err));
-    }
-
-    function handleSlotCardClick(card) {
-        if (!card) return;
-        const d = card.dataset;
-        openSlotModal(d.date, d.meal, d.name, d.recipeId, d.completed === 'true');
-    }
-
-    function toggleSlot(day, meal, dateStr, btnEl) {
-        fetch('/api/calendar/toggle', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ day: day, meal: meal, date: dateStr })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                const newState = data.new_state;
-                window.triggerHaptic?.('light');
-                // Update local weekly schedule
-                if (weeklySchedule && weeklySchedule[day]) {
-                    weeklySchedule[day][meal] = newState;
-                }
-                // Update all matching slots for this day of week on the calendar
-                const matchingContainers = document.querySelectorAll(`[data-slot-day="${day}"][data-slot-meal="${meal}"]`);
-                matchingContainers.forEach(container => {
-                    const toggleBtn = container.querySelector('.slot-toggle-btn');
-                    if (toggleBtn) {
-                        if (newState) {
-                            toggleBtn.className = 'slot-toggle-btn flex-1 h-full flex items-center justify-center text-[9px] font-extrabold uppercase tracking-wider text-orange-600';
-                            toggleBtn.innerText = 'Plan Active';
-                            container.className = 'slot-plan-active-box slot-container h-full w-full flex items-center justify-between border border-dashed rounded-xl px-2 py-1 transition-colors bg-orange-50/50 border-orange-300';
-                        } else {
-                            toggleBtn.className = 'slot-toggle-btn flex-1 h-full flex items-center justify-center text-[9px] font-bold uppercase tracking-wider text-stone-300 hover:text-stone-500';
-                            toggleBtn.innerText = 'Off';
-                            container.className = 'slot-plan-active-box slot-container h-full w-full flex items-center justify-between border border-dashed rounded-xl px-2 py-1 transition-colors border-stone-200 hover:bg-stone-50';
-                        }
-                    }
-                });
-                // Update meal card highlights if any on this day of week
-                const curDur = document.getElementById('calDurationRange')?.value || 4;
-                previewHorizon(curDur);
-            } else {
-                if (window.showToast) {
-                    window.showToast(data.error || "Failed to toggle slot", "error");
-                }
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            if (window.showToast) {
-                window.showToast("Network error toggling slot", "error");
-            }
-        });
-    }
-
-    function openMealLink(id, name) {
-        let url = '/library/find?';
-        if (id && id !== 'None') url += 'id=' + id + '&';
-        if (name) url += 'name=' + encodeURIComponent(name) + '&';
-        url += 'from=calendar';
-        location.href = url;
-    }
-
-    function computeDatesFromStart(startStr, count) {
-        const dates = new Set();
-        if (!startStr || count <= 0) return dates;
-        const parts = startStr.split('-').map(Number);
-        const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-        for (let i = 0; i < count; i++) {
-            const cur = new Date(d);
-            cur.setUTCDate(d.getUTCDate() + i);
-            const y = cur.getUTCFullYear();
-            const m = String(cur.getUTCMonth() + 1).padStart(2, '0');
-            const dayNum = String(cur.getUTCDate()).padStart(2, '0');
-            dates.add(`${y}-${m}-${dayNum}`);
-        }
-        return dates;
-    }
-
-    function previewHorizon(days, forcedEnabled = null) {
-        const daysNum = parseInt(days, 10) || 0;
-        const displayEl = document.getElementById('calDurationDisplay');
-        if (displayEl && daysNum > 0) {
-            displayEl.innerText = daysNum;
-        }
-
-        const toggle = document.getElementById('scheduleToggle');
-        let isEnabled = toggle ? toggle.checked : false;
-        if (forcedEnabled !== null) {
-            isEnabled = forcedEnabled;
-            if (toggle) toggle.checked = isEnabled;
-
-        }
-
-        const activeDates = isEnabled ? computeDatesFromStart(currentPlanStartDate, daysNum) : new Set();
-
-        const allCells = document.querySelectorAll('.calendar-day-cell');
-        allCells.forEach(cell => {
-            const dateStr = cell.dataset.date;
-            const isToday = cell.dataset.isToday === 'true';
-            const dayName = cell.dataset.dayName;
-            const inPlan = activeDates.has(dateStr);
-
-            // 1. Cell highlight classes
-            cell.classList.remove('ring-2', 'ring-inset', 'ring-orange-200', 'bg-orange-50/20', 'ring-blue-100', 'bg-blue-50/20');
-            if (inPlan) {
-                cell.classList.add('ring-2', 'ring-inset', 'ring-orange-200', 'bg-orange-50/20');
-            } else if (isToday) {
-                cell.classList.add('ring-2', 'ring-inset', 'ring-blue-100', 'bg-blue-50/20');
-            }
-
-            // 2. Day number text color
-            const numLabel = cell.querySelector('.day-num-label');
-            if (numLabel) {
-                numLabel.classList.remove('text-orange-700', 'text-blue-600', 'text-slate-700');
-                if (inPlan) {
-                    numLabel.classList.add('text-orange-700');
-                } else if (isToday) {
-                    numLabel.classList.add('text-blue-600');
-                } else {
-                    numLabel.classList.add('text-slate-700');
-                }
-            }
-
-            // 3. Day Plan badge
-            const badge = cell.querySelector('.day-plan-badge');
-            if (badge) {
-                if (inPlan) {
-                    badge.classList.remove('hidden');
-                } else {
-                    badge.classList.add('hidden');
-                }
-            }
-
-            // 4. Empty slot containers
-            const activeBoxes = cell.querySelectorAll('.slot-plan-active-box');
-            activeBoxes.forEach(box => {
-                if (inPlan) {
-                    box.classList.remove('hidden');
-                } else {
-                    box.classList.add('hidden');
-                }
-            });
-
-            const neutralBoxes = cell.querySelectorAll('.slot-neutral-add-box');
-            neutralBoxes.forEach(box => {
-                if (inPlan) {
-                    box.classList.add('hidden');
-                } else {
-                    box.classList.remove('hidden');
-                }
-            });
-
-            // 5. Meal cards
-            const mealCards = cell.querySelectorAll('.slot-meal-card');
-            mealCards.forEach(card => {
-                const mealType = card.dataset.meal;
-                const isCompleted = card.dataset.completed === 'true';
-                const isSlotActive = weeklySchedule && weeklySchedule[dayName] ? Boolean(weeklySchedule[dayName][mealType]) : true;
-                const isTarget = inPlan && isSlotActive;
-
-                const planTag = card.querySelector('.slot-plan-tag');
-                if (planTag) {
-                    if (isTarget) {
-                        planTag.classList.remove('hidden');
-                    } else {
-                        planTag.classList.add('hidden');
-                    }
-                }
-
-                if (!isCompleted) {
-                    if (isTarget) {
-                        card.className = 'slot-meal-card h-full w-full px-2.5 py-1.5 rounded-xl cursor-pointer shadow-sm flex flex-col justify-center transition-all hover:ring-2 hover:ring-orange-400 bg-orange-50 border border-orange-200 text-orange-950 border-l-4 border-l-orange-500';
-                    } else {
-                        card.className = 'slot-meal-card h-full w-full px-2.5 py-1.5 rounded-xl cursor-pointer shadow-sm flex flex-col justify-center transition-all hover:ring-2 hover:ring-orange-400 bg-white border border-stone-200 text-slate-700 border-l-4 border-l-stone-300 hover:border-l-orange-400';
-                    }
-                }
-            });
-        });
-    }
-
-    function saveCalSettings(reloadOnChange = false) {
-        const runDay = document.getElementById('calRunDay').value;
-        const runTime = document.getElementById('calRunTime').value;
-        const durationVal = document.getElementById('calDurationRange').value;
-        const isScheduleActive = document.getElementById('scheduleToggle')?.checked ?? true;
-
-        fetch('/api/schedule/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                run_day: runDay,
-                run_time: runTime,
-                duration: durationVal,
-                schedule_enabled: isScheduleActive
-            })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                window.triggerHaptic?.('light');
-                const nextRunEl = document.getElementById('nextRunDisplay');
-                if (nextRunEl && data.next_run) {
-                    nextRunEl.innerText = data.next_run;
-                    nextRunEl.className = `text-xs font-bold whitespace-nowrap ${data.next_run === 'OFF' ? 'text-stone-400' : 'text-orange-600'}`;
-                }
-                if (data.start_date) {
-                    currentPlanStartDate = data.start_date;
-                }
-                previewHorizon(durationVal);
-
-                if (reloadOnChange) {
-                    setTimeout(() => window.location.reload(), 350);
-                }
-            } else {
-                if (window.showToast) {
-                    window.showToast("Error saving settings: " + data.message, "error");
-                }
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            if (window.showToast) {
-                window.showToast("Network error saving schedule settings", "error");
-            }
-        });
-    }
-
-    function toggleSchedule() {
-        fetch('/api/schedule/toggle', {
-            method: 'POST'
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                const isAct = data.new_state;
-                window.triggerHaptic?.('light');
-                const statusText = document.getElementById('scheduleStatusText');
-                if (statusText) {
-                    statusText.innerText = isAct ? "Active" : "Paused";
-                    statusText.className = `text-xs font-semibold ${isAct ? 'text-emerald-600' : 'text-stone-400'}`;
-                }
-                const nextRunEl = document.getElementById('nextRunDisplay');
-                if (nextRunEl && data.next_run) {
-                    nextRunEl.innerText = data.next_run;
-                    nextRunEl.className = `text-xs font-bold whitespace-nowrap ${isAct ? 'text-orange-600' : 'text-stone-400'}`;
-                }
-                if (data.start_date) {
-                    currentPlanStartDate = data.start_date;
-                }
-                const durationVal = document.getElementById('calDurationRange')?.value || 4;
-                previewHorizon(durationVal, isAct);
-            }
-        })
-        .catch(err => console.error(err));
-    }
-
-    // Close modals on outside click
-    window.onclick = function (event) {
-        if (event.target == document.getElementById('modelModal')) {
-            closeModelModal();
-        }
-        if (event.target == document.getElementById('slotModal')) {
-            closeSlotModal();
-        }
-    }
-</script>
-
+  </details>
+  <p class="status" role="status"></p>
+  <button type="submit" class="button primary wide">{{ icon('sparkles') }} Make a draft</button>
+</form>
+{% endcall %}
 {% endblock %}
+{% block scripts %}<script src="/static/plan-sources.js?v={{ asset_version }}" defer></script><script src="/static/calendar.js?v={{ asset_version }}" defer></script><script src="/static/plan-range.js?v={{ asset_version }}" defer></script>{% endblock %}

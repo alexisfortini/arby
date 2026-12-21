@@ -1,24 +1,163 @@
 {% extends 'base.html' %}
+{% block title %}Ask Arby · Your kitchen{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/chat.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
-<section id="chatWorkspace" class="chat-workspace glass" data-user="{{ current_user.id }}">
-  <aside class="chat-sidebar">
-    <div class="chat-sidebar-head"><span class="workspace-eyebrow">YOUR KITCHEN ASSISTANT</span><button id="newChat" type="button" class="workspace-button"><i data-lucide="plus" aria-hidden="true"></i>New chat</button></div>
-    <details class="chat-history" open><summary>Conversations</summary><nav id="conversationList" aria-label="Saved conversations"></nav></details>
-    <div class="chat-shortcuts"><span class="workspace-eyebrow">MANUAL TOOLS</span><a href="/library/add"><i data-lucide="notebook-pen" aria-hidden="true"></i>Write a recipe</a><a href="/calendar"><i data-lucide="calendar-days" aria-hidden="true"></i>Arrange meals</a><a href="/pantry"><i data-lucide="carrot" aria-hidden="true"></i>Manage pantry</a><a href="/plan/grocery"><i data-lucide="shopping-basket" aria-hidden="true"></i>Grocery list</a><a href="/settings"><i data-lucide="settings-2" aria-hidden="true"></i>Settings</a></div>
-  </aside>
-  <div class="chat-main">
-    <header class="chat-toolbar"><div><div class="workspace-eyebrow">ARBY WORKSPACE</div><h1 id="conversationTitle">Your kitchen, in conversation.</h1></div><div class="chat-toolbar-actions"><button id="focusChat" class="workspace-button chat-fullscreen" type="button" aria-label="Open full screen" aria-pressed="false" title="Open full screen"><i data-lucide="maximize-2" aria-hidden="true"></i><span id="focusChatLabel">Full screen</span></button><details class="chat-menu"><summary aria-label="Conversation options"><i data-lucide="ellipsis" aria-hidden="true"></i></summary><div><button id="renameChat" type="button">Rename conversation</button><button id="exportChat" type="button">Export conversation</button><button id="undoChat" type="button">Undo last applied change</button><button id="deleteChat" type="button">Delete conversation</button></div></details></div></header>
-    <div id="chatStatus" class="chat-status" role="status" aria-live="polite"></div>
-    <div id="chatMessages" class="chat-messages" role="log" aria-label="Conversation messages" aria-live="polite">
-      <div class="chat-welcome"><div class="welcome-mark"><i data-lucide="messages-square" aria-hidden="true"></i></div><h2>What’s cooking?</h2><p>Create a recipe, adjust your week, or make the most of what’s in your pantry.</p><div class="chat-suggestions"><button type="button" data-prompt="Help me plan dinners for the next three days using my pantry. Ask about any missing preferences first."><i data-lucide="calendar-days" aria-hidden="true"></i>Plan my week</button><button type="button" data-prompt="Help me adapt a recipe. Ask which recipe and what I want to change."><i data-lucide="notebook-pen" aria-hidden="true"></i>Adapt a recipe</button><button type="button" data-prompt="What can I cook with the ingredients in my pantry? Prioritize items that need using soon."><i data-lucide="carrot" aria-hidden="true"></i>Use what I have</button><button type="button" data-prompt="Help me organize my kitchen preferences. Ask about household size, dietary needs, and cooking time."><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Set my preferences</button></div><p class="chat-review-note"><i data-lucide="shield-check" aria-hidden="true"></i>You review every proposed change before it is saved.</p></div>
+<section id="chatWorkspace" data-pantry="{{ 1 if has_pantry else 0 }}" data-user="{{ current_user.id if current_user.is_authenticated else '' }}" data-default="{{ default_model }}">
+  <div class="chat-flow">
+    <header class="ask-intro">
+      {% set greeting = greetings|random %}
+      <h1 id="heroQuote" class="ios-large-title" data-greetings='{{ greetings|tojson }}'>{{ greeting[0] }} <em>{{ greeting[1] }}</em></h1>
+      <p id="quoteCredit" {% if not greeting[2] %}hidden{% endif %}>{{ greeting[2]|default('') }}</p>
+    </header>
+    <div class="chat-live" id="chatLive" hidden>
+      <div class="thread-head">
+        <button class="round quiet" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
+        <h2 id="conversationTitle">New chat</h2>
+        <button class="round quiet" type="button" id="focusChat" aria-label="Full screen" aria-pressed="false" title="Full screen">{{ icon('maximize-2') }}</button>
+        <button class="round quiet" type="button" data-open="chatMenu" aria-label="Conversation options">{{ icon('ellipsis') }}</button>
+      </div>
+      <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
     </div>
-    <form id="chatComposer" class="chat-composer">
-      {% if not models %}<div class="chat-setup-notice">Connect an AI provider to start chatting. <a href="/settings">Open Settings → Models</a>. Manual tools are available in the sidebar.</div>{% endif %}
-      <label for="chatInput" class="sr-only">Message Arby</label><textarea id="chatInput" name="message" rows="3" maxlength="12000" placeholder="Ask Arby, or describe what you’d like to change…" required></textarea>
-      <div class="composer-controls"><div class="composer-options"><label class="sr-only" for="chatModel">AI model</label><select id="chatModel" aria-label="AI model" {% if not models %}disabled{% endif %}>{% for model in models %}<option value="{{ model.id }}" {% if model.id == default_model %}selected{% endif %}>{{ model.name }}</option>{% else %}<option>No provider connected</option>{% endfor %}</select><details class="context-picker"><summary><i data-lucide="layers-2" aria-hidden="true"></i>Context</summary><fieldset><legend>Share with your selected AI provider</legend>{% for id, title in [('pantry','Pantry'),('library','Recipe library'),('calendar','Calendar and groceries'),('preferences','Dietary preferences and ideas')] %}<label><input type="checkbox" data-context="{{ id }}" checked>{{ title }}</label>{% endfor %}</fieldset></details></div><div class="composer-submit"><button id="stopChat" class="workspace-button" type="button" hidden>Stop waiting</button><button id="sendChat" type="submit" class="workspace-send" {% if not models %}disabled{% endif %}><span>Send</span><i data-lucide="arrow-up" aria-hidden="true"></i></button></div></div>
-      <div class="composer-caption"><span>Ctrl / ⌘ + Enter to send · Enter for a new line</span><span id="draftStatus">Draft saved on this device</span></div>
-    </form>
+    <div class="composer-dock">
+      <div id="chatStatus" class="status" role="status" aria-live="polite"></div>
+      <form id="chatComposer" class="composer" method="post">
+        <div id="fromIngredients" class="ingredient-prompt" hidden>
+          {{ icon('carrot') }} <span>Use these ingredients</span>
+          <button type="button" class="round quiet" id="cancelIngredients" aria-label="Switch back to a regular message">{{ icon('x') }}</button>
+        </div>
+        <label for="chatInput" class="sr-only">Ask Arby or paste a recipe</label>
+        <div class="composer-input">
+          <textarea id="chatInput" name="message" rows="2" maxlength="60000" autocomplete="off" placeholder="What can I make tonight?" required></textarea>
+          <button type="button" class="composer-suggestion" id="useSuggestedQuestion" title="Use suggested question" hidden>
+            <span class="sr-only">Use suggested question</span><kbd>Tab</kbd>{{ icon('arrow-up-right') }}
+          </button>
+        </div>
+        <div class="composer-row">
+          <button type="button" data-open="quickMenu" aria-haspopup="dialog" aria-controls="quickMenu" class="round ghost" title="Add a recipe, meal or photo" aria-label="Add a recipe, meal or photo">{{ icon('plus') }}</button>
+          <button type="button" class="model-button" data-open="chatSettings" aria-haspopup="dialog" aria-controls="chatSettings" title="Assistant and kitchen sources">{{ icon('sliders-horizontal') }}<span id="engineLabel">{{ (models|selectattr('id','equalto',default_model)|map(attribute='name')|first)|default('Built-in') }}</span>{{ icon('chevron-down') }}</button>
+          <span class="composer-space"></span>
+          <span id="draftStatus" class="sr-only"></span>
+          {{ field_mic('chatInput', 'Dictate a message') }}
+          <button type="button" class="round voice-launch" id="voiceChat" title="Live voice chat" aria-label="Live voice chat" aria-haspopup="dialog">{{ icon('audio-lines') }}</button>
+          <button type="button" class="round black" id="stopChat" aria-label="Stop waiting" hidden>{{ icon('square') }}</button>
+          <button type="submit" class="round primary" id="sendChat" aria-label="Send message" title="Send message">{{ icon('arrow-up') }}</button>
+        </div>
+      </form>
+    </div>
+    <div id="quickActions" role="group" aria-label="Quick actions" hidden>
+      <div id="quickPicks" aria-live="polite" aria-atomic="true"></div>
+      <button type="button" class="round quiet" id="shuffleActions" title="Shuffle quick actions" aria-label="Shuffle quick actions" aria-controls="quickPicks">{{ icon('shuffle') }}</button>
+    </div>
+    <template id="quickChoices">
+      {% for symbol, label, content in quick_prompts %}
+        <button type="button" data-prompt="{{ content }}">{{ icon(symbol) }}<span>{{ label }}</span></button>
+      {% endfor %}
+      <a href="/library">{{ icon('book-open') }}<span>Cookbook</span></a>
+      <a href="/cooking">{{ icon('cooking-pot') }}<span>Cook now</span></a>
+      <a href="/pantry">{{ icon('refrigerator') }}<span>Pantry</span></a>
+      {% if kitchen_role != 'viewer' %}
+        <button type="button" data-add-entry aria-haspopup="dialog">{{ icon('calendar-plus') }}<span>Add a meal</span></button>
+        <a href="/plan/grocery?add=1">{{ icon('shopping-basket') }}<span>Groceries</span></a>
+        <a href="/library/import-review?kind=text">{{ icon('clipboard-paste') }}<span>Paste recipe</span></a>
+        <a href="/library/import-review?kind=file">{{ icon('file-up') }}<span>Import PDF</span></a>
+        <a href="/library/import-review?kind=link">{{ icon('link') }}<span>Recipe link</span></a>
+        <a href="/library/import-review?kind=photo">{{ icon('camera') }}<span>Scan recipe</span></a>
+        <a href="/library/add">{{ icon('pen-line') }}<span>New recipe</span></a>
+        <a href="/calendar?paste=1">{{ icon('calendar-days') }}<span>Paste plan</span></a>
+      {% endif %}
+    </template>
+    <div class="ask-shortcuts">
+      <a id="resumeChat" class="text-action resume-chat" {% if resume_chat %}href="/chat?id={{ resume_chat.id|urlencode }}"{% else %}hidden{% endif %}>{{ icon('history') }} <span class="sr-only">Resume</span><span class="resume-title">{{ resume_chat.title if resume_chat else '' }}</span>{{ icon('chevron-right') }}</a>
+      {% if next_meal %}
+        <a href="/plan/cook?date={{ next_meal.date }}&key={{ next_meal.meal_type|urlencode }}" class="next-meal">
+          {{ icon('cooking-pot') }}
+          <span>{{ next_meal.name }}</span>
+          <small>{{ 'Today' if next_meal.date == today_iso else 'Tomorrow' }}{% if next_meal.time %} · <time data-clock="{{ next_meal.time }}">{{ next_meal.time }}</time>{% endif %}</small>
+          {{ icon('chevron-right') }}
+        </a>
+      {% endif %}
+    </div>
+    {% if not current_user.is_authenticated or trial_mode %}
+      <p class="guest-note"><a href="/register" class="inline-link">Create an account</a> to keep your work.</p>
+    {% endif %}
   </div>
 </section>
-<script src="{{ url_for('static', filename='chat.js') }}" defer></script>
+{% call sheet('historySheet', 'Your chats') %}
+  <a class="button primary" href="/chat">{{ icon('plus') }} New chat</a>
+  <nav id="conversationList" class="ios-grouped-list" aria-label="Saved chats"></nav>
+{% endcall %}
+{% call sheet('chatMenu', 'Conversation') %}
+  <div class="ios-grouped-list">
+    <button type="button" class="menu-item" id="renameChat">{{ icon('pen-line') }} Rename</button>
+    <label class="menu-item check"><input type="checkbox" id="advancedChat"><span>Edit draft JSON</span></label>
+    <button type="button" class="menu-item" id="exportChat">{{ icon('download') }} Export conversation</button>
+    <button type="button" class="menu-item" id="undoChat">{{ icon('undo-2') }} Undo last save</button>
+    <button type="button" class="menu-item danger" id="deleteChat">{{ icon('trash-2') }} Delete conversation</button>
+  </div>
+{% endcall %}
+{% call sheet('chatSettings', 'Assistant') %}
+  <div class="form-stack assistant-options">
+    <label for="chatModel">Model
+    <select id="chatModel" name="chat_model">
+      <option value="builtin" {% if default_model=='builtin' %}selected{% endif %}>Built-in · no AI provider</option>
+      {% for model in models %}
+      <option value="{{ model.id }}" {% if model.id == default_model %}selected{% endif %}
+              data-recipient="{{ model.recipient|default('') }}" data-private-model="{{ 1 if model.is_custom or model.included else 0 }}"
+              data-provider="{{ {'google':'Google','openai':'OpenAI','anthropic':'Anthropic','xai':'xAI'}.get(model.provider, 'Your provider') }}">{{ model.name }}</option>
+      {% endfor %}
+    </select></label>
+    <p class="caption" id="engineInfo">Built-in keeps your kitchen details in Arby.</p>
+    <div id="threadTransfer" class="notice" hidden>
+      <label class="check"><input type="checkbox" id="allowThread"><span id="threadLabel"></span></label>
+      <button type="button" class="text-action" id="freshThread">Use this model in a new chat {{ icon('arrow-right') }}</button>
+    </div>
+    <div class="assistant-sources">
+      <label class="check source-toggle">
+        <span><span id="chatSourcesLabel">Kitchen sources</span><small id="sourceCount">Off</small></span>
+        <input id="toggleChatSources" type="checkbox" aria-labelledby="chatSourcesLabel" aria-describedby="sourceCount">
+      </label>
+      <p class="caption shared-source-note" id="sharedSourceNote" hidden>Get permission before sharing other household members’ details.</p>
+      <details id="chooseChatSources">
+        <summary>Customize {{ icon('chevron-down') }}</summary>
+        <fieldset>
+          <legend class="sr-only">Kitchen sources for this chat</legend>
+          {% for key, (_, label) in source_fields.items() %}
+            <label class="check"><input type="checkbox" name="{{ key }}" data-context="{{ key }}" data-local="{{ (local_sources|default({})).get(key,false)|int }}" data-ai="{{ (external_sources|default({})).get(key,false)|int }}">{{ label }}</label>
+          {% endfor %}
+        </fieldset>
+        <a class="text-action small" href="/settings?tab=data#sources">Edit defaults {{ icon('chevron-right') }}</a>
+      </details>
+    </div>
+    <button class="button primary" type="button" data-close>Done</button>
+    <a class="text-action center small" href="/settings?tab={{ 'models' if models else 'connections' }}">{{ 'Assistant settings' if models else 'Connect an AI provider' }} {{ icon('chevron-right') }}</a>
+  </div>
+{% endcall %}
+{% call sheet('voiceSheet','Live voice chat') %}
+  <div class="voice-room stack" id="voiceRoom" data-phase="ready">
+    <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="stack tight">
+      <p id="voiceStatus" role="status">Start when you’re ready.</p>
+      <p id="voiceHeard" hidden></p>
+      <p id="voiceReply" hidden></p>
+    </div>
+    <p id="voiceHelp" class="muted">Your browser may share audio and replies with its speech service. Pause to send a message. Say “stop listening” to end.</p>
+    <p id="voiceEngine" class="caption"></p>
+    <div class="voice-controls">
+      <button type="button" id="voiceToggle" class="button primary">Start listening</button>
+      <button type="button" id="voiceEnd" class="button soft" data-close>Back to chat</button>
+    </div>
+  </div>
+{% endcall %}
+{% include 'receipt.html' %}
 {% endblock %}
+{% block ask_tools %}
+  <details class="fold" id="chatSuggestions">
+    <summary>Suggestions {{ icon('chevron-down') }}</summary>
+    <div class="ios-grouped-list">
+      {% for symbol, label, content in [('shuffle','Surprise me','Surprise me with a recipe I can make today.'),('carrot','Use what I have','What can I make with what I have?'),('calendar-days','Plan a few days','Plan three dinners starting today.'),('glass-water','Make a drink','Suggest a refreshing drink for one.')] %}
+        <button class="menu-item" type="button" data-prompt="{{ content }}" {% if symbol == 'carrot' %}data-ingredients{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span>{{ icon('arrow-up-right') }}</button>
+      {% endfor %}
+    </div>
+  </details>
+{% endblock %}
+{% block scripts %}<script src="/static/live-voice.js?v={{ asset_version }}" defer></script><script src="/static/chat.js?v={{ asset_version }}" defer></script>{% endblock %}

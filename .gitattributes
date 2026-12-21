@@ -1,2 +1,12 @@
+*.gz binary
+*.webp binary
+*.woff2 binary
+# Keep prebuilt vendor files byte-identical to their source packages.
+app/web/static/vendor/** -text
+app/web/static/vendor/print/core-LICENSE.txt whitespace=-blank-at-eof
+app/web/static/vendor/print/reader.mjs -diff
 *.sh text eol=lf
 *.ps1 text eol=crlf
+
+arby text eol=lf
+*.cmd text eol=crlf

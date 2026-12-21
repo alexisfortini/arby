@@ -19,11 +19,18 @@ def install_passkeys(app,user_manager,base_dir):
     challenges_path = os.path.join(base_dir,'state','passkey_challenges.json')
 
     def origin():
-        value = os.environ.get('ARBY_PUBLIC_URL') or 'http://127.0.0.1:5005'
+        value = os.environ.get('ARBY_PUBLIC_URL') or 'http://localhost:5005'
         parsed = urlsplit(value)
         if parsed.scheme != 'https' and parsed.hostname not in ('127.0.0.1','localhost'):
             raise ValueError('Passkeys require HTTPS. Open the cloud app to use them.')
         return value.rstrip('/'),parsed.hostname
+
+    @app.context_processor
+    def local_passkeys():
+        public = os.getenv('ARBY_PUBLIC_URL', '').rstrip('/')
+        local = (os.getenv('ARBY_ENV') == 'development' and not os.getenv('K_SERVICE') and
+                 request.host.split(':')[0] == '127.0.0.1' and public.startswith('http://localhost:'))
+        return {'local_passkey_url': public if local else None}
 
     def issue(kind,challenge,identity=None):
         with file_lock(challenges_path):

@@ -1,0 +1,50 @@
+"""Validate bundle metadata without Xcode. Run from the repository root."""
+import json
+import plistlib
+import re
+import struct
+from pathlib import Path
+from xml.etree import ElementTree
+
+root = Path('ios')
+group_key = 'com.apple.security.application-groups'
+group = ['group.$(RB_BUNDLE_ID)']
+for name in ('Kitchen', 'Share'):
+    folder = root / name
+    info = plistlib.loads((folder / 'Info.plist').read_bytes())
+    entitlement = plistlib.loads((folder / (name + '.entitlements')).read_bytes())
+    privacy = plistlib.loads((folder / 'PrivacyInfo.xcprivacy').read_bytes())
+    assert entitlement[group_key] == group == [info['RBAppGroup']]
+    assert info['CFBundleIdentifier'] == '$(PRODUCT_BUNDLE_IDENTIFIER)'
+    assert info['CFBundleVersion'] == '$(CURRENT_PROJECT_VERSION)'
+    assert 'NSAppTransportSecurity' not in info
+    assert privacy['NSPrivacyTracking'] is False
+    assert not any(row['NSPrivacyCollectedDataTypeTracking'] for row in privacy['NSPrivacyCollectedDataTypes'])
+    if name == 'Kitchen':
+        assert info['NSCameraUsageDescription'] and info['RBHost'] == '$(RB_HOST)'
+        assert entitlement['com.apple.developer.associated-domains'] == ['webcredentials:$(RB_HOST)']
+    else:
+        assert info['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.share-services'
+        assert not privacy['NSPrivacyCollectedDataTypes']
+catalog = root / 'Kitchen' / 'Assets.xcassets'
+for file in catalog.rglob('Contents.json'):
+    assert json.loads(file.read_text(encoding='utf-8'))['info']['version'] == 1
+icon = (catalog / 'AppIcon.appiconset' / 'RB.png').read_bytes()
+assert icon.startswith(b'\x89PNG\r\n\x1a\n')
+assert struct.unpack('>II', icon[16:24]) == (1024, 1024)
+assert icon[25] == 2, 'The App Store icon must be opaque RGB.'
+assert icon == Path('app/web/static/rb-1024.png').read_bytes()
+scheme = root / 'RBKitchen.xcodeproj' / 'xcshareddata' / 'xcschemes' / 'RBKitchen.xcscheme'
+xml = ElementTree.parse(scheme)
+pbx = (root / 'RBKitchen.xcodeproj' / 'project.pbxproj').read_text(encoding='utf-8')
+for ref in xml.iter('BuildableReference'):
+    identifier = ref.get('BlueprintIdentifier')
+    assert re.fullmatch('[A-F0-9]{24}', identifier) and identifier in pbx
+assert xml.find('ArchiveAction').get('buildConfiguration') == 'Release'
+assert xml.find('LaunchAction/StoreKitConfigurationFileReference').get('identifier').endswith('/RBTest.storekit')
+products = json.loads((root / 'RBTest.storekit').read_text(encoding='utf-8'))['subscriptionGroups']
+assert len(products) == 1
+assert {s['productID']: s['displayPrice'] for s in products[0]['subscriptions']} == {
+    'rb.plus.monthly': '4.99', 'rb.plus.personal': '2.99', 'rb.plus.annual': '49.99'}
+assert 'DEBUG' not in (root / 'Config' / 'Release.xcconfig').read_text(encoding='utf-8')
+print('Bundle metadata, test products, shared scheme, app group, privacy manifests and opaque icon checked.')

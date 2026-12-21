@@ -1,0 +1,21 @@
+.pro-intro h1{margin:.54rem 0 .72rem}
+.pro-intro p:not(.pro-kicker){color:var(--muted);max-width:32ch}
+.tier-grid,.compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.tier-grid>article,.compare-grid>section,.compare-grid>div{min-width:0;overflow-wrap:anywhere}
+.membership .tier-pro{border:1px solid var(--accent);background:linear-gradient(to bottom,var(--apricot),var(--paper) 55%)}
+.tier-price{font:545 2.15rem/1.15 var(--display);letter-spacing:-.042em;font-variant-numeric:tabular-nums}
+.tier-price small{font:500 .88rem var(--body);letter-spacing:0}
+.membership ul,.compare-grid :is(ul,ol){padding-left:1.25rem;line-height:1.48}
+.membership li::marker{color:var(--tomato-ink)}
+.membership li+li,.compare-grid li+li{margin-top:8px}
+.membership .fold+.fold{margin-top:10px}
+.membership .fold p{padding:8px 0;color:var(--muted)}
+.membership progress{width:100%;accent-color:var(--tomato);height:9px}
+.compare-page{max-width:1050px}
+.compare-page form{margin-bottom:12px}
+.compare-page .compare-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.compare-grid>.panel{align-content:start}
+.compare-grid>.panel:has(select option:checked:not([value=""])){border-color:var(--accent)}
+@media(max-width:610px){.compare-page .compare-grid{grid-template-columns:minmax(0,1fr)}}
+.compare-grid section button{align-self:start}
+.compare-grid select{width:100%;min-width:0}

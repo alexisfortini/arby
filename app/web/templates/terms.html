@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Preview terms · Arby{% endblock %}
+{% block content %}
+<article class="narrow-page stack reading-page">
+  {{ page('Preview terms','Arby · Updated December 15, 2026') }}
+  <section class="panel stack tight">
+    <h2>Testing Arby</h2>
+    <p>This preview is for adults testing a kitchen organizer. Features may change, sessions can expire and test data may be cleared. Keep original copies of important recipes and files. Arby does not charge a subscription in this preview.</p>
+  </section>
+  <section>
+    <h2>Use your judgment in the kitchen</h2>
+    <p>Suggestions, conversions, food labels and shopping matches can be wrong or incomplete. Check ingredient labels, allergens, amounts, preparation, temperatures and storage before you cook. Arby cannot verify dietary suitability or provide medical advice.</p>
+    <a href="https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures" target="_blank" rel="noopener noreferrer" class="text-action">FoodSafety.gov temperature guide {{ icon('external-link') }}</a>
+  </section>
+  <section>
+    <h2>Your account and content</h2>
+    <p>Protect your login and keys. Share only material you have permission to use. You keep your rights in your contributions and allow the service to process, store and display them to provide the features you choose, including sharing with people you invite.</p>
+    <p>Respect recipe authors, attribution and each website’s terms. An import does not grant republication rights. Do not use Arby to bypass restricted access, distribute unlawful material, access other accounts or disrupt the service.</p>
+  </section>
+  <section>
+    <h2>Other services and costs</h2>
+    <p>Connecting a provider can incur costs under your provider account, including for tests and file analysis. Any cost estimates are approximate. Set spending limits with the provider. Images, catalogs, email, speech services and AI providers have their own policies.</p>
+    <p>A store link or shopping list is not an order. Verify products, quantities, prices, substitutions, delivery and payment directly with the retailer. Retailer terms govern purchases and refunds.</p>
+  </section>
+  <section>
+    <h2>Leaving the preview</h2>
+    <p>You can stop using Arby, disconnect providers and <a href="/help#delete">delete your account</a> at any time. Test access may be limited or suspended to protect the service. These preview terms may change as features change. Nothing here limits rights you have under applicable law.</p>
+    {% if operator_name %}<p>Operated by {{ operator_name }}.</p>{% endif %}
+    <div class="actions"><a class="text-action" href="/privacy">Privacy notice {{ icon('chevron-right') }}</a><a class="text-action" href="/help#support">Contact & support {{ icon('chevron-right') }}</a></div>
+  </section>
+</article>
+{% endblock %}

@@ -1,0 +1,20 @@
+<button type="button" class="kitchen-notice guest-invite" data-open="guestItems">
+  {{ icon('import') }} Save your guest items {{ icon('chevron-right') }}
+</button>
+{% call sheet('guestItems','Keep your guest items?') %}
+  <p class="muted">Add to your kitchen without replacing anything. People you share this kitchen with can see added items. Chats stay private.</p>
+  <form class="form-stack" method="post" action="/guest/save">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <div class="ios-grouped-list">
+      {% for value, option in guest_items.items() %}
+      <label class="check guest-option"><input type="checkbox" name="items" value="{{ value }}" checked>{{ option.label }} <span>{{ option.count }}</span></label>
+      {% endfor %}
+    </div>
+    <p class="muted">Unchecked items will be discarded. Save before signing out or the temporary kitchen expires.</p>
+    <button class="button primary" name="action" value="keep">Save selected items</button>
+  </form>
+  <form method="post" action="/guest/save" data-confirm="Discard all guest items? Your saved kitchen will stay as it is.">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <button class="button danger" name="action" value="discard">Discard guest items</button>
+  </form>
+{% endcall %}

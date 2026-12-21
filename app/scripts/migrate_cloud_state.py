@@ -1,7 +1,7 @@
 """One-time legacy state migration. Run only during the read-only release window.
 
 Uses the same bucket and Firestore database as the app. Existing database
-documents are never overwritten. A private copy of all original objects is
+documents are never overwritten. A private copy of eligible legacy objects is
 created first. Content checks compare digests without printing user data.
 """
 import argparse
@@ -13,15 +13,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from app.core import document_store
+from app.scripts.transfer_policy import eligible
 
 def migrate(project,bucket_name,credentials=None):
+    if document_store.BETA or os.getenv('ARBY_PREVIEW_CHANNEL'):
+        raise ValueError('Legacy migration is disabled in the isolated beta.')
     from google.cloud import storage,firestore
     os.environ['ARBY_DATABASE']='firestore'
     database=firestore.Client(project=project,database='arby',credentials=credentials)
     document_store.client=lambda:database
     bucket=storage.Client(project=project,credentials=credentials).bucket(bucket_name)
     prefix='.release-backups/'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'/'
-    objects=[b for b in bucket.list_blobs() if not b.name.startswith(('.release-backups/','.arby-locks/')) and not b.name.endswith('/')]
+    objects=[b for b in bucket.list_blobs() if eligible(b.name)]
     for blob in objects:
         bucket.copy_blob(blob,bucket,prefix+blob.name,if_generation_match=0,if_source_generation_match=blob.generation,timeout=60)
     count=0

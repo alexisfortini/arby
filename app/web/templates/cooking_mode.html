@@ -1,290 +1,71 @@
-{% extends "base.html" %}
-
+{% extends 'base.html' %}
+{% block title %}Cook · Arby{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/cook.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
-<div class="max-w-5xl mx-auto pb-12" x-data='{
-    focusMode: false,
-    selectedMealId: {{ request.args.get('meal', '') | tojson }},
-    checkedIngredients: {{ cooking_ingredients | tojson }},
-    checkedSteps: {{ cooking_steps | tojson }},
-    upcoming: {{ upcoming_meals | tojson | safe if upcoming_meals else "[]" }},
-    
-    init() {
-        if (!this.selectedMealId && this.upcoming.length > 0) {
-            const firstActive = this.upcoming.find(m => !m.completed);
-            if (firstActive) {
-                this.selectedMealId = `${firstActive.date}-${firstActive.meal_type}`;
-            } else {
-                this.selectedMealId = `${this.upcoming[0].date}-${this.upcoming[0].meal_type}`;
-            }
-        }
-    },
-
-    get activeMeal() {
-        return this.upcoming.find(m => `${m.date}-${m.meal_type}` === this.selectedMealId) || this.upcoming[0];
-    }
-}'>
-
-    <!-- Left-aligned iOS Large Title -->
-    <div class="mb-4">
-        <h1 class="ios-large-title">Cooking Mode</h1>
-        <p class="text-xs text-slate-500 mt-1">Step-by-step cooking with saved checklists and screen wake lock</p>
+<div id="cookingPage" class="compact-page" data-instant="{{ 'yes' if instant else 'no' }}">
+  <div id="cookBlank" class="empty-line" hidden>
+    <span class="food-symbol">{{ icon('cooking-pot') }}</span>
+    <h1 class="ios-large-title">Ready to cook?</h1>
+    <p>Choose a recipe or any item on your plan to start.</p>
+    <div class="actions"><a class="button primary" href="/library">Browse recipes</a><a href="/calendar" class="text-action">See plan</a></div>
+    <button class="text-action" type="button" data-open="timerSheet" id="standaloneTimer">{{ icon('timer') }} <span>Kitchen timers</span></button>
+  </div>
+  <div id="cookWork" hidden>
+    <div class="actions spread cook-top">
+      <a href="/calendar" class="text-action" id="cookBack">{{ icon('chevron-left') }} <span>Plan</span></a>
+      <div class="actions">
+        <button type="button" class="text-action" id="stayAwake" aria-pressed="false">{{ icon('sun') }} <span>Stay awake</span></button>
+        <button type="button" class="text-action" id="cookClock" data-open="timerSheet">{{ icon('timer') }} <span>Timers</span></button>
+      </div>
     </div>
-
-    {% include 'active_plan_nav.html' %}
-
-    {% if not upcoming_meals %}
-    <!-- Empty State -->
-    <div class="ios-grouped-list p-10 text-center my-6">
-        <div class="empty-state-icon">
-            <i data-lucide="chef-hat"></i>
-        </div>
-        <h2 class="text-lg font-bold text-slate-900 mb-1.5">No Upcoming Meals to Cook</h2>
-        <p class="text-xs text-slate-500 max-w-md mx-auto mb-5">
-            You don't have any scheduled upcoming meals in your calendar. Pick a meal slot to get cooking!
-        </p>
-        <a href="/calendar" class="arby-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold rounded-full min-h-[44px]">
-            <span>Schedule on Calendar</span>
-            <i data-lucide="chevron-right" class="w-4 h-4"></i>
-        </a>
-    </div>
-    {% else %}
-
-    <!-- Meal Selector Horizontal Scroller -->
-    <div class="ios-scroller mb-4 pb-1">
-        <template x-for="m in upcoming" :key="m.date + '-' + m.meal_type">
-            <button type="button" @click="selectedMealId = m.date + '-' + m.meal_type"
-                class="px-3.5 py-2 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 min-h-[40px]"
-                :class="selectedMealId === (m.date + '-' + m.meal_type) 
-                    ? 'bg-orange-600 text-white' 
-                    : (m.completed ? 'bg-stone-100 text-stone-400 line-through' : 'bg-white text-slate-800')">
-                <span class="uppercase text-[10px] px-1.5 py-0.5 rounded-full"
-                    :class="selectedMealId === (m.date + '-' + m.meal_type) ? 'bg-white/20 text-white' : 'bg-stone-100 text-stone-500'"
-                    x-text="m.meal_type.slice(0, 3)"></span>
-                <span x-text="m.name" class="truncate max-w-[140px]"></span>
-                <template x-if="m.completed">
-                    <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-500"></i>
-                </template>
-            </button>
-        </template>
-    </div>
-
-    <!-- Controls Toolbar -->
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <button type="button" onclick="toggleScreenWakeLock()" id="wakeLockBtn"
-            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-white text-slate-700 min-h-[40px]">
-            <i data-lucide="sun" id="wakeLockIcon" class="w-4 h-4 text-slate-400"></i>
-            <span id="wakeLockLabel">Keep Screen Awake</span>
-        </button>
-
-        <div class="ios-segmented">
-            <button type="button" @click="focusMode = false" :class="!focusMode ? 'is-active' : ''">
-                <i data-lucide="list" class="w-3.5 h-3.5"></i>
-                <span>All Steps</span>
-            </button>
-            <button type="button" @click="focusMode = true" :class="focusMode ? 'is-active' : ''">
-                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
-                <span>Focus Mode</span>
-            </button>
-        </div>
-    </div>
-
-    <!-- Selected Active Meal -->
-    <template x-if="activeMeal">
-        <div class="space-y-6"
-            x-data='{
-                currentStep: 0,
-                init() { this.$watch("selectedMealId", () => this.currentStep = 0); },
-                get steps() { return activeMeal.instructions || []; }
-            }'>
-            
-            <!-- Meal Header Summary -->
-            <div class="ios-grouped-list p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div class="flex items-start gap-4 flex-1 min-w-0">
-                    <template x-if="activeMeal.image_url">
-                        <img :src="activeMeal.image_url" :alt="activeMeal.name" class="w-16 h-16 rounded-2xl object-cover flex-shrink-0">
-                    </template>
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1 flex-wrap">
-                            <span class="px-2.5 py-0.5 bg-orange-50 text-orange-700 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                                x-text="activeMeal.meal_type"></span>
-                            <span class="text-xs font-medium text-slate-500"
-                                x-text="(activeMeal.day_name || '') + ' · ' + (activeMeal.date || '')"></span>
-                            <template x-if="activeMeal.source === 'library'">
-                                <span class="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-semibold">Cookbook</span>
-                            </template>
-                        </div>
-                        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight" x-text="activeMeal.name"></h2>
-                    </div>
-                </div>
-
-                <button type="button" @click="toggleMealDone(activeMeal)"
-                    class="px-4 py-2.5 rounded-full text-xs font-semibold transition flex items-center gap-2 min-h-[42px]"
-                    :class="activeMeal.completed ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700'">
-                    <i data-lucide="check-circle" class="w-4 h-4"></i>
-                    <span x-text="activeMeal.completed ? 'Cooked ✓' : 'Mark as Cooked'"></span>
-                </button>
-            </div>
-
-            <!-- Ingredients Checklist (Single Inset Grouped Section) -->
-            <section>
-                <div class="flex items-center justify-between px-4 pb-2">
-                    <h3 class="ios-section-header p-0">Ingredients Required</h3>
-                    <span class="text-[11px] font-semibold text-slate-400" x-text="(activeMeal.ingredients || []).length + ' items'"></span>
-                </div>
-
-                <div class="ios-grouped-list">
-                    <template x-for="(ing, idx) in activeMeal.ingredients" :key="idx">
-                        <label class="ios-row ios-row-interactive cursor-pointer">
-                            <div class="flex items-center gap-3 min-w-0 flex-1">
-                                <input type="checkbox" :checked="checkedIngredients.includes(activeMeal.ingredient_keys[idx])"
-                                    @change="saveCookingCheck($event, activeMeal.ingredient_keys[idx], checkedIngredients, false)"
-                                    class="w-5 h-5 rounded-md border-stone-300 text-orange-600 flex-shrink-0">
-                                <span class="text-[15px] font-medium text-slate-900" x-text="ing"></span>
-                            </div>
-                        </label>
-                    </template>
-                </div>
-            </section>
-
-            <!-- VIEW A: Focus Mode (Giant Text) -->
-            <section x-show="focusMode" class="ios-grouped-list p-5 sm:p-8 space-y-5">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold uppercase tracking-wider text-orange-600"
-                        x-text="'Step ' + (currentStep + 1) + ' of ' + steps.length"></span>
-                    
-                    <div class="w-32 h-2 bg-stone-200 rounded-full overflow-hidden">
-                        <div class="h-full bg-orange-600 rounded-full transition-all duration-300"
-                            :style="'width: ' + (((currentStep + 1) / Math.max(1, steps.length)) * 100) + '%'"></div>
-                    </div>
-                </div>
-
-                <div class="py-4 min-h-[120px] flex items-center">
-                    <p class="text-xl sm:text-2xl font-bold leading-relaxed text-slate-900"
-                        x-text="steps[currentStep] || 'No instructions provided.'"></p>
-                </div>
-
-                <div class="flex items-center justify-between gap-3 pt-2 border-t border-stone-200/60">
-                    <button type="button" @click="currentStep = Math.max(0, currentStep - 1)"
-                        :disabled="currentStep === 0"
-                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-stone-100 text-slate-800 disabled:opacity-30 min-h-[46px]">
-                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
-                        <span>Previous</span>
-                    </button>
-
-                    <button type="button" @click="currentStep = Math.min(steps.length - 1, currentStep + 1)"
-                        :disabled="currentStep >= steps.length - 1"
-                        class="arby-primary inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold disabled:opacity-30 min-h-[46px]">
-                        <span>Next Step</span>
-                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                    </button>
-                </div>
-            </section>
-
-            <!-- VIEW B: All Steps Overview (Inset Grouped Section) -->
-            <section x-show="!focusMode">
-                <h3 class="ios-section-header">Step-by-Step Instructions</h3>
-                <div class="ios-grouped-list">
-                    <template x-for="(step, sIdx) in steps" :key="sIdx">
-                        <label class="ios-row ios-row-interactive cursor-pointer items-start">
-                            <div class="flex items-start gap-3.5 flex-1">
-                                <span class="w-7 h-7 rounded-full bg-orange-50 text-orange-600 font-bold text-xs flex items-center justify-center flex-shrink-0 mt-0.5"
-                                    x-text="sIdx + 1"></span>
-                                <input type="checkbox" :checked="checkedSteps.includes(activeMeal.step_keys[sIdx])"
-                                    @change="saveCookingCheck($event, activeMeal.step_keys[sIdx], checkedSteps, true)"
-                                    class="mt-1.5 w-5 h-5 flex-shrink-0">
-                                <span class="text-[15px] leading-relaxed text-slate-900" x-text="step"></span>
-                            </div>
-                        </label>
-                    </template>
-                </div>
-
-                <div class="mt-6 flex justify-end">
-                    <button type="button" @click="toggleMealDone(activeMeal)"
-                        class="px-6 py-3 bg-emerald-600 text-white font-semibold text-sm rounded-full flex items-center gap-2 min-h-[46px]">
-                        <i data-lucide="check" class="w-4 h-4"></i>
-                        <span>Done with this meal</span>
-                    </button>
-                </div>
-            </section>
-
-        </div>
-    </template>
+    {% if upcoming_meals|length > 1 %}
+      <select aria-label="Choose a meal" id="switchMeal">{% for meal in upcoming_meals %}<option value="{{ loop.index0 }}">{{ meal.date_formatted }} · {{ meal.name }}</option>{% endfor %}</select>
     {% endif %}
-
+    <h1 class="ios-large-title" id="cookTitle"></h1>
+    <p class="muted" id="cookMeta"></p>
+    <div class="ios-scroller" id="timerTray" role="group" aria-label="Kitchen timers" hidden></div>
+    <div class="segments" id="cookTabs" role="group" aria-label="Cooking view">
+      <button type="button" data-view="step" aria-pressed="true">Step by step</button>
+      <button type="button" data-view="all" aria-pressed="false">Overview</button>
+    </div>
+    <section class="panel stack" id="focusStep">
+      <div class="actions spread"><span class="dish-category" id="stepCounter"></span><button type="button" id="showIngredients" class="text-action" data-open="ingredientsSheet">{{ icon('list-checks') }} Ingredients</button></div>
+      <progress id="stepProgress" value="0" max="1" aria-label="Steps completed"></progress>
+      <p id="currentStep" aria-live="polite"></p>
+      <div id="stepTimers" class="actions" aria-label="Timers for this step" role="group" hidden></div>
+      <div class="actions spread" id="stepActions">
+        <button type="button" class="button soft" id="prevStep">{{ icon('chevron-left') }} Back</button>
+        <button type="button" class="button primary" id="nextStep">Next {{ icon('arrow-right') }}</button>
+      </div>
+      <div class="cook-audio" role="group" aria-label="Cooking audio">
+        <button type="button" class="text-action" id="readStep" aria-pressed="false">{{ icon('audio-lines') }} <span>Read aloud</span></button>
+        <button type="button" class="text-action" id="listenStep" aria-pressed="false">{{ icon('mic') }} <span>Hands-free</span></button>
+      </div>
+      <p class="caption" role="status" id="cookAudioStatus"></p>
+    </section>
+    <div id="cookOverview" class="split">
+      <section><div class="section-head"><h2>Ingredients</h2></div><div id="checkIngredients" class="ios-grouped-list"></div></section>
+      <section><div class="section-head"><h2>Steps</h2></div><div id="checkSteps" class="ios-grouped-list"></div></section>
+    </div>
+    <div class="recipe-notes" id="cookNotes" hidden><h2>Notes</h2><p></p></div>
+    <div class="actions spread cook-foot">
+      <a id="cookEditor" class="text-action" href="/library">{{ icon('pencil') }} Edit details</a>
+      <button type="button" id="finishMeal" class="button green"></button>
+    </div>
+    <p class="status" id="cookStatus" role="status"></p>
+  </div>
 </div>
-
-<script>
-    async function saveCookingCheck(event, id, collection, step) {
-        const field = event.target;
-        field.disabled = true;
-        window.triggerHaptic?.('light');
-        try {
-            const response = await fetch(step ? '/api/plan/cook/toggle_step' : '/api/plan/cook/toggle_ingredient', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(step ? {step_id:id} : {item_id:id})});
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.message || 'Could not save cooking progress.');
-            const checked = step ? data.completed : data.checked;
-            const index = collection.indexOf(id);
-            if (checked && index < 0) collection.push(id);
-            if (!checked && index >= 0) collection.splice(index, 1);
-            field.checked = checked;
-        } catch (error) { field.checked = !field.checked; window.showToast(error.message, 'error'); }
-        finally { field.disabled = false; }
-    }
-
-    function toggleMealDone(meal) {
-        const newCompleted = !meal.completed;
-        fetch('/api/calendar/meal/complete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ date: meal.date, meal_type: meal.meal_type, completed: newCompleted })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                meal.completed = newCompleted;
-                window.triggerHaptic?.('light');
-                window.location.reload();
-            }
-        })
-        .catch(() => window.showToast('Could not update this meal. Please try again.', 'error'));
-    }
-
-    let screenWakeLock = null;
-    async function toggleScreenWakeLock() {
-        const btn = document.getElementById('wakeLockBtn');
-        const icon = document.getElementById('wakeLockIcon');
-        const label = document.getElementById('wakeLockLabel');
-
-        if (!('wakeLock' in navigator)) {
-            if (window.showToast) window.showToast("Wake lock not supported on this device", "info");
-            return;
-        }
-
-        if (screenWakeLock) {
-            await screenWakeLock.release();
-            screenWakeLock = null;
-            btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-white text-slate-700 min-h-[40px]";
-            icon?.setAttribute('class', "w-4 h-4 text-slate-400");
-            label.innerText = "Keep Screen Awake";
-            window.triggerHaptic?.('light');
-        } else {
-            try {
-                screenWakeLock = await navigator.wakeLock.request('screen');
-                screenWakeLock.addEventListener('release', () => {
-                    screenWakeLock = null;
-                    btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-white text-slate-700 min-h-[40px]";
-                    icon?.setAttribute('class', "w-4 h-4 text-slate-400");
-                    label.innerText = "Keep Screen Awake";
-                });
-                btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors bg-orange-600 text-white min-h-[40px]";
-                icon?.setAttribute('class', "w-4 h-4 text-white");
-                label.innerText = "Screen Awake On";
-                window.triggerHaptic?.('light');
-            } catch (err) {
-                console.error(err);
-                if (window.showToast) window.showToast("Failed to lock screen: " + err.message, "error");
-            }
-        }
-    }
-</script>
+{% call sheet('ingredientsSheet','Ingredients') %}<div id="allIngredients" class="ios-grouped-list"></div>{% endcall %}
+{% call sheet('voiceSheet','Hands-free cooking') %}
+  <p>Say “next”, “back”, “repeat” or “read ingredients”. Try “set a timer for five minutes called pasta” or “stop listening”. Tap to log when you finish.</p>
+  <p class="caption">Your browser may send audio to its speech service. Arby uses commands on this page only. Listening stops when you leave the page or switch tabs.</p>
+  <button type="button" class="button primary" id="startListening">{{ icon('mic') }} Start listening</button>
+{% endcall %}
+{% include 'timer_sheet.html' %}
+<script id="cookingData" type="application/json">{{ {'meals':upcoming_meals,'steps':cooking_steps,'ingredients':cooking_ingredients,'recipe':instant_recipe|default(none)}|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+  <script defer src="/static/cook-voice.js?v={{ asset_version }}"></script>
+  <script defer src="/static/cook-timers.js?v={{ asset_version }}"></script>
+  <script defer src="/static/cook.js?v={{ asset_version }}"></script>
 {% endblock %}

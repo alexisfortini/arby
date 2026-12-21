@@ -1,4 +1,5 @@
 """Portable kitchen snapshots exclude account, provider, and mail credentials."""
+import copy
 import hashlib
 import json
 import os
@@ -6,6 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from app.core.storage import read_json, write_json, read_text, write_text, file_lock
 from app.core.cookbook_manager import Recipe
+from app.core.calendar_manager import CalendarManager
 
 FILES = {'cookbook.json':list,'inventory.json':list,'calendar.json':dict,'history.json':list,'custom_groceries.json':list,
          'recipe_revisions.json':dict,'recipe_trash.json':list,'kitchen_progress.json':dict,'schedule_config.json':dict,'plan_templates.json':list,'blacklist.json':list}
@@ -29,10 +31,27 @@ def create(agent,label='Manual backup',daily=False):
         write_json(path,rows)
         return item
 
+def _validate_day(day, meals):
+    CalendarManager.validate_date(day)
+    if not isinstance(meals, dict):
+        raise ValueError('Invalid calendar day in backup.')
+    for key, meal in meals.items():
+        CalendarManager.validate_slot(day, key)
+        if isinstance(meal, str):
+            meals[key] = meal = {'name': meal}
+        if not isinstance(meal, dict):
+            raise ValueError('The backup contains an invalid entry.')
+        CalendarManager.check_timing(meal)
+        Recipe.model_validate({**meal, 'id': 'meal'})
+        for field in ('completed', 'is_leftover'):
+            if field in meal and type(meal[field]) is not bool:
+                raise ValueError('The backup contains invalid meal details.')
+
+
 def validate(payload):
     if not isinstance(payload,dict) or payload.get('format') not in ('arby-kitchen-v1','arby-kitchen-v2') or not isinstance(payload.get('data'),dict):
         raise ValueError('Choose an Arby kitchen export or backup JSON file.')
-    data={k:v for k,v in payload['data'].items() if k in FILES or k=='ideas.txt'}
+    data={k:copy.deepcopy(v) for k,v in payload['data'].items() if k in FILES or k=='ideas.txt'}
     if not data: raise ValueError('This backup has no kitchen data.')
     for name,content in data.items():
         if name=='ideas.txt':
@@ -49,33 +68,46 @@ def validate(payload):
         import math
         validated=[]
         for item in data['inventory.json']:
+            if not isinstance(item, dict) or not isinstance(item.get('id', ''), str):
+                raise ValueError('Invalid pantry item in backup.')
             row={**item,**Ingredient.model_validate(item).model_dump()}
             if not math.isfinite(row['quantity']) or row['quantity']<0 or not row['item'].strip(): raise ValueError('Invalid pantry quantity or name.')
             row['id']=str(uuid.UUID(row['id'])) if row.get('id') else str(uuid.uuid4())
             validated.append(row)
         data['inventory.json']=validated
-    if 'calendar.json' in data:
-        from datetime import date
-        import re
-        for day,meals in data['calendar.json'].items():
-            date.fromisoformat(day)
-            if not isinstance(meals,dict): raise ValueError('Invalid calendar day in backup.')
-            for slot,meal in meals.items():
-                if not re.fullmatch(r'[a-z][a-z0-9 _-]{0,29}',slot) or not isinstance(meal,dict): raise ValueError('Invalid meal slot in backup.')
-                Recipe.model_validate({'id':'meal',**meal})
+    for day, meals in data.get('calendar.json', {}).items():
+        _validate_day(day, meals)
+    for template in data.get('plan_templates.json', []):
+        if (not isinstance(template, dict) or not isinstance(template.get('id'), str)
+                or not isinstance(template.get('name'), str) or not isinstance(template.get('days'), list)
+                or len(template['days']) != 7):
+            raise ValueError('The backup contains an invalid weekly template.')
+        for meals in template['days']:
+            _validate_day('2000-01-01', meals)
     if 'schedule_config.json' in data:
-        config=data['schedule_config.json']
-        slots=config.get('meal_slots',['breakfast','lunch','dinner','snack'])
-        import re
-        if not isinstance(slots,list) or not 1<=len(slots)<=12 or len(set(slots))!=len(slots) or any(not isinstance(s,str) or not re.fullmatch(r'[a-z][a-z0-9 _-]{0,29}',s) for s in slots):
-            raise ValueError('The backup contains invalid meal slots.')
-        if not isinstance(config.get('schedule',{}),dict): raise ValueError('The backup contains an invalid schedule.')
-        config['duration_days']=max(1,min(7,int(config.get('duration_days',4))))
+        config = data['schedule_config.json']
+        if 'meal_slots' in config:
+            CalendarManager.validate_shortcuts(config['meal_slots'])
+        schedule = config.get('schedule', {})
+        if not isinstance(schedule, dict) or any(
+            not isinstance(values, dict) or any(type(v) is not bool for v in values.values())
+            for values in schedule.values()
+        ):
+            raise ValueError('The backup contains an invalid schedule.')
+        if 'run_time' in config:
+            CalendarManager.check_timing({'time': config['run_time']})
+        if 'duration_days' in config:
+            days = config['duration_days']
+            if not str(days).isdigit() or not 1 <= int(days) <= 90:
+                raise ValueError('The backup contains an invalid planning horizon.')
+            config['duration_days'] = int(days)
     if 'history.json' in data:
         if any(not isinstance(row,dict) or not isinstance(row.get('meals',[]),list) or any(not isinstance(meal,dict) for meal in row.get('meals',[])) for row in data['history.json']):
             raise ValueError('The backup contains invalid meal history.')
     if 'custom_groceries.json' in data:
-        if any(not isinstance(row,dict) or not isinstance(row.get('name'),str) or not row.get('id') for row in data['custom_groceries.json']):
+        if any(not isinstance(row,dict) or not isinstance(row.get('name'),str) or not row.get('name','').strip()
+               or not isinstance(row.get('id'),str) or not row.get('id') or not isinstance(row.get('category',''),str)
+               or type(row.get('checked',False)) is not bool for row in data['custom_groceries.json']):
             raise ValueError('The backup contains invalid shopping items.')
     return data
 
@@ -87,11 +119,8 @@ def restore(agent,data):
             path=os.path.join(agent.user_state_dir,name)
             if name=='ideas.txt': write_text(path,content)
             else: write_json(path,content)
-        config=agent.calendar_manager.load_config()
-        used={slot for meals in agent.calendar_manager.load_calendar().values() for slot in meals}
-        slots=list(config.get('meal_slots',['breakfast','lunch','dinner','snack']))
-        slots.extend(sorted(used-set(slots)))
-        if len(slots)>12: raise ValueError('This restore would require more than 12 meal slots.')
-        config['meal_slots']=slots
-        agent.calendar_manager.save_config(config)
-        write_json(os.path.join(agent.user_state_dir,'workspace_undo.json'),None)
+        # Entries and schedule labels are independent. Never add hidden UUIDs
+        # or retired labels to the user's quick picks when restoring a backup.
+        kitchen_id = os.path.basename(agent.user_state_dir)
+        write_json(os.path.join(agent.personal_state_dir, 'last_edit_' + kitchen_id + '.json'), {})
+        write_json(os.path.join(agent.user_state_dir, 'workspace_undo.json'), None)

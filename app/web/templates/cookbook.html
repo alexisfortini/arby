@@ -1,498 +1,153 @@
-{% extends "base.html" %}
-
+{% extends 'base.html' %}
+{% from 'ui.html' import page, inspiration, meta %}
+{% block title %}Recipes · Arby{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/cookbook-import.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
-<div class="mb-4">
-    <h1 class="ios-large-title">Cookbook Library</h1>
-    <p class="text-xs text-slate-500 mt-1">Browse, organize, and import your saved recipes</p>
-</div>
-
-<div class="ios-scroller mb-5 pb-1">
-    <a class="workspace-button rounded-full" href="/library/import-review"><i data-lucide="plus-circle" class="w-4 h-4"></i>Import</a>
-    <a class="workspace-button rounded-full" href="/library/trash"><i data-lucide="trash-2" class="w-4 h-4"></i>Recently deleted</a>
-    <a class="workspace-button rounded-full" href="/settings?tab=data"><i data-lucide="folder" class="w-4 h-4"></i>Import / export</a>
-    <a class="workspace-button rounded-full" href="/library/ignored"><i data-lucide="eye-off" class="w-4 h-4"></i>Ignored files</a>
-</div>
-
-<div class="flex flex-wrap justify-between items-center mb-5 gap-3">
-    <div class="ios-segmented">
-        <button type="button" onclick="setView('grid')" id="gridBtn" aria-label="Grid view" title="Grid view">
-            <i data-lucide="layers" class="w-4 h-4"></i><span>Grid</span>
-        </button>
-        <button type="button" onclick="setView('list')" id="listBtn" aria-label="List view" title="List view">
-            <i data-lucide="list" class="w-4 h-4"></i><span>List</span>
-        </button>
+<div id="libraryPage">
+  {% call page('Recipes') %}
+    {% if kitchen_role != 'viewer' %}
+      <button type="button" class="round primary" data-open="addRecipeMenu" aria-label="Add recipe">{{ icon('plus') }}</button>
+    {% endif %}
+    <button type="button" class="round outline-btn" data-open="libraryMenu" aria-label="Recipe options">{{ icon('ellipsis') }}</button>
+  {% endcall %}
+  <div class="collection-tools">
+    <label class="search-wrap">{{ icon('search') }}<input type="search" id="recipeSearch" name="q" aria-label="Search recipes" placeholder="Search recipes…" autocomplete="off" value="{{ request.args.get('q','') }}"></label>
+    <button type="button" class="round outline-btn" aria-label="Filter and sort recipes" data-open="recipeFilters">{{ icon('sliders-horizontal') }}</button>
+    <button type="button" class="round quiet" id="viewLibrary" aria-label="List view">{{ icon('list') }}</button>
+  </div>
+  <div class="collection-title actions spread" id="libraryCount">
+    <h2 role="status">{{ recipes|length }} saved</h2>
+    <div class="actions">
+      <button class="text-action" type="button" id="clearRecipeSearch" hidden>Clear filters</button>
+      <button class="text-action" type="button" id="selectRecipes" {% if not recipes %}hidden{% endif %}>Select</button>
     </div>
-
-    <div class="flex flex-wrap gap-2">
-        <button type="button" onclick="startSync()" id="syncBtn"
-            class="bg-blue-50 text-blue-600 px-4 py-2 rounded-full text-xs font-semibold transition whitespace-nowrap flex items-center gap-1.5 min-h-[40px]">
-            <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span>Sync PDFs</span>
-        </button>
-
-        <a href="/library/add"
-            class="arby-primary px-4 py-2 rounded-full text-xs font-semibold transition whitespace-nowrap inline-flex items-center gap-1.5 min-h-[40px]">
-            <i data-lucide="plus" class="w-4 h-4"></i> <span>Add Recipe</span>
+  </div>
+  <div class="selection-tools actions" id="bulkTools" hidden>
+    <button class="text-action" type="button" id="selectAll">Select all</button>
+    <strong id="selectedRecipes" role="status">0 selected</strong>
+    <button type="button" aria-label="Export selected recipes" class="round ghost" id="exportSelected" disabled>{{ icon('download') }}</button>
+    <button type="button" aria-label="Edit selected recipes" class="round ghost" data-open="batchRecipes" disabled>{{ icon('pencil') }}</button>
+    <button type="button" aria-label="Delete selected recipes" class="round ghost danger" id="deleteRecipes" disabled>{{ icon('trash-2') }}</button>
+  </div>
+  <div class="food-grid" id="myRecipes" data-default-view="list">
+    {% for r in recipes|reverse %}
+      <article class="food-card library-recipe" data-id="{{ r.id }}" data-pdf="{{ 1 if r.id in pdf_ids else 0 }}" data-name="{{ r.name }}" data-category="{{ r.category }}" data-protein="{{ r.protein }}" data-rating="{{ r.rating|default(0) }}" data-search="{{ [r.name, r.category, r.protein, (r.ingredients|default([])|join(' ')), (r.tags|default([])|join(' ')), r.notes|default('')]|join(' ') }}" data-order="{{ loop.index }}">
+        <a class="photo-link" href="/library/view/{{ r.id }}">
+          {% set photo = r.image_url|recipe_photo %}
+          {% if photo %}<div class="cover">
+            <img src="{{ photo }}" alt="" loading="lazy" width="672" height="448" referrerpolicy="no-referrer">
+          </div>{% endif %}
+          <div><h3>{{ r.name }}</h3>{{ meta(r) }}
+            {% if r.id in pdf_ids %}<span class="recipe-origin">{{ icon('file-text') }} PDF</span>{% endif %}
+            {% if r.rating %}<span class="recipe-score">{{ icon('star') }} {{ r.rating }}</span>{% endif %}
+          </div>
         </a>
-    </div>
-</div>
-
-<!-- Progress Bar (Hidden by default) -->
-<div id="syncProgressContainer"
-    class="hidden mb-8 bg-white p-4 rounded-xl border border-blue-100 shadow-sm animate-pulse">
-    <div class="flex justify-between items-center mb-2">
-        <span id="syncStatusText" class="text-sm font-bold text-blue-600">Starting Sync...</span>
-        <span id="syncPercent" class="text-xs font-mono text-blue-400">0%</span>
-    </div>
-    <div class="w-full bg-slate-100 rounded-full h-2.5">
-        <div id="syncBar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
-    </div>
-</div>
-
-<!-- Search & Filter -->
-<form method="GET" class="mb-5">
-    <div class="flex flex-col md:flex-row gap-2.5">
-        <div class="relative flex-grow">
-            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <i data-lucide="search" class="w-4 h-4"></i>
-            </span>
-            <input type="search" name="q" aria-label="Search recipes" placeholder="Search recipes or ingredients…"
-                value="{{ request.args.get('q', '') }}"
-                class="ios-search w-full pl-10 pr-4 py-2">
-        </div>
-
-        <select name="category" aria-label="Filter recipes by category" onchange="this.form.submit()"
-            class="bg-white rounded-xl px-4 py-2 text-xs font-semibold min-w-[150px] min-h-[40px]">
-            <option value="">All Categories</option>
-            {% for cat in categories %}
-            <option value="{{ cat }}" {% if request.args.get('category')==cat %}selected{% endif %}>{{ cat }}</option>
-            {% endfor %}
-        </select>
-
-        <select name="protein" aria-label="Filter recipes by protein" onchange="this.form.submit()"
-            class="bg-white rounded-xl px-4 py-2 text-xs font-semibold min-w-[150px] min-h-[40px]">
-            <option value="">All Proteins</option>
-            {% for prot in proteins %}
-            <option value="{{ prot }}" {% if request.args.get('protein')==prot %}selected{% endif %}>{{ prot }}</option>
-            {% endfor %}
-        </select>
-
-        {% if request.args.get('q') or request.args.get('category') or request.args.get('protein') %}
-        <a href="/library" aria-label="Clear search filters"
-            class="flex items-center justify-center bg-white text-slate-500 hover:text-red-500 px-3.5 rounded-xl transition min-h-[40px]">
-            <i data-lucide="x" class="w-4 h-4"></i>
-        </a>
-        {% endif %}
-    </div>
-</form>
-
-<script>
-    let pollInterval;
-
-    function startSync() {
-        const btn = document.getElementById('syncBtn');
-        const container = document.getElementById('syncProgressContainer');
-
-        // Change to Stop Button
-        btn.disabled = false;
-        btn.innerHTML = '<i data-lucide="square" class="w-4 h-4"></i> <span>Stop Sync</span>';
-        if (window.lucide) lucide.createIcons();
-        btn.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-blue-50', 'text-blue-600');
-        btn.classList.add('bg-red-50', 'text-red-600');
-        btn.onclick = cancelSync;
-
-        // Trigger Sync
-        fetch('/library/sync', { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
-                // Show progress bar
-                container.classList.remove('hidden');
-                // Start Polling
-                pollInterval = setInterval(checkStatus, 1000);
-            })
-            .catch(err => {
-                if (window.showToast) window.showToast("Error starting sync: " + err, "error");
-                resetUI();
-            });
-    }
-
-    function checkStatus() {
-        fetch('/library/sync/status')
-            .then(r => r.json())
-            .then(status => {
-                updateUI(status);
-
-                if (!status.is_syncing && status.percent >= 100) {
-                    clearInterval(pollInterval);
-                    setTimeout(() => location.reload(), 1000); // Reload to show new items
-                } else if (!status.is_syncing && status.message === 'Sync Stopped.') {
-                    clearInterval(pollInterval);
-                    setTimeout(() => resetUI(), 1000);
-                } else if (!status.is_syncing && status.percent === 0 && status.total === 0 && status.message !== 'Idle') {
-                    // Maybe errored or finished with 0 items?
-                    clearInterval(pollInterval);
-                    setTimeout(() => resetUI(), 2000);
-                }
-            });
-    }
-
-    function cancelSync() {
-        fetch('/library/sync/cancel', { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
-                const btn = document.getElementById('syncBtn');
-                btn.innerHTML = '<i data-lucide="square" class="w-4 h-4 animate-pulse"></i> <span>Stopping...</span>';
-                if (window.lucide) lucide.createIcons();
-            });
-    }
-
-    function updateUI(status) {
-        document.getElementById('syncStatusText').innerText = status.message || "Processing...";
-        document.getElementById('syncPercent').innerText = status.percent + "%";
-        document.getElementById('syncBar').style.width = status.percent + "%";
-    }
-
-    function resetUI() {
-        const btn = document.getElementById('syncBtn');
-        const container = document.getElementById('syncProgressContainer');
-
-        btn.disabled = false;
-        btn.innerHTML = '<i data-lucide="refresh-cw" class="w-4 h-4"></i> <span>Sync PDFs</span>';
-        if (window.lucide) lucide.createIcons();
-        btn.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-red-50', 'text-red-600');
-        btn.classList.add('bg-blue-50', 'text-blue-600');
-        btn.onclick = startSync;
-
-        container.classList.add('hidden');
-    }
-
-    // --- BATCH OPERATIONS ---
-
-    function updateSelection() {
-        const checkboxes = document.querySelectorAll('.recipe-checkbox:checked');
-        const count = checkboxes.length;
-        const bar = document.getElementById('batchBar');
-
-        document.getElementById('selectedCount').innerText = count;
-
-        if (count > 0) {
-            bar.classList.remove('hidden');
-            bar.classList.remove('translate-y-20');
-        } else {
-            bar.classList.add('hidden'); // Or translate-y
-        }
-    }
-
-    function clearSelection() {
-        document.querySelectorAll('.recipe-checkbox').forEach(cb => cb.checked = false);
-        updateSelection();
-    }
-
-    function getSelectedIds() {
-        return [...new Set(Array.from(document.querySelectorAll('.recipe-checkbox:checked')).map(cb => cb.value))];
-    }
-
-    function batchDelete() {
-        const ids = getSelectedIds();
-        if (!confirm(`Are you sure you want to delete ${ids.length} recipes?`)) return;
-
-        fetch('/library/batch/delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids: ids })
-        }).then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Could not save the change.'); location.reload(); }).catch(error => window.showToast(error.message, 'error'));
-    }
-
-    function openBatchEdit() {
-        const ids = getSelectedIds();
-        document.getElementById('batchEditCount').innerText = ids.length;
-        document.getElementById('batchEditModal').showModal();
-    }
-
-    function submitBatchEdit(e) {
-        e.preventDefault();
-        const formData = new FormData(e.target);
-        const updates = {};
-        if (formData.get('category')) updates.category = formData.get('category');
-        if (formData.get('protein')) updates.protein = formData.get('protein');
-
-        const ids = getSelectedIds();
-
-        fetch('/library/batch/edit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids: ids, updates: updates })
-        }).then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Could not save the change.'); location.reload(); }).catch(error => window.showToast(error.message, 'error'));
-    }
-</script>
-
-<script>
-    // --- VIEW TOGGLE LOGIC ---
-    function setView(view) {
-        const gridView = document.getElementById('gridView');
-        const listView = document.getElementById('listView');
-        const gridBtn = document.getElementById('gridBtn');
-        const listBtn = document.getElementById('listBtn');
-
-        if (view === 'grid') {
-            gridView.classList.remove('hidden');
-            listView.classList.add('hidden');
-            gridBtn.classList.add('is-active');
-            listBtn.classList.remove('is-active');
-        } else {
-            gridView.classList.add('hidden');
-            listView.classList.remove('hidden');
-            listBtn.classList.add('is-active');
-            gridBtn.classList.remove('is-active');
-        }
-        localStorage.setItem('cookbookView', view);
-    }
-
-    // Init View
-    document.addEventListener('DOMContentLoaded', () => {
-        const savedView = localStorage.getItem('cookbookView') || 'grid';
-        setView(savedView);
-    });
-
-    function rateRecipe(id, rating) {
-        // Optimistic UI update
-        const btns = document.querySelectorAll(`.star-btn-${id}`);
-        btns.forEach(btn => {
-            const val = parseInt(btn.dataset.val);
-            if (val <= rating) {
-                btn.classList.remove('text-slate-200');
-                btn.classList.add('text-yellow-400');
-                btn.innerText = '★';
-            } else {
-                btn.classList.remove('text-yellow-400');
-                btn.classList.add('text-slate-200');
-                btn.innerText = '☆';
-            }
-        });
-
-        fetch('/api/library/rate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: id, rating: rating })
-        }).catch(err => console.error('Error rating recipe:', err));
-    }
-</script>
-
-<!-- Batch Actions Bar (Floating Liquid Glass Pill above Tab Bar) -->
-<div id="batchBar"
-    style="bottom: calc(82px + env(safe-area-inset-bottom, 0px));"
-    class="fixed left-1/2 transform -translate-x-1/2 bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-xl z-50 flex items-center gap-5 hidden transition-all duration-300">
-    <div class="flex items-center gap-2">
-        <span class="font-bold text-base" id="selectedCount">0</span>
-        <span class="text-slate-300 text-xs font-medium">Selected</span>
-    </div>
-    <div class="h-5 w-px bg-slate-700"></div>
-    <div class="flex items-center gap-2">
-        <button type="button" onclick="openBatchEdit()"
-            class="hover:text-blue-400 font-semibold transition-colors text-xs flex items-center gap-1.5">
-            <i data-lucide="pencil" class="w-3.5 h-3.5"></i> <span>Edit</span>
-        </button>
-        <button type="button" onclick="batchDelete()"
-            class="hover:text-red-400 font-semibold transition-colors text-xs flex items-center gap-1.5 ml-2">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> <span>Delete</span>
-        </button>
-        <button type="button" onclick="clearSelection()" aria-label="Clear selection" class="hover:text-slate-300 font-medium transition-colors text-xs ml-2 p-1">
-            <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-    </div>
-</div>
-
-<!-- Batch Edit Sheet -->
-<dialog id="batchEditModal" closedby="any" aria-labelledby="batchEditTitle" class="rounded-3xl p-0 w-full max-w-md bg-transparent">
-    <div class="ios-sheet">
-        <div class="ios-sheet-grabber" aria-hidden="true"></div>
-        <div class="ios-sheet-toolbar">
-            <div class="ios-sheet-toolbar-left">
-                <button type="button" onclick="document.getElementById('batchEditModal').close()" data-sheet-close class="ios-sheet-btn">Cancel</button>
-            </div>
-            <h3 id="batchEditTitle" class="ios-sheet-toolbar-title">Edit Recipes</h3>
-            <div class="ios-sheet-toolbar-right">
-                <button type="submit" form="batchEditForm" class="ios-sheet-btn is-confirm">Update</button>
-            </div>
-        </div>
-        <div class="ios-sheet-body space-y-4">
-            <p class="text-xs text-slate-500">Updating <span id="batchEditCount" class="font-bold text-slate-800">0</span> selected recipes.</p>
-            <form id="batchEditForm" onsubmit="submitBatchEdit(event)" class="ios-grouped-list p-4 space-y-4">
-                <div>
-                    <label for="batchCategoryInput" class="block text-xs font-semibold text-slate-500 mb-1">New Category</label>
-                    <select id="batchCategoryInput" name="category"
-                        class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm">
-                        <option value="">(No Change)</option>
-                        {% for cat in categories %}
-                        <option value="{{ cat }}">{{ cat }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div>
-                    <label for="batchProteinInput" class="block text-xs font-semibold text-slate-500 mb-1">New Protein</label>
-                    <input id="batchProteinInput" type="text" name="protein" list="batch-protein-list" placeholder="(No Change)"
-                        class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm">
-                    <datalist id="batch-protein-list">
-                        {% for prot in proteins %}
-                        <option value="{{ prot }}">
-                        {% endfor %}
-                    </datalist>
-                </div>
-            </form>
-        </div>
-    </div>
-</dialog>
-
-<!-- Grid View -->
-<div id="gridView" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-    {% for recipe in recipes %}
-    <div
-        class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden hover:shadow-md transition group relative flex flex-col h-full">
-        <label class="absolute top-3 right-3 z-10 cursor-pointer">
-            <input type="checkbox"
-                class="recipe-checkbox w-4 h-4 rounded border-slate-300 text-green-600 focus:ring-green-500 shadow-sm transition-opacity opacity-0 group-hover:opacity-100 checked:opacity-100"
-                value="{{ recipe.id }}" onchange="updateSelection()">
-        </label>
-        {% if recipe.image_url %}
-        <div class="h-36 w-full overflow-hidden bg-stone-100 border-b border-stone-100 flex-shrink-0">
-            <img src="{{ recipe.image_url }}" alt="{{ recipe.name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-        </div>
-        {% endif %}
-        <div class="p-4 flex-grow flex flex-col justify-between"> <!-- Removed pl-10 -->
-            <div>
-                <div class="flex flex-wrap gap-1 mb-3">
-                    <span
-                        class="inline-block bg-slate-100 text-slate-600 text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider font-bold">
-                        {{ recipe.category }}
-                    </span>
-                    <span
-                        class="inline-block bg-blue-50 text-blue-600 text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider font-bold">
-                        {{ recipe.protein }}
-                    </span>
-                </div>
-
-                <!-- Rating Display -->
-                <div class="flex items-center gap-0.5 mb-2">
-                    {% for i in range(1, 6) %}
-                    <button onclick="rateRecipe('{{ recipe.id }}', {{ i }})"
-                        class="star-btn-{{ recipe.id }} text-base transition-colors {% if recipe.rating >= i %}text-yellow-400{% else %}text-slate-200{% endif %}"
-                        data-val="{{ i }}">
-                        {% if recipe.rating >= i %}★{% else %}☆{% endif %}
-                    </button>
-                    {% endfor %}
-                </div>
-
-                <h3 class="text-xl font-bold text-slate-800 mb-2 leading-tight tracking-tight">{{ recipe.name }}</h3>
-            </div>
-
-            <div class="flex justify-between items-center mt-4 pt-4 border-t border-slate-50">
-                <div>
-                    {% if recipe.source == 'pdf' %}
-                    <span
-                        class="inline-block bg-red-50 text-red-600 text-[10px] px-2 py-0.5 rounded-full font-bold whitespace-nowrap uppercase tracking-wider">
-                        PDF
-                    </span>
-                    {% elif recipe.source == 'chef' or recipe.source == 'arby' %}
-                    <span
-                        class="inline-block bg-amber-50 text-amber-600 text-[10px] px-2 py-0.5 rounded-full font-bold whitespace-nowrap uppercase tracking-wider">
-                        Chef's
-                    </span>
-                    {% elif recipe.source == 'user' or recipe.source == 'manual' %}
-                    <span
-                        class="inline-block bg-green-50 text-green-600 text-[10px] px-2 py-0.5 rounded-full font-bold whitespace-nowrap uppercase tracking-wider border border-green-100">
-                        User
-                    </span>
-                    {% endif %}
-                </div>
-                <a href="/library/view/{{ recipe.id }}"
-                    class="text-green-600 font-bold hover:text-green-700 text-sm flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    View Recipe →
-                </a>
-            </div>
-        </div>
-    </div>
-    {% else %}
-    <div class="library-empty glass col-span-full text-center py-12 text-slate-400">
-        <div class="empty-state-icon"><i data-lucide="book-open" aria-hidden="true"></i></div>
-        <p>No recipes found. Try syncing or adding one!</p>
-    </div>
+        <button class="round save-mark" type="button" aria-label="Plan {{ r.name }}" title="Add to plan" data-plan-recipe>{{ icon('calendar-plus') }}</button>
+        <label class="select-recipe" hidden><input type="checkbox" aria-label="Select {{ r.name }}"></label>
+      </article>
     {% endfor %}
-</div>
-
-<!-- List View (Inset Grouped) -->
-<div id="listView" class="hidden ios-grouped-list overflow-hidden">
-    <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm table-fixed">
-            <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
-                <tr>
-                    <th class="px-2 py-3 w-8 text-center">✓</th>
-                    <th class="px-2 py-3">Recipe Name</th>
-                    <th class="px-1 py-3 hidden md:table-cell w-20 text-center">Rating</th>
-                    <th class="px-1 py-3 hidden md:table-cell w-24 text-center">Category</th>
-                    <th class="px-1 py-3 hidden md:table-cell w-24 text-center">Protein</th>
-                    <th class="px-1 py-3 hidden sm:table-cell w-16 text-center">Source</th>
-                    <th class="px-2 py-3 text-right w-20">Actions</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                {% for recipe in recipes %}
-                <tr class="hover:bg-slate-50 transition-colors group">
-                    <td class="px-2 py-2 text-center">
-                        <input type="checkbox"
-                            class="recipe-checkbox w-4 h-4 rounded border-slate-300 text-green-600 focus:ring-green-500 shadow-sm cursor-pointer"
-                            value="{{ recipe.id }}" onchange="updateSelection()">
-                    </td>
-                    <td class="px-4 py-2 min-w-0">
-                        <div
-                            class="font-bold text-slate-800 text-sm leading-tight group-hover:whitespace-normal group-hover:overflow-visible truncate">
-                            {{ recipe.name }}</div>
-                        <!-- Mobile-only meta -->
-                        <div class="md:hidden flex flex-wrap gap-2 text-[10px] text-slate-400 mt-0.5">
-                            <span>{{ recipe.category }}</span>
-                            <span>•</span>
-                            <span>{{ recipe.protein }}</span>
-                        </div>
-                    </td>
-                    <td class="px-1 py-2 hidden md:table-cell text-center">
-                        <div class="flex items-center justify-center -space-x-1">
-                            {% for i in range(1, 6) %}
-                            <button onclick="rateRecipe('{{ recipe.id }}', {{ i }})"
-                                class="star-btn-{{ recipe.id }} text-sm transition-colors {% if recipe.rating >= i %}text-yellow-400{% else %}text-slate-200{% endif %}"
-                                data-val="{{ i }}">
-                                {% if recipe.rating >= i %}★{% else %}☆{% endif %}
-                            </button>
-                            {% endfor %}
-                        </div>
-                    </td>
-                    <td class="px-1 py-2 hidden md:table-cell text-center">
-                        <span
-                            class="bg-slate-100 text-slate-600 text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider whitespace-nowrap">{{
-                            recipe.category }}</span>
-                    </td>
-                    <td class="px-1 py-2 hidden md:table-cell text-center">
-                        <span
-                            class="bg-blue-50 text-blue-600 text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider whitespace-nowrap">{{
-                            recipe.protein }}</span>
-                    </td>
-                    <td class="px-1 py-2 hidden sm:table-cell text-center">
-                        {% if recipe.source == 'pdf' %}
-                        <span class="text-red-500 font-bold text-[9px] uppercase tracking-wider">PDF</span>
-                        {% elif recipe.source == 'chef' or recipe.source == 'arby' %}
-                        <span class="text-amber-600 font-bold text-[9px] uppercase tracking-wider">Chef</span>
-                        {% elif recipe.source == 'user' or recipe.source == 'manual' %}
-                        <span class="text-green-600 font-bold text-[9px] uppercase tracking-wider">User</span>
-                        {% endif %}
-                    </td>
-                    <td class="px-4 py-2 text-right">
-                        <a href="/library/view/{{ recipe.id }}"
-                            class="text-green-600 hover:text-green-700 transition-colors font-bold text-xs whitespace-nowrap">
-                            Details
-                        </a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+  </div>
+  <div class="empty-line" id="noRecipes" hidden>
+    <span class="food-symbol">{{ icon('search') }}</span>
+    <h2>No matching recipes</h2>
+    <button type="button" id="askSearch" class="button soft">{{ icon('sparkles') }} Ask Arby</button>
+  </div>
+  {% if not recipes %}
+    <div id="bookIntro" class="empty-line">
+      <span class="food-symbol">{{ icon('book-open') }}</span>
+      <h2>No saved recipes</h2>
+      {% if kitchen_role != 'viewer' %}<a href="/library/import-review?kind=file" class="text-action">{{ icon('file-up') }} Import a cookbook</a>{% endif %}
     </div>
+  {% endif %}
+  {% if picks and kitchen_role != 'viewer' %}
+    <details class="fold" id="starterCollection">
+      <summary>Starter recipes {{ icon('chevron-down') }}</summary>
+      {{ inspiration(picks, saved_picks, 'Browse', True) }}
+    </details>
+  {% endif %}
 </div>
-
+{% call sheet('addRecipeMenu', 'Add recipe') %}
+  <div class="ios-grouped-list">
+    {{ setting('/library/import-review?kind=text','Paste a recipe','clipboard-paste') }}
+    {{ setting('/library/import-review?kind=link','Import a link','link') }}
+    {{ setting('/library/import-review?kind=file','Import PDF','file-up') }}
+    {{ setting('/library/import-review?kind=photo','Scan a photo','camera') }}
+    {{ setting('/library/add','Write a recipe','pen-line') }}
+    {% if has_recipe_search %}<button class="menu-item" type="button" id="openCatalog">{{ icon('globe') }}<span>Search online</span>{{ icon('chevron-right') }}</button>{% endif %}
+  </div>
+{% endcall %}
+{% call sheet('libraryMenu', 'Recipe options') %}
+  <div class="ios-grouped-list">
+    {% if kitchen_role!='viewer' %}
+    <button class="menu-item" id="exportAll" type="button" {% if not recipes %}hidden{% endif %}>{{ icon('download') }} Export cookbook</button>
+    {% endif %}
+    {{ setting('/library/trash','Recently deleted','trash-2') }}
+    {% if not trial_mode %}
+      {{ setting('/settings?tab=data','Import & export kitchen','archive') }}
+      {{ setting('/library/ignored','Ignored PDF files','eye-off') }}
+    {% endif %}
+  </div>
+  {% if not trial_mode and kitchen_role=='owner' %}
+  <details class="fold"><summary>Sync PDF folder {{ icon('chevron-down') }}</summary>
+    <div class="stack tight">
+      <a class="button soft" href="/library/import-review?kind=file">{{ icon('file-up') }} Choose a PDF from this device</a>
+      {% if pdf_model.startswith('gemini-') %}
+      <p class="caption">Send new PDFs up to 10 MB each from the server’s recipe folder to Google ({{ pdf_model }}). Recipes are saved automatically. Your provider may charge per file.</p>
+      <button type="button" id="syncLibrary" class="button green">{{ icon('refresh-cw') }} Sync PDFs</button>
+      <progress value="0" max="100" id="syncProgress" aria-label="PDF import progress" hidden></progress>
+      <p class="status" role="status" id="syncStatus"></p>
+      {% else %}<p class="caption">Choose a Google model for imports to read files in your recipe folder.</p><a class="text-action" href="/settings?tab=connections">View connections {{ icon('arrow-right') }}</a>{% endif %}
+    </div>
+  </details>
+  {% endif %}
+{% endcall %}
+{% call sheet('exportCookbook','Export cookbook') %}
+  <form method="post" action="/library/cookbook/export" id="exportBookForm" class="form-stack tight">
+    <input type="hidden" name="ids">
+    <p id="exportCount"></p>
+    <p class="caption">Includes ingredients, instructions, tags and recipe sources. Photos and account details stay in Arby.</p>
+    <label class="check"><input type="checkbox" name="notes">Include notes</label>
+    <label class="check"><input type="checkbox" name="original_text">Include original text</label>
+    <p class="caption">Check the file for personal details before sharing it. Reopen it in Recipes → File.</p>
+    <button type="submit" class="button primary">{{ icon('download') }} Download JSON</button>
+  </form>
+{% endcall %}
+{% call sheet('recipeFilters','Filter & sort') %}
+  <form id="filterRecipes" class="form-stack">
+    <label>Order<select name="sort"><option value="recent">Recently added</option><option value="alpha">Name</option><option value="rating">Highest rated</option></select></label>
+    <label>Category<select name="category"><option value="">All categories</option>{% for c in categories %}<option {% if c == request.args.get('category') %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <label>Protein or diet<select name="protein"><option value="">All types</option>{% for p in proteins %}<option {% if p == request.args.get('protein') %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+    {% if pdf_ids %}<label>Source<select name="source"><option value="">All recipes</option><option value="pdf">PDF library</option></select></label>{% endif %}
+    <label>Rating<select name="rating"><option value="">Any rating</option>{% for n in [5,4,3,2,1] %}<option value="{{ n }}">{{ n }} stars or more</option>{% endfor %}</select></label>
+    <button type="submit" class="button primary">Show recipes</button>
+    <button class="text-action center" type="button" id="resetRecipeFilters">Reset filters</button>
+  </form>
+{% endcall %}
+{% call sheet('batchRecipes','Edit selected recipes') %}
+  <form id="batchForm" class="form-stack">
+    <label>Category<input name="category" maxlength="120" placeholder="Keep existing" list="categories"></label><datalist id="categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+    <label>Protein or diet<input name="protein" maxlength="120" placeholder="Keep existing" list="proteins"></label><datalist id="proteins">{% for p in proteins %}<option value="{{ p }}">{% endfor %}</datalist>
+    <label>Source<select name="source"><option value="">Keep existing</option><option value="user">My own</option><option value="chef">Arby</option><option value="pdf">PDF</option></select></label>
+    <label>Rating<select name="rating"><option value="">Keep existing</option>{% for n in [5,4,3,2,1,0] %}<option value="{{ n }}">{{ n if n else 'No rating' }}</option>{% endfor %}</select></label>
+    <p role="status" class="status"></p>
+    <button class="button primary" type="submit">Apply changes</button>
+  </form>
+{% endcall %}
+{% if has_recipe_search %}
+  {% call sheet('onlineSearch','Search online','large') %}
+    <label {% if not (has_spoonacular and has_mealdb) %}hidden{% endif %}>Source<select id="catalogSource">
+      {% if has_mealdb %}<option value="themealdb">TheMealDB</option>{% endif %}
+      {% if has_spoonacular %}<option value="spoonacular">Spoonacular · source links</option>{% endif %}
+    </select></label>
+    <form id="catalogSearch" class="quick-line">
+      <input type="search" name="query" autocomplete="off" required minlength="2" maxlength="100" aria-label="Recipe name" placeholder="Arrabiata, chicken…">
+      <button class="round primary" aria-label="Search TheMealDB" type="submit">{{ icon('search') }}</button>
+    </form>
+    {% if has_mealdb %}<p class="caption" data-source-note="themealdb">Searches go to <a class="inline-link" target="_blank" rel="noreferrer" href="https://www.themealdb.com/">TheMealDB</a>. Select a recipe to open an editable draft.</p>{% endif %}
+    {% if has_spoonacular %}<p class="caption" data-source-note="spoonacular" {% if has_mealdb %}hidden{% endif %}>Searches go to <a class="inline-link" href="https://spoonacular.com/food-api" target="_blank" rel="noopener noreferrer">Spoonacular</a>. Open the original publisher’s page to read the recipe. These results are not saved.</p>{% endif %}
+    <p class="status" role="status" id="catalogStatus"></p>
+    <div id="catalogHits" class="stack"></div>
+  {% endcall %}
+{% endif %}
 {% endblock %}
+{% block scripts %}<script defer src="/static/library.js?v={{ asset_version }}"></script>{% endblock %}

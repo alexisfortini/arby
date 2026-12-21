@@ -45,7 +45,6 @@ class PDFManager:
         current_valid_pdfs = []
         for pdf in pdf_files:
             if os.path.basename(pdf) in blacklist:
-                print(f"Skipping blacklisted PDF: {os.path.basename(pdf)}")
                 continue
             current_valid_pdfs.append(pdf)
             

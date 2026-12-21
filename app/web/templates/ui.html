@@ -1,0 +1,64 @@
+{% macro icon(name) -%}<i data-lucide="{{ name }}" aria-hidden="true"></i>{%- endmacro %}
+{% macro page(title, copy='') -%}
+<div class="page-heading">
+  <div><h1 class="ios-large-title">{{ title }}</h1>{% if copy %}<p>{{ copy }}</p>{% endif %}</div>
+  {% if caller is defined %}<div class="actions">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+{% macro sheet(id, title, extra='') -%}
+<dialog class="ios-sheet {{ extra }}" id="{{ id }}" aria-labelledby="{{ id }}Title">
+  <div class="sheet-top"><h2 id="{{ id }}Title">{{ title }}</h2><button type="button" class="round ghost" aria-label="Close" data-close>{{ icon('x') }}</button></div>
+  <div class="sheet-content">{{ caller() }}</div>
+</dialog>
+{%- endmacro %}
+{% macro field_mic(id, label='Dictate') -%}
+<button type="button" class="round ghost mic" data-dictate="{{ id }}" aria-label="{{ label }}" aria-pressed="false" title="{{ label }}">{{ icon('mic') }}</button>
+{%- endmacro %}
+{% macro print_reader(kind, title) -%}
+<div class="print-reader stack tight" data-read-print="{{ kind }}">
+  <label class="read-photo button green wide">
+    {{ icon('camera') }} {{ title }}
+    <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-label="{{ title }}">
+  </label>
+  <p class="caption">For printed English text. The photo stays on this device. First use downloads about 7 MB.</p>
+  <div class="actions spread" data-scan-feedback hidden>
+    <span class="caption" role="status" aria-live="polite"></span>
+    <button type="button" class="text-action" data-stop-scan>Cancel</button>
+  </div>
+</div>
+{%- endmacro %}
+{% macro setting(url,title,symbol,caption='') -%}
+<a class="menu-item" href="{{ url }}">{{ icon(symbol) }}<span>{{ title }}{% if caption %}<small>{{ caption }}</small>{% endif %}</span>{{ icon('chevron-right') }}</a>
+{%- endmacro %}
+{% macro meta(r) -%}
+{% set mins = (r.prep_minutes|default(0, true)) + (r.cook_minutes|default(0, true)) %}
+{% set category = r.category if r.category and r.category != 'Uncategorized' else '' %}
+<span class="recipe-meta">{% if mins %}{{ icon('clock') }} {{ mins }} min{% if category %}<span class="meta-dot">·</span>{% endif %}{% endif %}{{ category }}</span>
+{%- endmacro %}
+{% macro inspiration(picks, saved={}, title='A little inspiration', searchable=False) %}
+<section class="inspire" aria-labelledby="inspireTitle">
+  <div class="section-head"><h2 id="inspireTitle">{{ title }}</h2><button type="button" class="text-action" data-shuffle {% if picks|length <= 3 %}hidden{% endif %}>{{ icon('shuffle') }} Shuffle</button></div>
+  <div class="food-grid" data-picks>
+    {% for dish in picks %}
+    <article class="food-card" {% if loop.index > 3 %}hidden{% endif %}
+      {% if searchable %}data-category="{{ dish.category }}" data-name="{{ dish.name }}" data-protein="{{ dish.protein }}" data-tags="{{ dish.tags|join(' ') }}"
+        data-search="{{ [dish.name,dish.category,dish.ingredients|join(' '),dish.tags|join(' ')]|join(' ') }}"{% endif %}>
+      <a class="photo-link" href="/inspiration/{{ dish.starter }}">
+        <h3>{{ dish.name }}</h3>{{ meta(dish) }}
+      </a>
+      {% if dish.starter in saved %}
+        <a class="round save-mark saved" aria-label="Open saved {{ dish.name }}" href="/library/view/{{ saved[dish.starter] }}">{{ icon('bookmark-check') }}</a>
+      {% else %}
+        <button type="button" class="round save-mark" aria-label="Save {{ dish.name }}" data-bookmark="{{ dish.starter }}" title="Save recipe">{{ icon('bookmark') }}</button>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% if searchable %}<div class="center browse-ideas"><button class="text-action" id="browseIdeas" type="button" aria-expanded="false">Browse all {{ picks|length }} ideas {{ icon('chevron-down') }}</button></div>{% endif %}
+</section>
+{% endmacro %}
+{% macro stars(rating, id='') -%}
+<div class="stars" data-rate="{{ id }}" role="group" aria-label="Rate this recipe">
+{% for n in range(1,6) %}<button type="button" data-rating="{{ n }}" aria-label="{{ n }} star{% if n != 1 %}s{% endif %}" aria-pressed="{{ 'true' if rating == n else 'false' }}" class="{{ 'lit' if rating and n <= rating else '' }}">{{ icon('star') }}</button>{% endfor %}
+</div>
+{%- endmacro %}

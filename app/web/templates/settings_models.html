@@ -1,0 +1,202 @@
+{% macro verify_change(required=true) %}
+  {% if not verified %}
+    <label>Arby password{{ '' if required else ' · required to raise limits' }}
+      <input type="password" name="current_password" autocomplete="current-password" maxlength="256" {% if required %}required{% endif %}>
+    </label>
+  {% endif %}
+{% endmacro %}
+{% if active_tab == 'connections' %}
+  <div class="stack tight">
+    <h2>AI providers</h2>
+    {% if trial_mode %}
+      <div class="ios-grouped-list">{{ setting('/register','Save your kitchen to connect','user-round-plus','Google, OpenAI, Anthropic and xAI') }}</div>
+    {% else %}
+      <a href="/settings?tab=models#personalLimits" class="panel stack tight">
+        <div class="actions spread"><strong>Personal AI limits</strong>{{ icon('chevron-right') }}</div>
+        <span class="caption">{% if not personal.available %}Usage unavailable · paused{% elif personal.paused %}Paused{% else %}{{ personal.left }} {{ "request" if personal.left == 1 else "requests" }} left today · {{ personal.remaining_month }} this month{% endif %}</span>
+      </a>
+      <div class="ios-grouped-list">
+        {% for code, name, field in providers %}
+          {% set connection = display_keys[code] %}
+          <button type="button" class="menu-item" data-open="connect-{{ code }}">
+            {{ icon('circle-check' if connection.active else 'key-round') }}
+            <span>{{ name }}<small>{{ 'Key saved' if connection.active else 'Reconnect key' if connection.saved else 'Add API key' }}</small></span>{{ icon('chevron-right') }}
+          </button>
+        {% endfor %}
+      </div>
+      {% for code,name,field in providers %}
+        {% set connection = display_keys[code] %}
+        {% call sheet('connect-' ~ code, name) %}
+          <form method="post" action="/settings" class="form-stack" autocomplete="off">
+            {% if connection.legacy %}<p class="notice">You have a key from an earlier version. Give Arby permission to use it here or replace it.</p><label class="check"><input type="checkbox" name="enable_saved" value="yes" data-old="{{ field }}">Use saved key</label>{% endif %}
+            {% if connection.saved and not connection.active and not connection.legacy %}<p class="notice">The previous key is inactive in Arby. Reconnect with a dedicated beta key.</p>{% endif %}
+            <label>{{ 'New API key' if connection.active else 'API key' }}
+              <span class="input-action"><input type="password" required name="{{ field }}" id="key-{{ code }}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="8192" placeholder="{{ 'Paste a replacement key' if connection.active else 'Paste your API key' }}"><button class="round quiet" type="button" aria-label="Show key" aria-pressed="false" data-reveal="key-{{ code }}">{{ icon('eye') }}</button></span>
+            </label>
+            <p class="caption">One encrypted key covers all available {{ name }} models. {{ name }} receives your prompts, recent chat, selected kitchen data and files you submit.</p>
+            <p class="caption">{{ name }} bills your key directly. Arby limits request counts.</p>
+            {% if offer_source_defaults %}
+              <input type="hidden" name="source_defaults" value="reviewed">
+              <label class="check"><input type="checkbox" name="use_own_sources" value="yes" checked>Use my kitchen sources by default</label>
+              <p class="caption">Pantry, recipes, plans, shopping, preferences, ideas and recent meals.</p>
+            {% endif %}
+            {{ verify_change() }}
+            <label class="check"><input type="checkbox" required name="permission" value="{{ code }}">Allow Arby to send this data to {{ name }}.</label>
+            <button class="button primary">{{ 'Replace key' if connection.active else 'Connect ' ~ name }}</button>
+            <a class="text-action center" target="_blank" rel="noreferrer" href="{{ {'google':'https://aistudio.google.com/apikey','openai':'https://platform.openai.com/api-keys','anthropic':'https://platform.claude.com/keys/api-keys','xai':'https://console.x.ai/team/default/api-keys'}[code] }}">Get a key {{ icon('external-link') }}</a>
+          </form>
+          {% if connection.saved %}<form method="post" action="/settings" data-confirm="Remove the {{ name }} key from Arby? Other connections will stay available."><input type="hidden" name="{{ field }}" value="">{{ verify_change() }}<button class="menu-item danger center">Disconnect {{ name }}</button></form>{% endif %}
+        {% endcall %}
+      {% endfor %}
+      {{ setting('/settings?tab=models','Models','sparkles',chosen) }}
+    {% endif %}
+  </div>
+  <div class="stack tight">
+    <h2>Recipe sites</h2>
+    <div class="ios-grouped-list">
+      {{ setting('/library/import-review?kind=link','Recipe links','link', 'Sign in to read a public web page' if trial_mode else 'Import public recipe data from supported sites') }}
+      {{ setting('/library','TheMealDB','globe','Search online from Recipes' if has_mealdb else 'Catalog unavailable on this server. Paste text or a link.') }}
+      {% if has_spoonacular %}{{ setting('/library','Spoonacular','globe','Find recipes on the original publisher’s website') }}{% endif %}
+    </div>
+  </div>
+  <div class="stack tight">
+    <h2>Grocery stores</h2>
+    <div class="ios-grouped-list">
+      {{ setting('/plan/grocery','Instacart','shopping-cart','Create a list from selected items' if has_instacart else 'Copy your list and open the store') }}
+      {{ setting('/plan/grocery','Whole Foods, Amazon Fresh, Walmart & Kroger','store','Copy your list and open the store') }}
+    </div>
+  </div>
+{% else %}
+  {% if not trial_mode %}
+    <section class="panel stack tight" id="personalLimits">
+      <div class="actions spread"><h2>Personal AI limits</h2>
+        {% if personal.available and not personal.paused %}
+          <form method="post" action="/settings/ai-limits"><button class="button soft small" name="action" value="pause">Pause AI</button></form>
+        {% endif %}
+      </div>
+      {% if not personal.available %}
+        <p role="status">We can’t check your balance. Personal requests are blocked until it’s available.</p>
+      {% else %}
+        <p class="muted" id="personalBalance" aria-live="polite">{% if personal.paused %}Paused. Built-in still works.{% else %}{{ personal.left }} {{ "request" if personal.left == 1 else "requests" }} left today · {{ personal.remaining_month }} this month{% endif %}</p>
+        <details class="fold" {% if personal.paused %}open{% endif %}>
+          <summary>{{ 'Resume or change limits' if personal.paused else 'Adjust limits' }} {{ icon('chevron-down') }}</summary>
+          <form class="form-stack" method="post" action="/settings/ai-limits">
+            <div class="fields">
+              <label>Daily ({{ personal.max_daily }} max)<input type="number" required min="0" max="{{ personal.max_daily }}" name="daily" value="{{ personal.daily }}" inputmode="numeric"></label>
+              <label>Month ({{ personal.max_monthly }} max)<input type="number" required min="0" max="{{ personal.max_monthly }}" name="monthly" value="{{ personal.monthly }}" inputmode="numeric"></label>
+            </div>
+            <p class="caption">Used <span id="personalUsed">{{ personal.today }} today and {{ personal.used }} this month</span>. Resets at midnight UTC. Zero pauses requests.</p>
+            {{ verify_change(false) }}
+            <button class="button primary">Save limits</button>
+          </form>
+        </details>
+        <p class="caption">All keys share these limits, including tests and failed requests. Set spending caps with each provider.</p>
+      {% endif %}
+      <a class="text-action" href="/settings?tab=connections">Manage API keys {{ icon('arrow-right') }}</a>
+    </section>
+  {% endif %}
+  <form id="assistantStyle" method="post" action="/settings/assistant/style" class="panel form-stack">
+    <h2>Style</h2>
+    <label>Personality
+      <select name="assistant_tone" id="assistantTone">
+        {% for key, (title, _) in assistant_styles.items() %}
+        <option value="{{ key }}" {% if prefs.get('assistant_tone','warm')==key %}selected{% endif %}>{{ title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p id="styleSample" class="notice" role="status"></p>
+    <label>Custom instructions <small>Optional</small>
+      <span class="input-action"><textarea name="assistant_instructions" id="styleNotes" rows="3" maxlength="2000" placeholder="Keep it to three steps. Use metric units and give me one swap.">{{ prefs.get('assistant_instructions','') }}</textarea>{{ field_mic('styleNotes') }}</span>
+    </label>
+    <p class="caption">Arby shares these instructions with your selected model.</p>
+    <button class="button primary" type="submit">Save style</button>
+  </form>
+  <form id="assistantSettings" class="panel form-stack">
+    {% if connected %}
+      {% set choices = ['auto', 'builtin'] + (connected|map(attribute='id')|list) %}
+      <label>Default<select name="core_model">
+        {% if assistant_config.core_model not in choices %}<option value="" selected disabled>Unavailable · using Built-in</option>{% endif %}
+        <option value="auto">Automatic</option>
+        <option value="builtin" {% if assistant_config.core_model=='builtin' %}selected{% endif %}>Built-in · no AI</option>
+        {% for m in connected %}<option value="{{ m.id }}" {% if assistant_config.core_model == m.id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
+      </select></label>
+      <p class="caption">Now using {{ chosen }}</p>
+      <details class="fold">
+        <summary>Advanced choices {{ icon('chevron-down') }}</summary>
+        <div class="form-stack">
+          {% for k,label in [('sous_chef_model','Quick tasks'),('librarian_model','Imports & photos')] %}
+          <label>{{ label }}<select name="{{ k }}">
+            {% if assistant_config[k] not in choices %}<option value="" selected disabled>Unavailable · using Built-in</option>{% endif %}
+            <option value="auto">Follow default</option><option value="builtin" {% if assistant_config[k]=='builtin' %}selected{% endif %}>Built-in · no AI</option>
+            {% for m in connected %}<option value="{{ m.id }}" {% if assistant_config[k]==m.id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
+          </select></label>
+          {% endfor %}
+          <p class="caption">Use a vision model for photos and a Google model to sync the PDF folder.</p>
+        </div>
+      </details>
+      <p class="status" role="status"></p>
+      <button class="button primary" type="submit">Save choices</button>
+    {% else %}
+      <h2>Built-in suggestions</h2>
+      <a class="button primary" href="{{ '/register' if trial_mode else '/settings?tab=connections' }}">{{ 'Save kitchen to connect' if trial_mode else 'Connect a model' }}</a>
+    {% endif %}
+  </form>
+  <div class="ios-grouped-list">
+    {{ setting('/settings?tab=connections','Manage connections','link') }}
+    {{ setting('/settings/compare','Compare models','chart-no-axes-column','Test the same request across providers') }}
+    {{ setting('/settings/pro','Arby Pro','sparkles','See what’s included') }}
+    {{ setting('/settings?tab=data#sources','Kitchen sources','database','Share selected data with AI') }}
+  </div>
+  {% if not trial_mode %}
+  {% set test_models=connected|rejectattr('included')|list %}
+  {% if test_models %}
+    <section class="stack tight" id="modelCatalog">
+      <h2>Available models</h2>
+      <p class="caption">Models refresh daily. Tests use a request and may incur charges.</p>
+      <div class="actions"><button id="refreshModels" class="button soft small">{{ icon('refresh-cw') }} Refresh catalog</button>{% if test_models|length > 1 and test_models|length <= personal.left %}<button class="button outline-btn small" id="testAll">Test all {{ test_models|length }}</button>{% endif %}</div>
+      <p role="status" id="modelResult" class="status"></p>
+      {% for m in test_models %}
+        <details class="fold">
+          <summary>{{ m.name }} <small data-health="{{ m.id }}">{{ {'ok':'Tested','auth_error':'Check key','error':'Unavailable','rate_limit':'Limit reached'}.get(m.health.status,'') }}</small>{{ icon('chevron-down') }}</summary>
+          <div class="stack">
+            <p class="caption">{{ m.provider|capitalize }} · {{ m.id }}</p>
+            <button class="button soft" data-test="{{ m.id }}" data-recipient="{{ m.recipient }}">Test connection</button>
+            <form class="form-stack tight" action="/settings/models/cost" method="post">
+              <input type="hidden" name="model_id" value="{{ m.id }}">
+              <p class="caption">Estimated USD per million tokens</p>
+              <div class="fields">
+                <label>Input rate<input type="number" step="any" min="0" name="cost_in" inputmode="decimal" value="{{ m.cost_in }}" required></label>
+                <label>Output rate<input type="number" step="any" min="0" name="cost_out" inputmode="decimal" value="{{ m.cost_out }}" required></label>
+              </div>
+              <button class="button outline-btn">Save rates</button>
+            </form>
+            <form method="post" action="/settings/models/delete" {% if m.is_custom %}data-confirm="Delete this custom model and its dedicated key?"{% endif %}>
+              <input type="hidden" name="model_id" value="{{ m.id }}"><button class="text-action danger">{{ 'Delete custom model' if m.is_custom else 'Hide model' }}</button>
+            </form>
+          </div>
+        </details>
+      {% endfor %}
+    </section>
+  {% endif %}
+  <details class="fold">
+    <summary>Add a model by ID {{ icon('chevron-down') }}</summary>
+    <form class="form-stack" method="post" action="/settings/models/add" id="customModel">
+      <label>Provider<select name="provider">
+        {% for code,name,field in providers %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+        <option value="custom">OpenAI-compatible endpoint</option>
+      </select></label>
+      <label>Model ID<input name="model_id" required maxlength="160" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <label>Display name<input name="name" required maxlength="160" autocomplete="off"></label>
+      <div id="customEndpoint" class="form-stack" hidden>
+        <label>HTTPS API base URL<input type="url" name="base_url" autocapitalize="none" spellcheck="false" placeholder="https://example.com/v1"></label>
+        <label>Dedicated API key<input type="password" name="api_key" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <p class="caption">Use a domain allowed by this server. For the standard OpenAI API you can leave both fields empty.</p>
+      </div>
+      <label class="check"><input type="checkbox" name="confirm_provider" value="yes" required>I allow the chosen provider to receive my requests, selected kitchen data and files I submit.</label>
+      {{ verify_change() }}
+      <button class="button green">Add model</button>
+    </form>
+  </details>
+  <form method="post" action="/settings/models/restore" data-confirm="Show the default models and remove all custom models and dedicated keys?"><button class="text-action">Restore model catalog</button></form>
+  {% endif %}
+{% endif %}

@@ -53,6 +53,14 @@ class InventoryManager:
     @staticmethod
     def validate_item(data):
         data = dict(data)
+        for flag in ('staple', 'unmeasured'):
+            if flag in data and not isinstance(data[flag], bool):
+                raise ValueError('Choose whether to track this ingredient.')
+        if data.get('quantity') in (None,'') or data.get('unmeasured'):
+            data.update(unmeasured=True, quantity=1)
+        for key in ('item', 'unit', 'brand', 'size_unit', 'purchase_date', 'expiry_date'):
+            if data.get(key) and (not isinstance(data[key], str) or len(data[key]) > 200):
+                raise ValueError('Check the ingredient details.')
         data['item'] = str(data.get('item') or '').strip()
         data['unit'] = str(data.get('unit') or 'ct').strip().lower()
         if not data['item'] or len(data['item']) > 200:
@@ -175,7 +183,7 @@ class InventoryManager:
             return len(new_items)
 
         except Exception as e:
-            print(f"Error parsing ingredients: {e}")
+            print(f"Error parsing ingredients: {type(e).__name__}")
             return 0
 
     @transaction('inventory_file')
@@ -186,7 +194,6 @@ class InventoryManager:
         if not model_id:
             model_id = "gemini-2.0-flash"
             
-        print(f"DEBUG: Parsing image with model {model_id}...")
         
         try:
             # 2. Upload File
@@ -263,9 +270,7 @@ class InventoryManager:
             return count
             
         except Exception as e:
-            print(f"Error parsing image: {e}")
-            import traceback
-            traceback.print_exc()
+            print(f"Error parsing image: {type(e).__name__}")
             return 0
 
     @transaction('inventory_file')
@@ -281,6 +286,8 @@ class InventoryManager:
                 "item": self._title_case(item_data.get('item', 'Unknown Item')),
                 "brand": self._title_case(item_data.get('brand')) if item_data.get('brand') else None,
                 "quantity": float(item_data.get('quantity', 1)),
+                "staple": bool(item_data.get('staple')),
+                "unmeasured": bool(item_data.get('unmeasured')),
                 "unit": item_data.get('unit', 'ct').lower(),
                 "size_value": float(item_data.get('size_value')) if item_data.get('size_value') else None,
                 "size_unit": item_data.get('size_unit').lower() if item_data.get('size_unit') else None,
@@ -293,7 +300,7 @@ class InventoryManager:
             self.save_inventory(inventory)
             return True
         except Exception as e:
-            print(f"Error adding manual item: {e}")
+            print(f"Error adding manual item: {type(e).__name__}")
             return False
 
     def add_one_smartly(self, ingredient_str):
@@ -388,8 +395,8 @@ class InventoryManager:
             return True, f"Added {new_item.item} to pantry."
 
         except Exception as e:
-            print(f"Error in add_one_smartly: {e}")
-            return False, str(e)
+            print(f"Error in add_one_smartly: {type(e).__name__}")
+            return False, 'Could not update the pantry. Check the item and try again.'
 
     def get_summary(self):
         inventory = self.load_inventory()
@@ -444,5 +451,5 @@ class InventoryManager:
             return False, result.reason or "No matching item found in pantry."
 
         except Exception as e:
-            print(f"Error removing by recipe item: {e}")
-            return False, str(e)
+            print(f"Error removing by recipe item: {type(e).__name__}")
+            return False, 'Could not update the pantry. Check the item and try again.'

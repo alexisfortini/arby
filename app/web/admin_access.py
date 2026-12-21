@@ -1,6 +1,7 @@
 """Shared checks for the server administrator and the configured app owner."""
 import os
 import secrets
+import time
 from flask import session
 from flask_login import current_user
 
@@ -11,6 +12,11 @@ def is_owner():
 
 def is_admin():
     if not session.get('is_admin'):
+        return False
+    # A remembered sign-in should never keep privileged actions open for months.
+    if session.get('admin_until', 0) <= time.time():
+        for key in ('is_admin', 'admin_owner', 'admin_until'):
+            session.pop(key, None)
         return False
     owner = session.get('admin_owner')
     return not owner or (is_owner() and current_user.id == owner)

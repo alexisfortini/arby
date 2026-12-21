@@ -1,0 +1,9 @@
+// Simulator and device testing only. Change identity values in Owner.xcconfig.
+RB_HOST = rb2-preview---arby-7om57xrfla-uc.a.run.app
+RB_BUNDLE_ID = com.example.rbkitchen.preview
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DEBUG
+SWIFT_OPTIMIZATION_LEVEL = -Onone
+ENABLE_TESTABILITY = YES
+ONLY_ACTIVE_ARCH = YES
+#include? "Owner.xcconfig"
+#include? "Debug.local.xcconfig"

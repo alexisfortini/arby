@@ -1,11 +1,100 @@
-{% extends 'base.html' %}{% block content %}
-<div class="pro-page"><h1>Bring your recipes together</h1><p class="pro-lead">Start with a link, a photo, or pasted text. Review every detail in the editor before saving.</p>
-<form id="recipeImportForm" class="pro-card" enctype="multipart/form-data">
-<label for="importKind">Import from</label><select id="importKind" name="kind"><option value="link">Website link</option><option value="photo">Recipe photo · AI</option><option value="text">Pasted text · AI</option></select>
-<div data-import-kind="link"><label for="importUrl">Recipe link</label><input id="importUrl" name="url" type="url" placeholder="https://…"><p class="pro-hint">Reads public recipe data directly. Pages requiring sign-in may need pasted text.</p></div>
-<div data-import-kind="photo" hidden><label for="importPhoto">Recipe photo</label><input id="importPhoto" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><p class="pro-hint">A clear, well-lit image works best. Up to 10 MB.</p></div>
-<div data-import-kind="text" hidden><label for="importText">Recipe text</label><textarea id="importText" name="text" rows="10" maxlength="30000" placeholder="Paste the title, ingredients, and method…"></textarea></div>
-<div id="importModelWrap" hidden><label for="importModel">AI model</label><select id="importModel" name="model_id">{% for model in models %}<option value="{{ model.id }}">{{ model.name }}</option>{% endfor %}</select><p class="pro-hint">The selected provider receives this text or photo only after you choose Prepare draft. Photo import requires a vision-capable model.</p>{% if not models %}<a href="/settings?tab=models">Connect an AI provider in Settings</a>{% endif %}</div>
-<button class="workspace-button" type="submit">Prepare draft</button><p id="importStatus" role="status" aria-live="polite"></p>
-</form></div><script src="{{ url_for('static',filename='recipe-import.js') }}" defer></script>
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Import recipes · Arby{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/cookbook-import.css?v={{ asset_version }}">{% endblock %}
+{% block content %}
+<div class="narrow-page" id="importSource">
+  {{ page('Import recipes') }}
+  <button type="button" class="button soft wide" id="resumeBook" hidden></button>
+  <div id="importModes" class="segments" role="group" aria-label="Recipe source">
+    {% for kind,symbol,name in [('text','clipboard-paste','Text'),('link','link','Link'),('photo','camera','Photo'),('file','file-up','File')] %}
+    <button type="button" data-kind="{{ kind }}" aria-pressed="false">{{ icon(symbol) }} {{ name }}</button>
+    {% endfor %}
+  </div>
+  <form id="recipeImportForm" method="post" enctype="multipart/form-data" class="form-stack panel">
+    <input type="hidden" name="kind" id="importKind">
+    <div data-import-kind="text" class="stack tight">
+      <label>Paste recipes or messages<span class="input-action"><textarea name="text" required maxlength="1500000" id="importText" rows="7" placeholder="Lemon cooler&#10;Serves 2&#10;&#10;Ingredients&#10;2 lemons&#10;1 cup water&#10;&#10;Steps&#10;Juice the lemons and stir in water."></textarea>{{ field_mic('importText') }}</span></label>
+      <div class="actions spread">
+        <button type="button" id="insertBreak" class="text-action">{{ icon('plus') }} Split at cursor</button>
+        <label class="split-label"><span class="sr-only">Recognize recipes</span><select id="splitMode" name="mode"><option value="auto">Auto-detect</option><option value="one">One recipe</option><option value="divider">Only at ---</option></select></label>
+      </div>
+      <p id="localSource" class="caption" hidden></p>
+    </div>
+    <div class="stack tight" data-import-kind="link" hidden>
+      {% if trial_mode %}
+        <p>Save your kitchen to import a website, or paste the recipe text to keep going here.</p>
+        <a class="button primary" href="/register">Save my kitchen</a>
+        <button type="button" class="button soft" data-use-text>Paste text instead</button>
+      {% else %}
+        <label>Recipe link<input type="url" name="url" placeholder="https://…" inputmode="url" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="url"></label>
+        <p class="caption">Use a public recipe page.</p>
+        <p class="caption" data-share-tip hidden>From Safari, tap Share and choose Arby. Review the link in Shared with Arby on this iPhone.</p>
+        <button type="button" class="text-action" data-use-text>Use pasted text</button>
+      {% endif %}
+    </div>
+    <div class="stack tight" data-import-kind="photo" hidden>
+      <button class="button green wide" type="button" data-phone="recipe" hidden>{{ icon('scan-line') }} Scan printed text on iPhone</button>
+      {{ print_reader('recipe','Read a printed recipe') }}
+      <button type="button" class="text-action center" data-use-text>Paste text instead</button>
+      {% if models and not trial_mode %}
+        <details class="fold" id="aiPhoto"><summary>{{ icon('sparkles') }} Read a photo with AI {{ icon('chevron-down') }}</summary>
+          <label>Photo to share<input type="file" name="photo" required accept="image/jpeg,image/png,image/gif,image/webp"></label>
+          <p class="caption">Under 10 MB. Crop out private details before sharing.</p>
+        </details>
+      {% else %}
+        <a class="text-action center" href="{{ '/register' if trial_mode else '/settings?tab=connections' }}">Connect AI for other photos {{ icon('chevron-right') }}</a>
+      {% endif %}
+    </div>
+    <div class="stack tight" data-import-kind="file" hidden>
+      <label>Cookbook or recipe file<input type="file" name="file" required accept=".pdf,.json,.txt,.md,text/plain,application/json,application/pdf,text/markdown"></label>
+      <p class="caption">PDF, text, Markdown or JSON. Only selected recipe data goes to Arby.</p>
+      <label id="bookParts" hidden>Cookbook section<select id="bookPart"></select></label>
+      <div id="pagePicker" class="stack tight" hidden>
+        <div class="actions spread"><strong id="pdfCount"></strong><button type="button" class="text-action" id="allPages">All pages</button></div>
+        <div class="fields">
+          <label>First page<input type="number" id="fromPage" min="1" step="1" inputmode="numeric" required></label>
+          <label>Last page<input type="number" id="toPage" min="1" step="1" inputmode="numeric" required></label>
+        </div>
+        <label class="check"><input type="checkbox" id="onePerPage">One recipe per page</label>
+        <label class="check"><input type="checkbox" id="scanBook">Read scanned pages on this device</label>
+        <p class="caption" id="scanHint" hidden>Printed English. First scan downloads about 7 MB.</p>
+        <button type="button" class="button green wide" id="readPages">Read pages</button>
+      </div>
+      <button type="button" class="text-action" id="cancelRead" hidden>Cancel reading</button>
+    </div>
+    {% if models %}<label id="importModelWrap">Read with<select name="model_id" id="importModel">
+      <option value="builtin">Built-in · no AI</option>
+      {% for m in models %}<option value="{{ m.id }}" data-recipient="{{ m.recipient }}" {% if reader==m.id %}data-default{% endif %}>{{ m.name }}</option>{% endfor %}
+    </select></label>{% endif %}
+    <p class="caption" id="importInfo">Choose recipes to save.</p>
+    <p class="status" role="status" id="importStatus"></p>
+    <button type="submit" class="button primary" id="reviewImport">Review recipe {{ icon('arrow-right') }}</button>
+  </form>
+  <a href="/library/add" class="center text-action wide start-blank">{{ icon('pencil') }} Write a recipe instead</a>
+</div>
+<section id="bookReview" class="narrow-page" aria-labelledby="bookHeading" hidden>
+  <button type="button" id="backToSource" class="ios-back-button">{{ icon('chevron-left') }} Back to import</button>
+  <div class="page-heading"><div><h1 id="bookHeading" class="ios-large-title" tabindex="-1">Review recipes</h1>
+  </div></div>
+  <form id="bookForm" class="form-stack tight" novalidate>
+    <label class="search-wrap" id="bookSearchBox" hidden>{{ icon('search') }}<input type="search" id="bookSearch" autocomplete="off" aria-label="Find an imported recipe" placeholder="Find a recipe in this import…"></label>
+    <div class="actions spread">
+      <strong id="bookCount" role="status"></strong>
+      <button type="button" id="chooseBook" class="text-action">Select all</button>
+    </div>
+    <div id="bookRows" class="stack tight"></div>
+    <p id="bookEmpty" class="caption" hidden>No matching recipes. Clear your search to see everything.</p>
+    <label id="bookTagLabel">Tag for these recipes <small>Optional</small><input type="text" id="bookTag" placeholder="Family favorites, summer…" maxlength="150" autocomplete="off"></label>
+    <p class="status" role="status" id="bookStatus"></p>
+    <div class="book-submit">
+      <button type="submit" id="saveBook" class="button primary wide">Save recipes</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+  <script defer src="/static/print-reader.js?v={{ asset_version }}"></script>
+  <script defer src="/static/cookbook-batch.js?v={{ asset_version }}"></script>
+  <script defer src="/static/recipe-import.js?v={{ asset_version }}"></script>
 {% endblock %}

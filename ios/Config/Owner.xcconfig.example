@@ -1,0 +1,5 @@
+// Copy to Owner.xcconfig on your Mac. Do not add secrets to any Xcode build setting.
+DEVELOPMENT_TEAM = TEAMID1234
+RB_BUNDLE_ID = com.yourcompany.rbkitchen
+// Put RB_HOST in Release.local.xcconfig, without https:// or a trailing slash.
+// Keep signing certificates and App Store Connect credentials in Apple tools.

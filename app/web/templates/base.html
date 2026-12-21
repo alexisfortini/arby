@@ -1,285 +1,201 @@
-<!DOCTYPE html>
+{% from 'ui.html' import icon, sheet, setting, field_mic, print_reader %}
+{% set path = request.path %}
+{% set workspace = request.endpoint in ('index', 'welcome', 'workspace.chat_page') %}
+{% set public_home = false %}
+{% set show_nav = (current_user.is_authenticated or public_home) and not path.startswith('/admin') and path not in ('/login','/register','/forgot-password','/reset-password') %}
+{% set tabs = [
+  ('/', 'Ask Arby', 'sparkles', workspace or path == '/ideas'),
+  ('/calendar', 'Plan', 'calendar-days', path.startswith('/calendar') or path in ('/plan/view','/history')),
+  ('/library', 'Recipes', 'book-open', path.startswith(('/library','/inspiration')) and not path.startswith('/library/cook/')),
+  ('/plan/grocery', 'Shopping', 'shopping-basket', path in ('/plan/grocery', '/pantry')),
+  ('/cooking', 'Cooking', 'cooking-pot', path in ('/cooking','/plan/cook') or path.startswith('/library/cook/'))
+] %}
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#F2F2F7">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <script src="{{ url_for('static', filename='security.js') }}" defer></script>
-    <title>Arby</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.png') }}">
-    <meta name="apple-mobile-web-app-title" content="Arby">
-    <meta name="application-name" content="Arby">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <script src="{{ url_for('static', filename='theme.js') }}?v=2"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="{{ url_for('static', filename='theme-config.js') }}?v=2"></script>
-    <script src="https://unpkg.com/alpinejs" defer></script>
-    <script>
-        // Prevent breakout from standalone web app on iOS
-        // AND ensure session continuity by handling all internal links
-        (function (document, navigator, standalone) {
-            if ((standalone in navigator) && navigator[standalone]) {
-                var curnode, location = document.location, stop = /^(a|html)$/i;
-                document.addEventListener('click', function (e) {
-                    curnode = e.target;
-                    while (!(stop.test(curnode.nodeName))) {
-                        curnode = curnode.parentNode;
-                    }
-                    if ('href' in curnode && (curnode.href.indexOf('http') || ~curnode.href.indexOf(location.host)) && (!curnode.target || curnode.target === '_self')) {
-                        e.preventDefault();
-                        location.href = curnode.href;
-                    }
-                }, false);
-            }
-        })(document, window.navigator, 'standalone');
-    </script>
-    <script src="{{ url_for('static', filename='ios-ui.js') }}?v=1" defer></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='design.css') }}?v=2">
-    <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}?v=2">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f2f2f7">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="description" content="Ask Arby for ideas, save recipes, plan any meal or drink, and turn it into a shopping list.">
+  <meta name="apple-mobile-web-app-title" content="Arby">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>{% block title %}{% if workspace %}Ask Arby{% elif show_nav %}{{ path.split('/')[1]|replace('-', ' ')|title }} · Arby{% else %}Arby{% endif %}{% endblock %}</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/rb-192.png?v={{ asset_version }}" type="image/png">
+  <link rel="apple-touch-icon" href="/static/rb-180.png?v={{ asset_version }}">
+  <link rel="preload" href="/static/vendor/dm-sans-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/vendor/fraunces-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/static/theme.js?v={{ asset_version }}"></script>
+  <link rel="stylesheet" href="/static/vendor/utilities.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/rb.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/screens.css?v={{ asset_version }}">
+  <script src="/static/security.js?v={{ asset_version }}" defer></script>
+  <script src="/static/vendor/icons.js?v={{ asset_version }}" defer></script>
+  <script src="/static/ios-ui.js?v={{ asset_version }}" defer></script>
+  {% if show_nav and current_user.is_authenticated %}<script src="/static/timer.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% block head %}{% endblock %}
 </head>
-
-<body class="arby-app min-h-screen flex flex-col" data-page="{{ request.endpoint }}" data-kitchen="{{ active_kitchen.id if active_kitchen else '' }}" data-account="{{ current_user.id if current_user.is_authenticated else '' }}">
-    <a class="skip-link" href="#main-content">Skip to content</a>
-    <div class="ambient" aria-hidden="true"></div>
-
-    {% set path = request.path %}
-    {% set back_href = '' %}
-    {% set back_label = '' %}
-    {% if current_user.is_authenticated %}
-        {% if path.startswith('/library/view/') and request.args.get('from') == 'calendar' %}
-            {% set back_href = '/calendar' %}{% set back_label = 'Calendar' %}
-        {% elif path.startswith('/library/') %}
-            {% set back_href = '/library' %}{% set back_label = 'Library' %}
-        {% elif path.startswith('/calendar/') or path.startswith('/plan/') %}
-            {% set back_href = '/calendar' %}{% set back_label = 'Calendar' %}
-        {% elif path.startswith('/settings/') or path == '/household' %}
-            {% set back_href = '/settings' %}{% set back_label = 'Settings' %}
-        {% elif path in ['/settings', '/chat', '/help', '/history'] %}
-            {% set back_href = '/' %}{% set back_label = 'Home' %}
-        {% endif %}
-    {% endif %}
-
-    <header class="app-header ios-navbar">
-        <div class="ios-navbar-inner">
-            <div class="ios-navbar-left">
-                {% if back_href %}
-                <a href="{{ back_href }}" class="ios-back-button" aria-label="Back to {{ back_label }}">
-                    <i data-lucide="chevron-left" aria-hidden="true"></i>
-                    <span>{{ back_label }}</span>
-                </a>
-                {% else %}
-                <a href="/" class="brand" aria-label="Arby home">
-                    <i data-lucide="chef-hat" aria-hidden="true"></i>
-                    <span class="brand-word">Arby</span>
-                </a>
-                {% endif %}
-            </div>
-
-            <div id="iosNavbarTitle" class="ios-navbar-title" aria-hidden="true">Arby</div>
-
-            <div class="header-tools">
-                {% if current_user.is_authenticated and request.endpoint != 'workspace.chat_page' %}
-                <a href="/chat" aria-label="Ask Arby" title="Ask Arby" class="icon-button">
-                    <i data-lucide="messages-square" aria-hidden="true"></i>
-                </a>
-                {% endif %}
-                <button type="button" class="theme-toggle" data-theme-toggle aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
-                    <span class="theme-sun" aria-hidden="true"><i data-lucide="sun"></i></span>
-                    <span class="theme-moon" aria-hidden="true"><i data-lucide="moon"></i></span>
-                </button>
-                {% if current_user.is_authenticated %}
-                <a href="/settings" aria-label="Settings" title="Settings" class="icon-button" {% if request.path.startswith('/settings') %}aria-current="page"{% endif %}>
-                    <i data-lucide="settings-2" aria-hidden="true"></i>
-                </a>
-                {% endif %}
-            </div>
-        </div>
-    </header>
-
-    <main id="main-content" class="arby-content" tabindex="-1">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        {% for category, message in messages %}
-        <div role="status"
-            class="p-3.5 rounded-2xl mb-4 text-sm font-semibold
-                    {% if category == 'success' %} bg-green-100 text-green-800 {% else %} bg-red-100 text-red-800 {% endif %}">
-            {{ message }}
-        </div>
+<body data-scope="{{ phone_scope }}" data-page="{{ request.endpoint }}" data-account="{{ current_user.id if current_user.is_authenticated else '' }}" data-kitchen="{{ active_kitchen.id if active_kitchen else '' }}" data-role="{{ kitchen_role|default('') }}" class="arby-app{% if show_nav %} has-nav{% endif %}{% if public_home %} public-home{% endif %}{% if workspace %} ask-page{% endif %}{% if trial_mode %} guest-mode{% endif %}">
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="ios-navbar">
+    <div class="navbar-in">
+      <a class="brand" href="/" aria-label="Arby home" translate="no"><img src="/static/rb-mark.svg?v={{ asset_version }}" alt="Arby" width="88" height="36" fetchpriority="high"></a>
+      {% if show_nav %}
+      <nav class="desktop-nav" aria-label="Kitchen">
+        {% for href, label, symbol, current in tabs %}
+        <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}><span class="nav-symbol">{{ icon(symbol) }}</span><span>{{ label }}</span></a>
         {% endfor %}
+      </nav>
+      {% endif %}
+      <div class="right-tools">
+        {% if show_nav and current_user.is_authenticated %}
+        {% if workspace %}
+        <button class="home-preferences" type="button" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences" title="Food preferences">
+          {{ icon('heart') }}<span>Preferences</span>
+        </button>
+        <button type="button" aria-label="Chat history" title="Chat history" class="round quiet" data-history>{{ icon('history') }}</button>
+        {% elif path not in ('/ideas','/calendar','/pantry','/plan/grocery','/library','/cooking','/plan/cook') and not path.startswith('/library/cook/') %}<button type="button" class="round quiet" aria-label="Quick add" aria-haspopup="dialog" aria-controls="quickMenu" title="Quick add" data-open="quickMenu">{{ icon('plus') }}</button>{% endif %}
+        {% if trial_mode %}<a href="/register" class="small-save">Save kitchen</a>{% endif %}
+        <button class="avatar round" type="button" data-open="accountSheet" aria-haspopup="dialog" aria-controls="accountSheet" title="Your kitchen">{{ icon('user-round') if trial_mode else current_user.name[:1]|upper }}<span class="sr-only"> Your kitchen and settings</span></button>
+        {% else %}
+        <button type="button" aria-label="Dark mode" aria-pressed="false" data-theme-toggle class="round quiet">{{ icon('moon') }}{{ icon('sun') }}</button>
+        {% if path == '/login' %}<a class="button small black" href="{{ url_for('register', next=request.args.get('next', '/')) }}">Sign up</a>
+        {% else %}<a class="button small black" href="{{ url_for('login', next=request.args.get('next', '/')) }}">Sign in</a>{% endif %}
         {% endif %}
-        {% endwith %}
-
-        {% if active_kitchen %}<div class="kitchen-switch"><span>{{ active_kitchen.name }}{% if kitchen_role != 'owner' %} · {{ kitchen_role | title }}{% endif %}</span><a href="/household" class="font-semibold text-orange-600">Manage kitchens</a></div>{% endif %}
-        {% block content %}{% endblock %}
-    </main>
-
-    <footer class="app-footer">
-        <p>Arby Agent {{ app_version }} ({{ git_hash }})</p>
-        <div class="footer-links">
-            <a href="/help">Need Help?</a>
-            <button type="button" onclick="openBugModal()">
-                <i data-lucide="bug" aria-hidden="true"></i>
-                <span>Report Bug</span>
-            </button>
-        </div>
-    </footer>
-
-    {% if current_user.is_authenticated %}
-    <nav class="primary-nav ios-tab-bar" aria-label="Main navigation">
-        {% for href, label, icon in [('/', 'Home', 'house'), ('/calendar', 'Calendar', 'calendar-days'), ('/pantry', 'Pantry', 'carrot'), ('/library', 'Library', 'book-open'), ('/ideas', 'Ideas', 'lightbulb')] %}
-        <a href="{{ href }}" class="nav-link" {% if request.path == href or (href != '/' and request.path.startswith(href + '/')) or (href == '/calendar' and request.path.startswith('/plan/')) %}aria-current="page"{% endif %}>
-            <i data-lucide="{{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
-        </a>
-        {% endfor %}
-    </nav>
-    {% endif %}
-
-    <!-- Compact Top Status Capsule (Errors & Urgent Status) -->
-    <div id="toastContainer" role="status" aria-live="polite"></div>
-
-    <!-- Bug Report Sheet -->
-    <div id="bugReportModal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="bugModalTitle"
-        class="ios-sheet-backdrop hidden">
-        <div class="ios-sheet">
-            <div class="ios-sheet-grabber" aria-hidden="true"></div>
-            <div class="ios-sheet-toolbar">
-                <div class="ios-sheet-toolbar-left">
-                    <button type="button" onclick="closeBugModal()" data-sheet-close class="ios-sheet-btn">Cancel</button>
-                </div>
-                <h3 id="bugModalTitle" class="ios-sheet-toolbar-title">Report a Bug</h3>
-                <div class="ios-sheet-toolbar-right">
-                    <button type="button" onclick="submitGithubIssue()" class="ios-sheet-btn is-confirm">Open</button>
-                </div>
-            </div>
-            <div class="ios-sheet-body space-y-4">
-                <p class="text-xs text-slate-500 leading-relaxed">
-                    Describe what happened. We'll automatically capture your current page context and app version to fix it swiftly.
-                </p>
-                <div>
-                    <label for="bugDescription" class="ios-section-header block px-0">What went wrong?</label>
-                    <textarea id="bugDescription" rows="4"
-                        class="w-full bg-white border border-stone-200 rounded-2xl px-4 py-3 text-sm focus:outline-none"
-                        placeholder="e.g. I clicked 'Plan Meals' and..."></textarea>
-                </div>
-                <div class="ios-grouped-list p-3.5">
-                    <p class="text-[11px] text-slate-500 font-mono leading-relaxed">
-                        <span class="font-bold text-orange-600">Diagnostic Context:</span><br>
-                        Page: <span id="bugContextPage" class="font-medium text-slate-700"></span><br>
-                        Version: {{ app_version }} ({{ git_hash }})
-                    </p>
-                </div>
-            </div>
-        </div>
+      </div>
     </div>
-
-    {% if session.get('saved_recipe_draft') %}<script>
-    try { sessionStorage.removeItem('arby-recipe-draft:' + {{ session.pop('saved_recipe_draft') | tojson }} + ':' + {{ current_user.id | tojson }}); } catch (error) {}
-    </script>{% endif %}
-    <script>
-        function renderLucide() {
-            if (window.lucide) {
-                window.lucide.createIcons();
-            }
-        }
-        document.addEventListener('DOMContentLoaded', renderLucide);
-
-        // Compact Top Dynamic-Island-Style Status Pill (used for errors & status notifications)
-        window.showToast = function(message, type = 'success', duration = 3000) {
-            window.triggerHaptic?.(type === 'error' ? 'error' : 'light');
-            const container = document.getElementById('toastContainer');
-            if (!container) return;
-
-            const toast = document.createElement('div');
-            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-full shadow-lg text-xs font-semibold transform transition-all duration-200 ease-out -translate-y-2 opacity-0 ${
-                type === 'error' ? 'bg-red-600 text-white' :
-                type === 'success' ? 'bg-slate-900 text-white' :
-                'bg-slate-900 text-white'
-            }`;
-
-            const iconMap = {
-                success: '<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>',
-                error: '<i data-lucide="alert-circle" class="w-4 h-4 text-white"></i>',
-                info: '<i data-lucide="info" class="w-4 h-4 text-blue-400"></i>'
-            };
-
-            toast.innerHTML = `
-                ${iconMap[type] || iconMap.info}
-                <span class="flex-1">${escapeHtml(message)}</span>
-            `;
-            container.appendChild(toast);
-            renderLucide();
-
-            requestAnimationFrame(() => {
-                toast.classList.remove('-translate-y-2', 'opacity-0');
-            });
-
-            setTimeout(() => {
-                toast.classList.add('opacity-0', '-translate-y-2');
-                setTimeout(() => toast.remove(), 220);
-            }, duration);
-        };
-
-        function openBugModal() {
-            const modal = document.getElementById('bugReportModal');
-            modal.classList.remove('hidden');
-            document.getElementById('bugContextPage').innerText = window.location.pathname;
-            document.getElementById('bugDescription').focus();
-            renderLucide();
-        }
-
-        function closeBugModal() {
-            document.getElementById('bugReportModal').classList.add('hidden');
-        }
-
-        function submitGithubIssue() {
-            const desc = document.getElementById('bugDescription').value;
-            if (!desc.trim()) {
-                window.showToast("Please enter a short description", "error");
-                return;
-            }
-            const context = {
-                url: window.location.href,
-                userAgent: navigator.userAgent,
-                resolution: window.screen.width + 'x' + window.screen.height,
-                appVersion: "{{ app_version }}",
-                gitHash: "{{ git_hash }}",
-                time: new Date().toISOString()
-            };
-
-            const body = `### Description\n${desc}\n\n### Context\n- **Page**: ${context.url}\n- **User Agent**: ${context.userAgent}\n- **Resolution**: ${context.resolution}\n- **Version**: ${context.appVersion} (${context.gitHash})\n- **Time**: ${context.time}`;
-            const title = "Bug Report: " + (desc.split('\\n')[0].substring(0, 50) + "...");
-            const issueUrl = `https://github.com/alexisfortini/arby/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
-
-            window.open(issueUrl, '_blank');
-            closeBugModal();
-        }
-
-        document.getElementById('bugReportModal').addEventListener('click', function (e) {
-            if (e.target === this) closeBugModal();
-        });
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                closeBugModal();
-                const drawer = document.getElementById('arbyAssistantDrawer');
-                if (drawer && !drawer.classList.contains('hidden')) drawer.classList.add('hidden');
-            }
-        });
-
-        function toggleAssistantDrawer() { window.location.href = '/chat'; }
-        function sendAssistantPrompt(text) { window.location.href = '/chat?prompt=' + encodeURIComponent(text); }
-        function escapeHtml(text) {
-            return String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        }
-    </script>
-
+  </header>
+  <main id="main-content" class="arby-content" tabindex="-1">
+    {% if show_nav and current_user.is_authenticated %}
+      <div id="kitchenTimer" class="kitchen-notice timer-strip" hidden>
+        <a id="resumeCooking" title="Return to cooking" href="/plan/cook">{{ icon('timer') }}<span>Kitchen timer</span><b role="timer" id="remainingTime"></b></a>
+        <button type="button" class="text-action" id="timerStop">Cancel</button>
+      </div>
+    {% endif %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div role="status" class="notice {{ category }}">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    {% if show_nav and usage_notice %}
+    <a class="notice" href="/settings/pro">{{ usage_notice.left }} included AI credits left this month. {{ 'Review usage' if usage_notice.left else 'Use Built-in for free' }} {{ icon('arrow-right') }}</a>
+    {% endif %}
+    {% if show_nav and guest_items and kitchen_role == 'owner' %}
+      {% include 'save_guest.html' %}
+    {% endif %}
+    {% if show_nav and kitchen_role in ['viewer','editor'] %}
+      <div class="kitchen-notice">
+        <a href="/household">{{ icon('users') }}<span>{{ active_kitchen.name }} · {{ 'View only' if kitchen_role=='viewer' else 'Editor' }}</span>{{ icon('chevron-right') }}</a>
+        <form action="/household" method="post">
+          <input name="action" type="hidden" value="switch"><input name="kitchen_id" type="hidden" value="{{ current_user.id }}">
+          <input name="back" type="hidden" value="{{ path }}">
+          <button class="text-action" type="submit">My kitchen</button>
+        </form>
+      </div>
+    {% endif %}
+    {% if show_nav and path not in ('/plan/grocery','/plan/cook') and not path.startswith('/library/cook/') and path.startswith(('/ideas','/settings','/library/','/plan/','/calendar/','/household','/history','/inspiration','/help','/terms','/privacy')) %}
+      {% set parent, label = ('/library','Recipes') if path.startswith(('/library/', '/inspiration')) else ('/calendar','Plan') if path in ('/plan/view','/history') or path.startswith('/calendar/') else ('/settings','Settings') if path.startswith(('/settings/','/household')) or (path=='/settings' and request.args.get('tab')) else ('/','Ask Arby') %}
+      <a class="ios-back-button" href="{{ parent }}">{{ icon('chevron-left') }} {{ label }}</a>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% if not show_nav or path in ('/settings','/help') %}
+  <footer class="app-footer"><span>Arby {{ app_version }}</span><a href="/help">Help</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><button type="button" data-open="bugReportModal">Report an issue</button></footer>
+  {% endif %}
+  {% if show_nav %}
+  <nav class="ios-tab-bar" aria-label="Main navigation">
+    {% for href, label, symbol, current in tabs %}
+    <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}{% if href == '/' %} aria-label="{{ label }}"{% endif %}>
+      <span class="nav-symbol">{{ icon(symbol) }}</span><span class="tab-label">{{ 'Ask' if href == '/' else label }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+  {% if workspace %}
+    {% call sheet('homePreferences','Preferences') %}
+      <div id="foodProfile">
+        {% set long_term_preferences = prefs.get('long_term_preferences', '') %}
+        {% include 'preference_notes.html' %}
+      </div>
+    {% endcall %}
+    <script src="/static/notes.js?v={{ asset_version }}" defer></script>
+  {% endif %}
+  {% call sheet('accountSheet','Your kitchen') %}
+    {% if current_user.is_authenticated and not trial_mode %}
+    <div class="identity"><span class="avatar round">{{ current_user.name[:1]|upper }}</span><div><strong>{{ current_user.name }}</strong><small>{{ current_user.email }}</small></div></div>
+    {% else %}
+    <p class="muted">Your guest kitchen lasts up to 2 hours and can end if the server restarts. Create an account to keep it.</p>
+    <div class="actions"><a class="button primary" href="/register">Save my kitchen</a><a href="/login" class="button soft">Sign in</a></div>
+    {% endif %}
+    <div class="ios-grouped-list">
+      {{ setting('/settings', 'Settings', 'settings-2') }}
+      {{ setting('/settings/pro','Arby Pro','sparkles') }}
+      {{ setting('/pantry', 'Pantry', 'carrot') }}
+      {{ setting('/history', 'Cooking history', 'history') }}
+      {% if current_user.is_authenticated and not trial_mode %}{{ setting('/household', 'Shared kitchens', 'users') }}{% endif %}
+      <button class="menu-item" type="button" data-phone="inbox" hidden>{{ icon('file-input') }}<span>Shared with Arby</span>{{ icon('chevron-right') }}</button>
+      <button class="menu-item" type="button" data-phone="offline" hidden>{{ icon('shopping-basket') }}<span>On this iPhone</span>{{ icon('chevron-right') }}</button>
+      <button class="menu-item" type="button" data-phone="storeLab" hidden>{{ icon('credit-card') }}<span>Test subscriptions</span>{{ icon('chevron-right') }}</button>
+      <button class="menu-item" type="button" data-theme-toggle aria-label="Dark mode" aria-pressed="false">{{ icon('moon') }}{{ icon('sun') }}<span>Dark mode</span><span class="switch"></span></button>
+      {{ setting('/help', 'Help & support', 'circle-help') }}
+    </div>
+    {% if current_user.is_authenticated or public_home %}<form method="post" action="/logout" {% if trial_mode or public_home %}data-confirm="End this guest session? Your temporary kitchen will be deleted."{% endif %}><button class="menu-item danger">{{ icon('log-out') }}{{ 'End guest session' if trial_mode or public_home else 'Sign out' }}</button></form>{% endif %}
+  {% endcall %}
+  {% call sheet('quickMenu', 'Add anything') %}
+    <div class="ios-grouped-list">
+      <button type="button" class="menu-item" data-add-entry>{{ icon('calendar-plus') }}<span>Meal, snack or drink</span>{{ icon('chevron-right') }}</button>
+      {{ setting('/library/import-review?kind=text', 'Paste a recipe', 'clipboard-paste') }}
+      {{ setting('/calendar?paste=1', 'Paste a plan', 'calendar-days') }}
+      {{ setting('/library/import-review?kind=file', 'Import PDF', 'file-up') }}
+      {{ setting('/library/import-review?kind=link', 'Import a recipe link', 'link') }}
+      <button class="menu-item" type="button" data-phone="recipe" hidden>{{ icon('scan-line') }}<span>Scan a recipe</span>{{ icon('chevron-right') }}</button>
+      {{ setting('/library/import-review?kind=photo', 'Read a recipe photo', 'camera') }}
+      {% if workspace %}<button type="button" class="menu-item" id="pasteReceipt">{{ icon('scan-line') }}<span>Scan or paste a receipt</span>{{ icon('chevron-right') }}</button>{% endif %}
+      {{ setting('/library/add', 'Write a recipe', 'pen-line') }}
+      {{ setting('/pantry?add=1', 'Add pantry items', 'carrot') }}
+      {{ setting('/plan/grocery?add=1', 'Add to shopping list', 'shopping-basket') }}
+    </div>
+    {% block ask_tools %}{% endblock %}
+  {% endcall %}
+  {% call sheet('quickEntry','Add to plan') %}
+    <form id="quickEntryForm" class="form-stack">
+      <label>What’s on the menu?<span class="input-action"><input type="text" name="name" id="entryName" required maxlength="200" autocomplete="off" placeholder="A coffee, a snack, a whole meal…">{{ field_mic('entryName') }}</span></label>
+      <div class="fields">
+        <label>Day<input name="date" type="date" required></label><label>Time <small>Optional</small><input name="time" type="time"></label>
+      </div>
+      <label>Label <small>Optional</small><input name="label" maxlength="80" autocomplete="off" placeholder="Brunch, after a run…"></label>
+      <details class="fold"><summary>Repeat, notes & leftovers {{ icon('chevron-down') }}</summary>
+        <div class="form-stack">
+          <div class="fields"><label>How many times?<input type="number" min="1" max="365" name="repeat" inputmode="numeric" value="1"></label><label>Every<select name="interval"><option value="1">Day</option><option value="7">Week</option><option value="14">2 weeks</option><option value="custom">Custom…</option></select></label>
+          <label hidden>Days between entries<input type="number" min="1" max="365" inputmode="numeric" name="interval_days" value="2" required disabled></label></div>
+          <label>Notes<textarea name="notes" rows="2" placeholder="Save some for tomorrow…"></textarea></label>
+          <label class="check"><input type="checkbox" name="is_leftover">Leftovers · skip shopping</label>
+        </div>
+      </details>
+      <p class="status" role="status"></p><button class="button primary wide" type="submit">Add to plan</button>
+      <a class="text-action center" href="/calendar/planning">Choose from recipes or templates {{ icon('chevron-right') }}</a>
+    </form>
+  {% endcall %}
+  {% endif %}
+  {% call sheet('dictationPrivacy','Before you dictate') %}
+    <div class="stack tight">
+      <p>Your browser or device may send audio to its speech service. Arby gets the text you submit. You can edit it first.</p>
+      <button type="button" class="button primary wide" id="allowDictation">{{ icon('mic') }} Start dictation</button>
+      <button class="text-action center" data-close type="button">Use the keyboard</button>
+    </div>
+  {% endcall %}
+  {% call sheet('bugReportModal','Report an issue') %}
+    <form id="reportForm" class="form-stack" data-support="{{ support_email or '' }}">
+      <label>What happened?<textarea name="description" required rows="4" placeholder="Tell us what went wrong…"></textarea></label>
+      <p class="muted">Leave out passwords, API keys and personal details. {% if support_email %}You can review the message in your email app.{% else %}Copy the report to share privately with your beta host. Nothing is sent here.{% endif %}</p>
+      {% if support_email %}<button type="submit" class="button primary">Draft private email {{ icon('mail') }}</button>{% endif %}
+      <button type="button" class="button soft" id="copyIssue">{{ icon('copy') }} Copy report</button>
+    </form>
+  {% endcall %}
+  <div id="toastContainer" role="status" aria-live="polite"></div>
+  {% if session.get('saved_recipe_draft') and current_user.is_authenticated %}<span hidden id="clearRecipeDraft" data-record="{{ session.pop('saved_recipe_draft') }}"></span>{% endif %}
+  {% block scripts %}{% endblock %}
+  {% if refresh_catalog or active_tab == 'models' %}
+    <script src="/static/model-catalog.js?v={{ asset_version }}" data-refresh="{{ 1 if refresh_catalog else 0 }}" defer></script>
+  {% endif %}
 </body>
-
 </html>

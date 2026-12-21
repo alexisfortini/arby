@@ -1,29 +1,9 @@
-# Use official Python runtime as a parent image
-FROM python:3.11-slim
-
-# Set environment variables
-ENV PYTHONUNBUFFERED=1
-ENV PORT=8080
-
-# Set working directory
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080
 WORKDIR /app
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy requirements headers
 COPY requirements.txt .
-
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
-RUN pip install gunicorn
-
-# Copy application code
-COPY . .
-
-# Expose port (Cloud Run expects 8080)
+RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements.txt gunicorn==27.0.1
+COPY app ./app
 EXPOSE 8080
-
-CMD ["gunicorn", "--bind", ":8080", "--workers", "1", "--threads", "8", "--timeout", "180", "app.web.server:app"]
+# Guest kitchens are process-local. One threaded worker per preview instance.
+CMD ["gunicorn","--bind",":8080","--workers","1","--threads","8","--timeout","180","app.web.server:app"]

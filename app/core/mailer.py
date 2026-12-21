@@ -1,125 +1,100 @@
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+"""Optional legacy plan email. Composing and delivering are separate operations."""
 from datetime import datetime
+from email.message import EmailMessage
+from html import escape
 import os
-import markdown
+import smtplib
+import ssl
+
+from app.core.plan_records import entries_for_day
+
+
+def _lines(values):
+    if isinstance(values,str):
+        values=values.splitlines()
+    return [str(v).strip() for v in (values or []) if str(v).strip()]
+
+
+def _list(values, ordered=False):
+    tag = 'ol' if ordered else 'ul'
+    return '<'+tag+' style="margin:5px 0 14px;padding-left:22px">'+''.join(
+        '<li>'+escape(line)+'</li>' for line in values)+'</'+tag+'>'
+
+
+def render_plan(plan):
+    """Render only food names, timings, portions, directions and shopping items."""
+    title='Your kitchen plan'
+    plain=[title]
+    body=['<h1 style="font:600 30px Georgia,serif;margin:12px 0 20px">'+title+'</h1>']
+    summary=str(plan.get('summary_message') or '').strip()
+    if summary:
+        plain.extend(['',summary])
+        body.append('<p>'+escape(summary).replace('\n','<br>')+'</p>')
+    for day in plan.get('days',[]):
+        dishes=list(entries_for_day(day))
+        if not dishes:
+            continue
+        label=str(day.get('date') or 'Plan')
+        try:
+            label=datetime.fromisoformat(label).strftime('%A, %B %d, %Y').replace(' 0',' ')
+        except ValueError:
+            pass
+        plain.extend(['',label])
+        body.append('<h2 style="font:600 22px Georgia,serif;border-top:1px solid #dee1d9;padding-top:20px">'+escape(label)+'</h2>')
+        for _,meal in dishes:
+            name=str(meal.get('name') or '')
+            serves='Serves '+str(meal['servings']) if meal.get('servings') else ''
+            meta=' · '.join(str(part) for part in [meal.get('time'),meal.get('label'),serves] if part)
+            plain.extend(['',*([meta] if meta else []),name])
+            body.append('<section style="margin:16px 0 24px"><div style="font-size:14px;color:#526254">'+
+                        escape(meta)+'</div><h3 style="font-size:18px;margin:4px 0 10px">'+escape(name)+'</h3>')
+            for field,heading,ordered in [('ingredients','Ingredients',False),('instructions','Steps',True)]:
+                values=_lines(meal.get(field))
+                if values:
+                    plain.extend([heading,*[(str(index)+'. ' if ordered else '• ')+line for index,line in enumerate(values,1)]])
+                    body.append('<strong>'+heading+'</strong>'+_list(values,ordered))
+            body.append('</section>')
+    groceries=_lines(plan.get('shopping_list'))
+    if groceries:
+        plain.extend(['','Shopping list',*['• '+item for item in groceries]])
+        body.append('<div style="background:#edf2e8;border-radius:16px;padding:18px"><h2 style="margin-top:0;font:600 22px Georgia,serif">Shopping list</h2>'+_list(groceries)+'</div>')
+    html=('''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#faf9f5;color:#202e27;font:16px/1.55 -apple-system,Arial,sans-serif">
+<main style="max-width:600px;padding:28px 20px;margin:0 auto;overflow-wrap:anywhere">
+<div style="font:700 20px Georgia,serif;color:#ab351b">Arby</div>'''
+          + ''.join(body) + '</main></body></html>')
+    return '\n'.join(plain),html
+
 
 class Mailer:
     def __init__(self, config=None):
-        self.config = config or {}
-        # A logged-in user's mail settings must not inherit another account's mailbox.
-        env = os.environ if os.environ.get('ARBY_ALLOW_ENV_KEYS') == 'true' else {}
-        self.sender = self.config.get("EMAIL_SENDER") or env.get("EMAIL_SENDER")
-        self.password = self.config.get("EMAIL_PASSWORD") or env.get("EMAIL_PASSWORD")
-        self.receivers = self.config.get("EMAIL_RECEIVER") or env.get("EMAIL_RECEIVER")
-    
-    def send_detailed_plan(self, plan_dict):
-        if not self.sender or not self.password:
-            print("Email credentials not set. Skipping email.")
-            return
+        self.config=config or {}
+        env=os.environ if not os.getenv('K_SERVICE') and os.getenv('ARBY_ALLOW_ENV_KEYS')=='true' else {}
+        self.sender=self.config.get('EMAIL_SENDER') or env.get('EMAIL_SENDER')
+        self.password=self.config.get('EMAIL_PASSWORD') or env.get('EMAIL_PASSWORD')
+        self.receivers=self.config.get('EMAIL_RECEIVER') or env.get('EMAIL_RECEIVER')
 
-        # Check if plan_dict has 'days' (new detailed format)
-        if 'days' not in plan_dict:
-            # Fallback for legacy
-            self.send_plan(plan_dict.get('summary_message', 'Meal Plan'))
-            return
+    def compose(self,plan_dict):
+        plain,html=render_plan(plan_dict)
+        msg=EmailMessage()
+        msg['Subject']='Your Arby plan · '+datetime.now().strftime('%b %d')
+        msg['From']=self.sender
+        msg['To']=', '.join(r.strip() for r in self.receivers.split(',') if r.strip())
+        msg.set_content(plain)
+        msg.add_alternative(html,subtype='html')
+        return msg
 
-        # Construct Rich HTML Email
-        html_content = f"""
-        <html>
-        <head>
-            <style>
-                body {{ font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f9fafb; padding: 20px; }}
-                .container {{ max_width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }}
-                .header {{ background: #4f46e5; color: white; padding: 30px 20px; text-align: center; }}
-                .header h1 {{ margin: 0; font-size: 24px; }}
-                .summary {{ padding: 20px; background: #eef2ff; color: #3730a3; font-style: italic; border-bottom: 1px solid #e5e7eb; }}
-                .day-card {{ padding: 20px; border-bottom: 1px solid #f3f4f6; }}
-                .day-title {{ font-size: 18px; font-weight: bold; color: #111827; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 0.05em; }}
-                .meal-block {{ margin-bottom: 20px; padding-left: 15px; border-left: 4px solid #e5e7eb; }}
-                .meal-type {{ font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 5px; display: block; }}
-                .meal-name {{ font-size: 16px; font-weight: bold; color: #1f2937; margin: 0 0 10px 0; }}
-                .recipe-details {{ font-size: 14px; color: #4b5563; background: #f9fafb; padding: 10px; border-radius: 8px; }}
-                .section-title {{ font-size: 12px; font-weight: bold; text-transform: uppercase; color: #9ca3af; margin-top: 10px; margin-bottom: 5px; }}
-                .shopping-list {{ padding: 30px 20px; background: #f8fafc; }}
-                .footer {{ text-align: center; font-size: 12px; color: #9ca3af; padding: 20px; }}
-                
-                .text-orange {{ color: #f97316; border-color: #f97316; }}
-                .text-green {{ color: #10b981; border-color: #10b981; }}
-                .text-blue {{ color: #6366f1; border-color: #6366f1; }}
-            </style>
-        </head>
-        <body>
-            <div class="container">
-                <div class="header">
-                    <h1>Weekly Meal Plan</h1>
-                </div>
-                
-                <div class="summary">
-                    "{plan_dict['summary_message']}"
-                </div>
-                
-                <!-- Days -->
-                {''.join([self._render_day_email(day) for day in plan_dict['days']])}
-                
-                <!-- Shopping List -->
-                <div class="shopping-list">
-                    <h2 style="margin-top:0; color: #1e293b;">Shopping List</h2>
-                    <ul style="padding-left: 20px; color: #475569;">
-                        {''.join([f'<li>{item}</li>' for item in plan_dict['shopping_list']])}
-                    </ul>
-                </div>
-                
-                <div class="footer">
-                    Generated by Arby
-                </div>
-            </div>
-        </body>
-        </html>
-        """
-
-        msg = MIMEMultipart('alternative')
-        msg['Subject'] = f"Arby Menu: {datetime.now().strftime('%b %d')} - Recipes Included"
-        msg['From'] = self.sender
-        
-        # Handle multiple receivers
-        receiver_list = [r.strip() for r in self.receivers.split(',')] if self.receivers else []
-        msg['To'] = ", ".join(receiver_list)
-
-        part2 = MIMEText(html_content, 'html')
-        msg.attach(part2)
-
+    def send_detailed_plan(self,plan_dict):
+        if not self.sender or not self.password or not self.receivers:
+            return False
         try:
-            with smtplib.SMTP_SSL('smtp.gmail.com', 465) as smtp_server:
-                smtp_server.login(self.sender, self.password)
-                smtp_server.sendmail(self.sender, receiver_list, msg.as_string())
-            print("Detailed Email sent successfully!")
-        except Exception as e:
-            print(f"Failed to send email: {e}")
+            message=self.compose(plan_dict)
+            with smtplib.SMTP_SSL('smtp.gmail.com',465,context=ssl.create_default_context(),timeout=15) as sender:
+                sender.login(self.sender,self.password)
+                sender.send_message(message)
+            return True
+        except (OSError,smtplib.SMTPException,ValueError):
+            return False
 
-    def _render_day_email(self, day):
-        # Helper to render a single day's HTML
-        html = f'<div class="day-card"><div class="day-title">{day["date"]}</div>'
-        
-        for m_type, color in [("breakfast", "text-orange"), ("lunch", "text-green"), ("dinner", "text-blue")]:
-            meal = day.get(m_type)
-            if meal:
-                html += f"""
-                <div class="meal-block" style="border-left-color: {'#f97316' if m_type=='breakfast' else '#10b981' if m_type=='lunch' else '#6366f1'};">
-                    <span class="meal-type {color}">{m_type}</span>
-                    <h3 class="meal-name">{meal.get('name')}</h3>
-                    <div class="recipe-details">
-                        <div class="section-title">Ingredients</div>
-                        <ul style="margin: 0; padding-left: 15px; margin-bottom: 10px;">
-                            {''.join([f'<li>{i}</li>' for i in meal.get('ingredients', [])])}
-                        </ul>
-                        <div class="section-title">Instructions</div>
-                        <ol style="margin: 0; padding-left: 15px;">
-                            {''.join([f'<li>{s}</li>' for s in meal.get('instructions', [])])}
-                        </ol>
-                    </div>
-                </div>
-                """
-        html += '</div>'
-        return html
+    def send_plan(self,summary):
+        return self.send_detailed_plan({'summary_message':summary})

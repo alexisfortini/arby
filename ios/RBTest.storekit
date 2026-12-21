@@ -1,0 +1,86 @@
+{
+  "identifier": "8E000B31",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_failTransactionsEnabled": false
+  },
+  "subscriptionGroups": [
+    {
+      "id": "81DDA109",
+      "name": "Arby Pro",
+      "localizations": [],
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "4.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "9150CA14",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "locale": "en_US",
+              "displayName": "Arby Pro Monthly",
+              "description": "Household tools with a shared monthly AI allowance."
+            }
+          ],
+          "productID": "rb.plus.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Arby Pro Monthly",
+          "subscriptionGroupID": "81DDA109",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "49.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "57C06DE3",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "locale": "en_US",
+              "displayName": "Arby Pro Annual",
+              "description": "Household tools with a shared monthly AI allowance."
+            }
+          ],
+          "productID": "rb.plus.annual",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Arby Pro Annual",
+          "subscriptionGroupID": "81DDA109",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "2.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "4213927290",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "locale": "en_US",
+              "displayName": "Arby Pro • Personal key",
+              "description": "Use your own API key. Provider usage is billed separately."
+            }
+          ],
+          "productID": "rb.plus.personal",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Arby Pro • Personal key",
+          "subscriptionGroupID": "81DDA109",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 2,
+    "minor": 0
+  }
+}

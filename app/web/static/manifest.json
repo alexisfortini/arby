@@ -1,0 +1,40 @@
+{
+  "name": "Arby",
+  "short_name": "Arby",
+  "description": "Plan, save, shop and cook anything from a drink to a week of dinners.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#f2f2f7",
+  "background_color": "#f2f2f7",
+  "icons": [
+    {
+      "src": "/static/rb-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/rb-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Add to plan",
+      "url": "/calendar?add=1"
+    },
+    {
+      "name": "Shopping list",
+      "url": "/plan/grocery"
+    },
+    {
+      "name": "Paste a recipe",
+      "url": "/library/import-review?kind=text"
+    }
+  ]
+}

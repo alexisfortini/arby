@@ -1,158 +1,98 @@
-{% extends "base.html" %}
-
+{% extends 'base.html' %}
+{% from 'ui.html' import stars %}
+{% set saved = not sample and recipe.id|default('ghost') != 'ghost' %}
+{% set servings = recipe.servings|default(2,true)|float %}
+{% block title %}{{ recipe.name }} · Arby{% endblock %}
 {% block content %}
-
-<div class="ios-grouped-list overflow-hidden">
-    {% if recipe.image_url %}
-    <div class="w-full h-64 md:h-80 overflow-hidden bg-stone-100 border-b border-stone-200">
-        <img src="{{ recipe.image_url }}" alt="{{ recipe.name }}" class="w-full h-full object-cover">
-    </div>
-    {% endif %}
-    <div class="p-6 md:p-8">
-        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
-            <div>
-                <span
-                    class="inline-block bg-green-50 text-green-700 text-xs px-2 py-1 rounded-full uppercase tracking-wide mb-2">
-                    {{ recipe.category }}
-                </span>
-                {% if recipe.source == "ghost" %}
-                <span
-                    class="inline-block bg-amber-50 text-amber-700 text-xs px-2 py-1 rounded-full uppercase tracking-wide mb-2 ml-2">
-                    Not in Library
-                </span>
-                {% endif %}
-                <h1 class="text-3xl font-bold text-slate-800">{{ recipe.name }}</h1>
-                <!-- Rating Widget -->
-                <div class="flex items-center gap-1 mt-2" id="ratingContainer">
-                    {% for i in range(1, 6) %}
-                    <button onclick="rateRecipe('{{ recipe.id }}', {{ i }})"
-                        aria-label="Rate {{ i }} stars" class="text-2xl transition hover:scale-110 star-btn" data-value="{{ i }}">
-                        {% if recipe.rating and recipe.rating >= i %}★{% else %}☆{% endif %}
-                    </button>
-                    {% endfor %}
-                    <span class="text-xs text-slate-400 ml-2" id="ratingStatus"></span>
-                </div>
-            </div>
-            <div class="flex space-x-2 mt-4 md:mt-0">
-                {% if recipe.source == "ghost" %}
-                <a href="/library/add?name={{ recipe.name|urlencode }}"
-                    class="bg-green-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-green-700 transition shadow-sm">
-                    + Add to Cookbook
-                </a>
-                {% else %}
-                {% if recipe.source == "pdf" and recipe.filename %}
-                <a href="/library/pdf/{{ recipe.filename }}" target="_blank"
-                    class="bg-red-50 text-red-600 px-4 py-2 rounded-lg font-medium hover:bg-red-100 transition">
-                    View Original PDF
-                </a>
-                {% endif %}
-                <a href="/library/edit/{{ recipe.id }}"
-                    class="bg-slate-100 text-slate-600 px-4 py-2 rounded-lg font-medium hover:bg-slate-200 transition">
-                    Edit
-                </a>
-                <form action="/library/delete/{{ recipe.id }}" method="POST"
-                    onsubmit="return confirm('Move this recipe to Recently deleted? You can restore it from the library.');">
-                    <button type="submit"
-                        class="bg-white border border-red-200 text-red-500 px-4 py-2 rounded-lg font-medium hover:bg-red-100 transition">
-                        Delete
-                    </button>
-                </form>
-                {% endif %}
-            </div>
+<article id="recipePage" data-saved="{{ 'yes' if saved else 'no' }}" class="recipe-page">
+  {% set photo = recipe.image_url|recipe_photo %}
+  <div class="dish-hero{% if not photo %} without-photo{% endif %}">
+    {% if photo %}<figure class="dish-photo">
+      <img src="{{ photo }}" alt="" width="1008" height="672" referrerpolicy="no-referrer" fetchpriority="high">
+    </figure>{% endif %}
+    <div class="dish-heading">
+      <div class="actions spread">
+        <span class="dish-category">{{ 'PDF library' if from_pdf else 'Starter recipe' if sample else recipe.category|default('Recipe',true) }}</span>
+        <div class="actions">
+          {% if not saved %}<button type="button" id="saveStarter" class="text-action">{{ icon('bookmark') }} Save</button>
+          {% else %}<a href="/library/edit/{{ recipe.id }}" class="text-action">{{ icon('pencil') }} Edit</a>{% endif %}
+          <button type="button" data-open="dishOptions" aria-label="Recipe options" class="round outline-btn">{{ icon('ellipsis') }}</button>
         </div>
-
-        <p class="text-sm text-slate-500">{{ recipe.servings | default(2) }} servings · {{ recipe.prep_minutes | default(0) }} min prep · {{ recipe.cook_minutes | default(0) }} min cook</p>
-        {% if recipe.source != 'ghost' %}<div class="recipe-toolbar"><a href="/library/edit/{{ recipe.id }}" class="workspace-button">Edit manually or with AI</a><form method="post" action="/library/duplicate/{{ recipe.id }}"><button class="workspace-button">Duplicate</button></form><a class="workspace-button" href="/library/revisions/{{ recipe.id }}">Version history</a><a class="workspace-button" href="/library/export/{{ recipe.id }}">Export recipe</a><a class="workspace-button" href="/chat?prompt={{ ('Help me adapt the recipe ' ~ recipe.name ~ ' (ID: ' ~ recipe.id ~ '). Ask what I want to change.') | urlencode }}">Ask Arby</a></div>{% endif %}
-        {% if recipe.tags %}<p class="text-xs text-slate-500 mb-5">{{ recipe.tags | join(' · ') }}</p>{% endif %}
-        {% if recipe.notes %}<section class="bg-stone-50 rounded-xl p-5 mb-6"><h2 class="font-bold text-sm mb-2">Notes</h2><p class="text-sm whitespace-pre-wrap">{{ recipe.notes }}</p></section>{% endif %}
-        <div class="grid md:grid-cols-3 gap-8">
-            <!-- Ingredients -->
-            <div class="md:col-span-1">
-                <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
-                    <span
-                        class="w-8 h-8 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center mr-2">
-                        <i data-lucide="list" class="w-4 h-4"></i>
-                    </span>
-                    Ingredients
-                </h2>
-                <ul class="space-y-2">
-                    {% for item in recipe.ingredients %}
-                    <li class="flex items-start">
-                        <span class="text-green-500 mr-2">•</span>
-                        <span class="text-slate-600">{{ item }}</span>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-
-            <!-- Instructions -->
-            <div class="md:col-span-2">
-                <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
-                    <span
-                        class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mr-2">
-                        <i data-lucide="flame" class="w-4 h-4"></i>
-                    </span>
-                    Instructions
-                </h2>
-                <div class="space-y-4">
-                    {% for step in recipe.instructions %}
-                    <div class="flex">
-                        <span class="font-bold text-slate-300 mr-4">{{ loop.index }}</span>
-                        <p class="text-slate-700 leading-relaxed">{{ step }}</p>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
+      </div>
+      <h1 class="ios-large-title">{{ recipe.name }}</h1>
+      <div class="dish-meta recipe-meta">
+        {% if recipe.prep_minutes %}<span>{{ recipe.prep_minutes }} min prep</span>{% endif %}
+        {% if recipe.cook_minutes %}<span>{{ recipe.cook_minutes }} min cook</span>{% endif %}
+        <span id="yield">{{ '%g'|format(servings) }} {{ 'serving' if servings==1 else 'servings' }}</span>
+        {% if recipe.protein and recipe.protein not in ['Unspecified','Varies'] %}<span>{{ recipe.protein }}</span>{% endif %}
+      </div>
+      {% if recipe.source_url and recipe.source_url.startswith(('https://','http://')) %}<a class="inline-link" href="{{ recipe.source_url }}" target="_blank" rel="noreferrer">{{ 'TheMealDB' if 'themealdb.com' in recipe.source_url else 'Original recipe' }} {{ icon('external-link') }}</a>{% endif %}
+      <div class="actions dish-actions">
+        {% if recipe.ingredients or recipe.instructions %}<button class="button primary" type="button" id="cookNow">{{ icon('play') }} Cook now</button>
+        {% elif saved %}<a class="button primary" href="/library/edit/{{ recipe.id }}">{{ icon('pencil') }} Add details</a>
+        {% else %}<button class="button primary" type="button" data-make-own>Write recipe</button>{% endif %}
+        <button class="button outline-btn" type="button" id="planThis">{{ icon('calendar-plus') }} Add to plan</button>
+      </div>
+      {% if saved %}{{ stars(recipe.rating|default(0),recipe.id) }}{% endif %}
     </div>
-</div>
-
+  </div>
+  {% if recipe.ingredients or recipe.instructions %}
+  <div class="dish-body">
+    <section class="ingredients-section">
+      <div class="section-head"><h2>Ingredients</h2><button class="text-action" type="button" data-open="adjustYield">{{ icon('sliders-horizontal') }} Scale</button></div>
+      <ul class="ingredients-list" id="ingredientsList">{% for ing in recipe.ingredients %}<li>{{ ing }}</li>{% endfor %}</ul>
+      {% if recipe.ingredients %}
+        <button class="text-action" type="button" id="buyIngredients">{{ icon('shopping-basket') }} Add to shopping</button>
+      {% else %}<p class="muted">No ingredients listed.</p>{% endif %}
+    </section>
+    <section>
+      <div class="section-head"><h2>Method</h2></div>
+      <ol class="method-list">
+        {% for step in recipe.instructions %}<li><span>{{ loop.index }}</span><p>{{ step }}</p></li>{% else %}<li><p class="muted">No steps yet.</p></li>{% endfor %}
+      </ol>
+      {% if recipe.notes %}<div class="recipe-notes"><h3>Notes</h3><p>{{ recipe.notes }}</p></div>{% endif %}
+    </section>
+  </div>
+  {% elif recipe.notes %}<div class="recipe-notes"><h3>Notes</h3><p>{{ recipe.notes }}</p></div>
+  {% else %}<div class="empty-line"><h2>Make it your own</h2><p>Add ingredients and steps now or come back later.</p></div>{% endif %}
+  {% if recipe.tags %}<div class="actions dish-tags">{% for tag in recipe.tags %}<a href="/library?q={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}</div>{% endif %}
+  {% if recipe.original_text %}<details class="fold original-source"><summary>Original text {{ icon('chevron-down') }}</summary><p>{{ recipe.original_text }}</p></details>{% endif %}
+</article>
+{% call sheet('dishOptions','Recipe options') %}
+  <div class="ios-grouped-list">
+    {% if saved %}
+      {{ setting('/library/edit/' ~ recipe.id ~ '?assist=1','Adapt with Arby','sparkles') }}
+      <form class="menu-form" method="post" action="/library/duplicate/{{ recipe.id }}"><button class="menu-item">{{ icon('copy') }} Make a copy</button></form>
+      {{ setting('/library/revisions/' ~ recipe.id,'Version history','history') }}
+      {{ setting('/library/export/' ~ recipe.id,'Export recipe file','download') }}
+      {% if pdf_available %}<a class="menu-item" href="/library/pdf/{{ recipe.filename|urlencode }}" target="_blank" rel="noreferrer">{{ icon('file-text') }} View original PDF {{ icon('external-link') }}</a>{% endif %}
+    {% else %}<button class="menu-item" data-make-own type="button">{{ icon('pencil') }} Edit a copy</button>{% endif %}
+    <button class="menu-item" type="button" id="copyRecipe">{{ icon('copy') }} Copy recipe text</button>
+    <button class="menu-item" type="button" id="shareRecipe">{{ icon('share') }} Share recipe</button>
+    <button class="menu-item" type="button" id="printRecipe">{{ icon('printer') }} Print recipe</button>
+  </div>
+  {% if saved %}
+    <form action="/library/delete/{{ recipe.id }}" method="post" data-confirm="Move this recipe to Recently deleted?"><button class="menu-item danger">{{ icon('trash-2') }} Delete recipe</button></form>
+  {% endif %}
+{% endcall %}
+{% call sheet('adjustYield','Adjust quantities') %}
+  <form id="scaleDish" class="form-stack">
+    <label>Servings<input type="number" name="servings" inputmode="decimal" required min="0.25" max="1000" step="any" value="{{ '%g'|format(servings) }}"></label>
+    <label>Units<select name="units"><option value="original">Original units</option><option value="metric">Metric</option><option value="us">US</option></select></label>
+    <p class="muted">Changes apply to this view and the next plan or shopping list you make. Review cooking times and quantities in the steps.</p>
+    <p class="status" role="status"></p>
+    <button class="button primary">Update quantities</button>
+    <button type="button" class="text-action center" id="resetDish">Restore original</button>
+  </form>
+{% endcall %}
+{% call sheet('pickIngredients','Add to shopping') %}
+  <p class="muted">Select what you need. Adding this recipe to your plan also lists its ingredients automatically.</p>
+  <form class="form-stack" id="addIngredients">
+    <div id="ingredientChoices" class="ios-grouped-list"></div>
+    <p class="status" role="status"></p>
+    <button class="button primary">Add selected items</button>
+  </form>
+{% endcall %}
+<script type="application/json" id="dishData">{{ recipe|tojson }}</script>
 {% endblock %}
-
-{% block scripts %}
-<script>
-    function rateRecipe(id, rating) {
-        const btns = document.querySelectorAll(".star-btn");
-        const status = document.getElementById("ratingStatus");
-
-        // Optimistic UI Update
-        btns.forEach(btn => {
-            const val = parseInt(btn.dataset.value);
-            btn.innerHTML = val <= rating ? "★" : "☆";
-            btn.classList.toggle("text-yellow-400", val <= rating);
-            btn.classList.toggle("text-slate-300", val > rating);
-        });
-
-        fetch("/api/library/rate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: id, rating: rating })
-        })
-            .then(r => r.json())
-            .then(data => {
-                if (data.status === "ok") {
-                    status.innerText = "Saved!";
-                    setTimeout(() => status.innerText = "", 2000);
-                } else {
-                    status.innerText = "Error";
-                }
-            })
-            .catch(err => status.innerText = "Error");
-    }
-
-    // Init correct colors on load
-    document.addEventListener("DOMContentLoaded", () => {
-        const currentRating = {{ recipe.rating or 0 }};
-        document.querySelectorAll(".star-btn").forEach(btn => {
-            const val = parseInt(btn.dataset.value);
-            if (val <= currentRating) {
-                btn.classList.add("text-yellow-400");
-                btn.innerHTML = "★";
-            } else {
-                btn.classList.add("text-slate-300");
-                btn.innerHTML = "☆";
-            }
-        });
-    });
-</script>
-{% endblock %}
+{% block scripts %}<script defer src="/static/recipe.js?v={{ asset_version }}"></script>{% endblock %}

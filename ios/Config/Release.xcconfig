@@ -1,0 +1,8 @@
+// The example host is disabled by design. Point this at the owned, reviewed release.
+RB_HOST = kitchen.example
+RB_BUNDLE_ID = com.example.rbkitchen
+SWIFT_COMPILATION_MODE = wholemodule
+SWIFT_OPTIMIZATION_LEVEL = -O
+VALIDATE_PRODUCT = YES
+#include? "Owner.xcconfig"
+#include? "Release.local.xcconfig"

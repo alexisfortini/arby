@@ -2,10 +2,32 @@
 
 # Security & Secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+*.bundle
+*.pfx
+*.jks
+*.local.json
+service-account*.json
+application_default_credentials.json
+credentials.json
 
 # User Data (Private)
 state/
 !state/.gitkeep
+
+# Local launch workbook, store drafts and exported review answers
+/docs/launch/
+/RB Launch Kit.cmd
+/arby-decisions*.json
+/rb-decisions*.json
+/arby-review*.json
+/.snapshots/
+/.qa/
+/.release-backups/
 
 # System/Environment
 __pycache__/
@@ -26,6 +48,28 @@ arby_server.log
 .vscode/
 *.code-workspace
 .idea/
+.pytest_cache/
+.coverage
 
 # Validated Scripts
 push_release.sh
+
+# Frontend build and test output
+node_modules/
+test-results/
+playwright-report/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+
+# Personal iOS signing settings and build products
+ios/Config/Owner.xcconfig
+ios/Config/*.local.xcconfig
+ios/build/
+*.p8
+*.p12
+*.mobileprovision
+*.xcarchive
+*.ipa
+*.xcresult

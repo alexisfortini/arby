@@ -1,0 +1,66 @@
+/* Recipe intake, including selection from a whole cookbook. */
+#importModes button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#resumeBook{margin-bottom:16px}
+#importSource #importText{line-height:1.48;min-height:10rem;padding-right:16px;padding-bottom:44px}
+#importSource .split-label{max-width:100%}
+#importSource #splitMode{margin:0;min-height:44px;padding-block:7px}
+#importSource .actions:has(.split-label){gap:0 8px}
+#localSource{color:var(--pine);line-height:1.4}
+#main-content:has(#bookReview:not([hidden]))>.ios-back-button{display:none}
+#pagePicker{padding-top:6px;border-top:var(--hair)}
+#pagePicker .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pagePicker .check{margin:0}
+#bookReview .page-heading{margin-bottom:15px}
+#bookReview #bookHeading{outline:0}
+#bookReview #bookSearchBox{display:flex}
+#bookReview #bookSearch{margin-top:0}
+.book-row{display:grid;align-items:start;grid-template-columns:48px minmax(0,1fr);padding-right:14px;background:var(--paper);border:var(--hair);border-radius:var(--r)}
+.book-row.skip{background:var(--wash)}
+.book-row .book-target{display:grid;place-items:center;align-self:start;height:56px;cursor:pointer}
+.book-row>details>summary{padding:14px 0;gap:12px}
+.book-row>details>summary>svg{flex:none}
+.book-row .book-card{display:grid;flex:1;gap:4px;min-width:0}
+.book-name{font-size:1.02rem;font-weight:640;line-height:1.3}
+.book-meta,.book-conflict{font-weight:470;color:var(--muted);font-size:.84rem;line-height:1.4}
+.book-conflict{font-weight:570;color:var(--pine)}
+.book-editor{padding:0 0 18px;margin-left:-32px}
+.book-editor textarea{max-width:100%;min-height:6rem}
+.book-times{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(6rem,100%),1fr))}
+.book-times input{font-variant-numeric:tabular-nums}
+#bookTagLabel{margin-top:10px}
+.book-more>summary{font-size:.91rem}
+#bookStatus:not(:empty){padding:8px 0}
+.book-submit{position:sticky;bottom:var(--bar);padding:10px 0;background:var(--bg);z-index:2}
+body.keyboard .book-submit{position:static}
+#bookForm input,#bookForm textarea{scroll-margin-block:10px 80px}
+#libraryPage .library-links{flex-wrap:wrap;gap:0 clamp(13px,2.5vw,28px)}
+#libraryPage .library-links button{margin-left:auto}
+#bulkTools #selectedRecipes{font-size:.82rem;color:var(--muted);text-align:center;line-height:1.25}
+#openCatalog span:last-child{display:none}
+#recipeAIContent .recipe-ai-change{padding-inline:14px}
+#recipeAIContent .recipe-ai-change:not(:has([data-field]:checked)){background:var(--wash)}
+#recipeAIContent .recipe-ai-change .field-before{color:var(--muted);font-size:.89rem}
+#recipeAIContent .field-change{padding:9px 12px;background:var(--tint);border-radius:12px;margin-top:5px}
+#recipeAIContent details[open]{margin-bottom:8px}
+#recipeAIPreview .change-toolbar{gap:0 12px}
+#recipeAIPreview .sheet-content{gap:12px}
+#recipeAIPreview .sheet-content>#acceptRecipeDraft{position:sticky;bottom:0;box-shadow:0 0 0 5px var(--bg)}
+@media (max-width:620px){
+  #libraryPage .library-links{gap:0;justify-content:space-between}
+  #libraryPage .library-links button{margin:0}
+  #libraryPage .library-links .text-action{min-width:44px;justify-content:center}
+  #openCatalog span:first-of-type{display:none}
+  #openCatalog span:last-child{display:inline}
+  .book-row{grid-template-columns:44px minmax(0,1fr)}
+  .book-editor{margin-left:-30px}
+  .book-times{gap:6px}
+  .book-times input{padding-inline:9px}
+  .book-row .book-select{width:1.25rem;height:1.25rem}
+}
+@media (max-width:380px) {
+  #importSource .panel{padding:14px}
+  #importSource #splitMode{padding-inline:8px 25px}
+  #bulkTools #selectedRecipes{flex:1;min-width:54px;max-width:64px}
+  #bulkTools #selectAll{font-size:.84rem}
+}
+@media (max-height:500px){.book-submit,#recipeAIPreview .sheet-content>#acceptRecipeDraft{position:static}}

@@ -1,0 +1,35 @@
+const { chromium } = require('playwright')
+const flow = require('./flow.cjs')
+flow('private in-browser PDF and JSON-LD recipe file', async({page,q,assert,visit,shot,nav})=>{
+  const engine=await chromium.launch({channel:'chrome'})
+  let buffer
+  try{
+    const sheet=await engine.newPage()
+    await sheet.setContent('<h1>Coconut coffee</h1><p>Ingredients</p><p>1 cup coffee<br>2 tbsp coconut milk</p><p>Steps</p><p>Stir and serve.</p>')
+    buffer=await sheet.pdf()
+  }finally{await engine.close()}
+  await visit('/library/import-review?kind=file')
+  const sends=[]
+  page.on('request',r=>{if(r.method()==='POST') sends.push({url:r.url(),body:r.postDataBuffer()?.toString()||''})})
+  const picker=q('#recipeImportForm input[name=file]')
+  await picker.setInputFiles({buffer,name:'Test.pdf',mimeType:'application/pdf'})
+  await q('#importText').waitFor({state:'visible'})
+  const text=await q('#importText').inputValue()
+  assert(text.includes('Coconut coffee')&&text.includes('2 tbsp coconut milk')&&text.includes('Stir and serve.'),text)
+  await shot('import-pdf')
+  assert.equal(sends.length,0)
+  await nav(()=>q('#reviewImport').click())
+  assert.equal(sends.length,1)
+  assert(!sends[0].body.includes('Test.pdf'))
+  assert(!sends[0].body.includes('%PDF-'))
+  assert.equal(await q('#recipe_name').inputValue(),'Coconut coffee')
+  assert.equal(await q('[name=ingredients]').inputValue(),'1 cup coffee\n2 tbsp coconut milk')
+  await shot('import-editor')
+  await page.evaluate(()=>sessionStorage.clear())
+  await visit('/library/import-review?kind=file')
+  const recipe={'@context':'https://schema.org','@type':'Recipe',name:'Mint tea',recipeIngredient:['Mint','1 cup water'],recipeInstructions:['Steep.']}
+  await picker.setInputFiles({name:'tea.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(recipe))})
+  await nav(()=>q('#reviewImport').click())
+  assert.equal(await q('#recipe_name').inputValue(),'Mint tea')
+  assert.equal(await q('[name=ingredients]').inputValue(),'Mint\n1 cup water')
+})

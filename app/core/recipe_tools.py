@@ -33,7 +33,10 @@ def format_number(value):
     return f'{float(value):.3f}'.rstrip('0').rstrip('.')
 
 def scale_ingredients(lines, old_servings, new_servings, system='original'):
-    old, new = Fraction(str(old_servings)), Fraction(str(new_servings))
+    try:
+        old, new = Fraction(str(old_servings)), Fraction(str(new_servings))
+    except (ValueError, ZeroDivisionError, OverflowError):
+        raise ValueError('Use a numeric serving size, such as 2 or 1/2.')
     if not Fraction(1,4) <= old <= 1000 or not Fraction(1,4) <= new <= 1000:
         raise ValueError('Servings must be between 0.25 and 1,000.')
     if system not in ('original', 'metric', 'us') or not isinstance(lines, list) or len(lines) > 500:
@@ -50,8 +53,15 @@ def scale_ingredients(lines, old_servings, new_servings, system='original'):
             output.append(raw)
             if raw.strip(): warnings.append(raw)
             continue
-        quantities = [number(match[1]) * new / old]
-        if match[2]: quantities.append(number(match[2]) * new / old)
+        try:
+            quantities = [number(match[1]) * new / old]
+            if match[2]: quantities.append(number(match[2]) * new / old)
+            if max(quantities) > 10**12:
+                raise ValueError
+        except (ValueError, ZeroDivisionError, OverflowError):
+            output.append(raw)
+            warnings.append(raw)
+            continue
         rest = match[3]
         unit_match = re.match(r'\s*(fl oz|[a-zA-Z]+)\.?\b(.*)', rest)
         if system != 'original' and unit_match and unit_match[1].lower() in UNITS:
@@ -65,7 +75,7 @@ def scale_ingredients(lines, old_servings, new_servings, system='original'):
             rest = ' ' + target + unit_match[2]
         output.append('–'.join(format_number(q) for q in quantities) + (' ' if rest and not rest[0].isspace() else '') + rest)
     return {'ingredients': output, 'servings': float(new), 'unchanged': warnings,
-            'notice': 'Review quantities and cooking times. Unit conversion uses US measures; volume is never converted to weight.'}
+            'notice': 'Review quantities and cooking times. Unit conversion uses US measures and keeps volume and weight separate.'}
 
 def fetch_public_page(url):
     """Pin a validated public IP for every connection, including redirects."""
@@ -98,36 +108,88 @@ def fetch_public_page(url):
             sock.close()
     raise ValueError('This link redirects too many times. Use the final recipe URL.')
 
+def structured_recipe(value, source_url=None):
+    """Read common JSON-LD Recipe formats and kitchen exports without executing markup."""
+    from bs4 import BeautifulSoup
+
+    def recipes(data, depth=0):
+        if depth > 20:
+            return
+        if isinstance(data, list):
+            for child in data:
+                yield from recipes(child, depth + 1)
+        elif isinstance(data, dict):
+            kinds = data.get('@type', [])
+            if not isinstance(kinds, list):
+                kinds = [kinds]
+            if (any(str(kind).rstrip('/').split('/')[-1].casefold() == 'recipe' for kind in kinds)
+                    or (not source_url and data.get('name') and ('ingredients' in data or 'recipeIngredient' in data))):
+                yield data
+            for child in data.values():
+                if isinstance(child, (list, dict)):
+                    yield from recipes(child, depth + 1)
+
+    def text(s):
+        if not isinstance(s, str):
+            return ''
+        return html.unescape(BeautifulSoup(s, 'html.parser').get_text(' ', strip=True) if '<' in s else s)
+
+    def lines(data, depth=0):
+        if depth > 16:
+            return []
+        if isinstance(data, list):
+            return [s for child in data for s in lines(child, depth + 1)]
+        if isinstance(data, dict):
+            return lines(data.get('itemListElement') or data.get('text') or data.get('name'), depth + 1)
+        if isinstance(data, str):
+            return [line for line in map(text, data.splitlines()) if line.strip()]
+        return []
+
+    def minutes(value):
+        match = re.fullmatch(r'PT(?:(\d{1,4})H)?(?:(\d{1,4})M)?(?:\d+S)?', str(value), re.I)
+        if match:
+            duration = int(match[1] or 0) * 60 + int(match[2] or 0)
+        else:
+            simple = re.fullmatch(r'(\d{1,5})(?:\s*min(?:ute)?s?)?', str(value), re.I)
+            duration = int(simple[1]) if simple else 0
+        return duration if duration <= 10080 else 0
+
+    for item in recipes(value):
+        name = text(item.get('name')).strip()
+        if not name:
+            continue
+        servings = re.search(r'\d+(?:\.\d+)?', str(item.get('recipeYield', item.get('servings', ''))))
+        result = {
+            'id':'draft', 'name':name[:200], 'source':'user',
+            'ingredients':lines(item.get('recipeIngredient') or item.get('ingredients')),
+            'instructions':lines(item.get('recipeInstructions') or item.get('instructions')),
+            'prep_minutes':minutes(item.get('prepTime') or item.get('prep_minutes')),
+            'cook_minutes':minutes(item.get('cookTime') or item.get('cook_minutes')),
+            'notes':text(item.get('notes'))[:20000],
+        }
+        if servings and 0 < float(servings[0]) <= 1000:
+            result['servings'] = float(servings[0])
+        link = source_url or item.get('source_url') or item.get('url')
+        if isinstance(link, str) and link.startswith(('https://', 'http://')):
+            result['source_url'] = link
+        category = lines(item.get('recipeCategory') or item.get('category'))
+        if category:
+            result['category'] = category[0][:120]
+        if item.get('tags'):
+            result['tags'] = lines(item['tags'])[:100]
+        return result
+    return None
+
+
 def import_link(url):
     from bs4 import BeautifulSoup
     content, final_url = fetch_public_page(url)
     soup = BeautifulSoup(content, 'html.parser')
-    def recipes(value):
-        if isinstance(value, list):
-            for child in value: yield from recipes(child)
-        elif isinstance(value, dict):
-            types = value.get('@type', [])
-            if 'Recipe' in (types if isinstance(types, list) else [types]): yield value
-            for child in value.values():
-                if isinstance(child, (list,dict)): yield from recipes(child)
-    def steps(value):
-        if isinstance(value, str): return [html.unescape(BeautifulSoup(value, 'html.parser').get_text(' ', strip=True))]
-        if isinstance(value, list): return [s for item in value for s in steps(item)]
-        if isinstance(value, dict): return steps(value.get('itemListElement') or value.get('text') or [])
-        return []
     for script in soup.find_all('script', type='application/ld+json'):
-        try: candidates = list(recipes(json.loads(script.string or script.get_text())))
-        except (ValueError, RecursionError): continue
-        for item in candidates:
-            if not item.get('name'): continue
-            servings = re.search(r'\d+(?:\.\d+)?', str(item.get('recipeYield', '2')))
-            def minutes(key):
-                duration = re.fullmatch(r'PT(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?', str(item.get(key, '')))
-                return int(duration[1] or 0)*60 + int(duration[2] or 0) if duration else 0
-            ingredients = item.get('recipeIngredient', [])
-            if not isinstance(ingredients, list): ingredients = [ingredients]
-            return {'id':'draft', 'name':html.unescape(str(item['name']))[:200], 'ingredients':[html.unescape(str(x)) for x in ingredients],
-                    'instructions':steps(item.get('recipeInstructions', [])), 'servings':float(servings[0]) if servings else 2,
-                    'prep_minutes':minutes('prepTime'), 'cook_minutes':minutes('cookTime'), 'source':'user',
-                    'notes':'Imported from ' + final_url + '\nReview the yield, ingredients, and instructions before saving.'}
+        try:
+            result = structured_recipe(json.loads(script.string or script.get_text()), final_url)
+        except (ValueError, RecursionError):
+            continue
+        if result:
+            return result
     raise ValueError('No structured recipe was found. Paste the recipe text or import a photo instead.')

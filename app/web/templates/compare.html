@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Compare models · Arby{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/membership.css?v={{ asset_version }}">{% endblock %}
+{% block content %}
+<div class="compact-page compare-page">
+  {{ page('Compare models','Ask the same recipe question and see which version you’d cook.') }}
+  <form class="stack" id="compareModels" method="post" autocomplete="off">
+    {% if connected %}
+    <div class="field">
+      <label for="samplePrompt">Your request</label>
+      <div class="input-action">
+        <textarea id="samplePrompt" name="prompt" rows="3" maxlength="4000" required placeholder="Dinner with mushrooms, for two, in 15 minutes…"></textarea>
+        {{ field_mic('samplePrompt') }}
+      </div>
+    </div>
+    <p class="caption">Choose one model per provider. Each selection uses one request on your personal key and may incur a charge. Arby shares the text above without your saved kitchen data or chats.</p>
+    {% else %}
+      <p class="notice">Connect a personal key to try a model. You can compare up to four providers at once. Connecting a key won’t run a comparison.</p>
+    {% endif %}
+    <div class="compare-grid">
+    {% for option in options %}
+      <div class="panel stack tight">
+        <h2 id="provider-{{ option.name }}">{{ option.label }}</h2>
+        {% if option.models %}
+        <select name="{{ option.name }}" data-model data-label="{{ option.label }}" aria-labelledby="provider-{{ option.name }}">
+          <option value="">Choose a model…</option>
+          {% for model in option.models %}<option value="{{ model.id }}">{{ model.name }}</option>{% endfor %}
+        </select>
+        {% elif option.connected %}
+          <a class="text-action" href="/settings?tab=models">Manage models {{ icon('chevron-right') }}</a>
+        {% else %}
+          <a class="text-action" href="/settings?tab=connections">Connect {{ option.label }} {{ icon('chevron-right') }}</a>
+        {% endif %}
+      </div>
+    {% endfor %}
+    </div>
+    {% if connected %}
+      <div class="actions spread">
+        <p class="caption" id="compareUsage" data-left="{{ left }}" aria-live="polite"></p>
+        <a class="text-action" href="/settings?tab=models#personalLimits">Personal limits {{ icon('chevron-right') }}</a>
+      </div>
+      <label class="check"><input name="permission" type="checkbox" required disabled><span id="recipient">Choose a model first.</span></label>
+      <button class="button primary" type="submit" id="compareButton" disabled>Compare</button>
+    {% endif %}
+    <p class="status" id="compareStatus" role="status"></p>
+  </form>
+  <div id="compareResults" class="compare-grid" aria-live="polite"></div>
+  <a href="/settings/pro" class="text-action">{{ icon('sparkles') }} See plans &amp; usage</a>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/compare.js?v={{ asset_version }}" defer></script>{% endblock %}

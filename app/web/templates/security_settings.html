@@ -1,6 +1,43 @@
-{% extends 'base.html' %}{% block content %}
-<div class="pro-page"><h1>Sign-in &amp; recovery</h1><p class="pro-lead">Use your device’s passkey for convenient sign-in. Keep your password available as a backup.</p>
-<section class="pro-card"><h2>Add a passkey</h2><label for="passkeyName">Device name</label><input id="passkeyName" maxlength="80" placeholder="My iPhone"><label for="passkeyPassword">Current password</label><input id="passkeyPassword" type="password" autocomplete="current-password"><button id="registerPasskey" type="button" class="workspace-button">Create a passkey</button><p id="passkeyStatus" role="status" aria-live="polite"></p><p class="pro-hint">Your device handles Face ID, Touch ID, Windows Hello, or a security key. Arby never receives biometric data.</p></section>
-<section class="pro-card"><h2>Your passkeys</h2>{% for key in passkeys %}<form method="post" action="/settings/security/passkey/remove" class="pro-template"><strong>{{ key.name }}</strong><p>Added {{ key.created }}</p><input type="hidden" name="id" value="{{ key.id }}"><label for="remove-{{ key.id }}">Current password to remove</label><input id="remove-{{ key.id }}" name="password" type="password" autocomplete="current-password" required><button class="workspace-button">Remove passkey</button></form>{% else %}<p>No passkeys yet. Add one above from the device you use to sign in.</p>{% endfor %}</section>
-<section class="pro-card"><h2>Password recovery</h2><p>{{ 'Recovery email is configured.' if recovery_ready else 'Recovery email is not enabled. The app administrator can set up a sending account in the admin portal.' }}</p><p class="pro-hint">Recovery links expire in 30 minutes and work once.</p>{% if recovery_admin %}<a class="workspace-button" href="/admin/recovery-email">Manage recovery email in admin portal</a>{% endif %}</section></div>
-<script src="{{ url_for('static',filename='passkeys.js') }}" defer></script>{% endblock %}
+{% extends 'base.html' %}
+{% block title %}Sign-in & recovery · Arby{% endblock %}
+{% block content %}
+<div class="pro-page">
+  <h1 class="ios-large-title">Sign-in &amp; recovery</h1>
+  <p class="pro-lead">Use a passkey to sign in with your device. Keep your password as a backup.</p>
+  {% for key in passkeys %}
+    <details class="fold">
+      <summary>{{ icon('fingerprint') }} <span>{{ key.name }}<small class="block">Added {{ key.created }}</small></span>{{ icon('chevron-down') }}</summary>
+      <form method="post" action="/settings/security/passkey/remove" class="form-stack">
+        <input type="hidden" name="id" value="{{ key.id }}">
+        <label>Current password to remove<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="button soft danger">Remove passkey</button>
+      </form>
+    </details>
+  {% endfor %}
+  <section class="pro-card">
+    <h2>Add a passkey</h2>
+    {% if local_passkey_url %}
+      <p>Passkeys need a domain name. Sign in at localhost to set one up for this preview.</p>
+      <a class="button soft wide" href="{{ local_passkey_url }}/settings/security">Open localhost {{ icon('arrow-up-right') }}</a>
+    {% else %}
+      <label for="passkeyName">Device name <small>Optional</small></label>
+      <input id="passkeyName" maxlength="80" autocomplete="off" name="device" placeholder="My iPhone">
+      <label for="passkeyPassword">Current password</label>
+      <input id="passkeyPassword" type="password" autocomplete="current-password">
+      <button id="registerPasskey" type="button" class="workspace-button">Create a passkey</button>
+      <p id="passkeyStatus" class="status" role="status"></p>
+      <p class="pro-hint">Your device handles Face ID, Touch ID, Windows Hello or a security key. Arby never gets your biometric data.</p>
+    {% endif %}
+  </section>
+  <section class="pro-card">
+    <h2>Password recovery</h2>
+    {% if recovery_ready %}
+      <p>Recovery emails are available. Each link works once and expires after 30 minutes.</p>
+    {% else %}
+      <p>Recovery email isn’t set up yet. Save your password in your device’s password manager.</p>
+    {% endif %}
+    {% if recovery_admin %}<a class="workspace-button" href="/admin/recovery-email">Manage recovery email</a>{% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/passkeys.js?v={{ asset_version }}" defer></script>{% endblock %}

@@ -1,0 +1,20 @@
+{% call sheet('receiptSheet','Read a receipt') %}
+  <form class="form-stack" id="receiptForm" autocomplete="off">
+    <div id="receiptPaste" class="form-stack">
+      {{ print_reader('receipt','Read a receipt photo') }}
+      <label>Receipt text<textarea id="receiptSource" rows="7" maxlength="60000" placeholder="Paste a receipt or shopping order…" spellcheck="false"></textarea></label>
+      <p class="caption">Arby looks for items on this device. Only the list you approve goes to your kitchen.</p>
+      <button type="button" class="button primary" id="receiptRead">Find items</button>
+    </div>
+    <div id="receiptPreview" class="form-stack" hidden>
+      <p class="caption" id="receiptHelp"></p>
+      <label>One item per line<textarea id="receiptLines" rows="7" maxlength="40000" required disabled></textarea></label>
+      <button class="text-action" type="button" id="receiptOriginal">{{ icon('file-text') }} Check original text</button>
+      <label>Add to<select id="receiptDestination"><option value="pantry">Pantry</option><option value="shop">Shopping list</option></select></label>
+      <button type="submit" class="button primary" id="receiptAdd">Add to pantry</button>
+    </div>
+    <p class="status" role="status"></p>
+  </form>
+{% endcall %}
+<script defer src="/static/print-reader.js?v={{ asset_version }}"></script>
+<script defer src="/static/receipt.js?v={{ asset_version }}"></script>

@@ -1,0 +1,656 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		ACCB012A72B4ED3C00000001 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.xcconfig";
+			path = "Debug.xcconfig";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000002 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.xcconfig";
+			path = "Release.xcconfig";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000003 = {
+			isa = PBXGroup;
+			children = (
+				ACCB012A72B4ED3C00000001,
+				ACCB012A72B4ED3C00000002,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000004 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "KitchenFiles.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000005 = {
+			isa = PBXGroup;
+			children = (
+				ACCB012A72B4ED3C00000004,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000006 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ACCB012A72B4ED3C00000001;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = "2.4.0";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = "5.0";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		ACCB012A72B4ED3C00000007 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = ACCB012A72B4ED3C00000002;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = "2.4.0";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = "5.0";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		ACCB012A72B4ED3C00000008 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACCB012A72B4ED3C00000006,
+				ACCB012A72B4ED3C00000007,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACCB012A72B4ED3C00000009 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "RBKitchenApp.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000000A = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "KitchenModel.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000000B = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "KitchenWebView.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000000C = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Camera.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000000D = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "OfflineList.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000000E = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "StoreLab.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000A00 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "TimerAlerts.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000000F = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C00000009;
+		};
+		ACCB012A72B4ED3C00000010 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000000A;
+		};
+		ACCB012A72B4ED3C00000011 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000000B;
+		};
+		ACCB012A72B4ED3C00000012 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000000C;
+		};
+		ACCB012A72B4ED3C00000013 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000000D;
+		};
+		ACCB012A72B4ED3C00000014 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000000E;
+		};
+		ACCB012A72B4ED3C00000A01 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C00000A00;
+		};
+		ACCB012A72B4ED3C00000015 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "RBKitchen.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		ACCB012A72B4ED3C00000016 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C00000004;
+		};
+		ACCB012A72B4ED3C00000017 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.xml";
+			path = "Info.plist";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000018 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.entitlements";
+			path = "Kitchen.entitlements";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000019 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.xml";
+			path = "PrivacyInfo.xcprivacy";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000001A = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C00000019;
+		};
+		ACCB012A72B4ED3C0000001B = {
+			isa = PBXFileReference;
+			lastKnownFileType = "folder.assetcatalog";
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000001C = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000001B;
+		};
+		ACCB012A72B4ED3C0000001F = {
+			isa = PBXContainerItemProxy;
+			containerPortal = ACCB012A72B4ED3C0000001D;
+			proxyType = 1;
+			remoteGlobalIDString = ACCB012A72B4ED3C0000001E;
+			remoteInfo = RBShare;
+		};
+		ACCB012A72B4ED3C00000020 = {
+			isa = PBXTargetDependency;
+			target = ACCB012A72B4ED3C0000001E;
+			targetProxy = ACCB012A72B4ED3C0000001F;
+		};
+		ACCB012A72B4ED3C00000021 = {
+			isa = PBXGroup;
+			children = (
+				ACCB012A72B4ED3C00000009,
+				ACCB012A72B4ED3C0000000A,
+				ACCB012A72B4ED3C0000000B,
+				ACCB012A72B4ED3C0000000C,
+				ACCB012A72B4ED3C0000000D,
+				ACCB012A72B4ED3C0000000E,
+				ACCB012A72B4ED3C00000A00,
+				ACCB012A72B4ED3C00000017,
+				ACCB012A72B4ED3C00000018,
+				ACCB012A72B4ED3C00000019,
+				ACCB012A72B4ED3C0000001B,
+			);
+			path = Kitchen;
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000022 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACCB012A72B4ED3C0000000F,
+				ACCB012A72B4ED3C00000010,
+				ACCB012A72B4ED3C00000011,
+				ACCB012A72B4ED3C00000012,
+				ACCB012A72B4ED3C00000013,
+				ACCB012A72B4ED3C00000014,
+				ACCB012A72B4ED3C00000A01,
+				ACCB012A72B4ED3C00000016,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000023 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000024 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACCB012A72B4ED3C0000001A,
+				ACCB012A72B4ED3C0000001C,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000026 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C00000025;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		ACCB012A72B4ED3C00000027 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACCB012A72B4ED3C00000026,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			name = "Embed App Extensions";
+			dstPath = "";
+			dstSubfolderSpec = 13;
+		};
+		ACCB012A72B4ED3C00000028 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID)";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				CODE_SIGN_ENTITLEMENTS = "Kitchen/Kitchen.entitlements";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Kitchen/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+			};
+			name = Debug;
+		};
+		ACCB012A72B4ED3C00000029 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID)";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				CODE_SIGN_ENTITLEMENTS = "Kitchen/Kitchen.entitlements";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Kitchen/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+			};
+			name = Release;
+		};
+		ACCB012A72B4ED3C0000002A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACCB012A72B4ED3C00000028,
+				ACCB012A72B4ED3C00000029,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACCB012A72B4ED3C0000002B = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACCB012A72B4ED3C0000002A;
+			buildPhases = (
+				ACCB012A72B4ED3C00000022,
+				ACCB012A72B4ED3C00000023,
+				ACCB012A72B4ED3C00000024,
+				ACCB012A72B4ED3C00000027,
+			);
+			buildRules = ();
+			dependencies = (
+				ACCB012A72B4ED3C00000020,
+			);
+			name = RBKitchen;
+			productName = RBKitchen;
+			productReference = ACCB012A72B4ED3C00000015;
+			productType = "com.apple.product-type.application";
+		};
+		ACCB012A72B4ED3C0000002C = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "ShareViewController.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000002D = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000002C;
+		};
+		ACCB012A72B4ED3C00000025 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = "RBShare.appex";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		ACCB012A72B4ED3C0000002E = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C00000004;
+		};
+		ACCB012A72B4ED3C0000002F = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.xml";
+			path = "Info.plist";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000030 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.entitlements";
+			path = "Share.entitlements";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000031 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.xml";
+			path = "PrivacyInfo.xcprivacy";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000032 = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C00000031;
+		};
+		ACCB012A72B4ED3C00000033 = {
+			isa = PBXGroup;
+			children = (
+				ACCB012A72B4ED3C0000002C,
+				ACCB012A72B4ED3C0000002F,
+				ACCB012A72B4ED3C00000030,
+				ACCB012A72B4ED3C00000031,
+			);
+			path = Share;
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000034 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACCB012A72B4ED3C0000002D,
+				ACCB012A72B4ED3C0000002E,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000035 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000036 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACCB012A72B4ED3C00000032,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000037 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID).share";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				CODE_SIGN_ENTITLEMENTS = "Share/Share.entitlements";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Share/Info.plist";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+			};
+			name = Debug;
+		};
+		ACCB012A72B4ED3C00000038 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID).share";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				CODE_SIGN_ENTITLEMENTS = "Share/Share.entitlements";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Share/Info.plist";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+			};
+			name = Release;
+		};
+		ACCB012A72B4ED3C00000039 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACCB012A72B4ED3C00000037,
+				ACCB012A72B4ED3C00000038,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACCB012A72B4ED3C0000001E = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACCB012A72B4ED3C00000039;
+			buildPhases = (
+				ACCB012A72B4ED3C00000034,
+				ACCB012A72B4ED3C00000035,
+				ACCB012A72B4ED3C00000036,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = RBShare;
+			productName = RBShare;
+			productReference = ACCB012A72B4ED3C00000025;
+			productType = "com.apple.product-type.app-extension";
+		};
+		ACCB012A72B4ED3C0000003A = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "KitchenTests.swift";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000003B = {
+			isa = PBXBuildFile;
+			fileRef = ACCB012A72B4ED3C0000003A;
+		};
+		ACCB012A72B4ED3C0000003C = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.cfbundle";
+			includeInIndex = 0;
+			path = "RBTests.xctest";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		ACCB012A72B4ED3C0000003D = {
+			isa = PBXContainerItemProxy;
+			containerPortal = ACCB012A72B4ED3C0000001D;
+			proxyType = 1;
+			remoteGlobalIDString = ACCB012A72B4ED3C0000002B;
+			remoteInfo = RBKitchen;
+		};
+		ACCB012A72B4ED3C0000003E = {
+			isa = PBXTargetDependency;
+			target = ACCB012A72B4ED3C0000002B;
+			targetProxy = ACCB012A72B4ED3C0000003D;
+		};
+		ACCB012A72B4ED3C0000003F = {
+			isa = PBXGroup;
+			children = (
+				ACCB012A72B4ED3C0000003A,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000040 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACCB012A72B4ED3C0000003B,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000041 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000042 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACCB012A72B4ED3C00000043 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID).tests";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				GENERATE_INFOPLIST_FILE = YES;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RBKitchen.app/RBKitchen";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		ACCB012A72B4ED3C00000044 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID).tests";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				GENERATE_INFOPLIST_FILE = YES;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RBKitchen.app/RBKitchen";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		ACCB012A72B4ED3C00000045 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACCB012A72B4ED3C00000043,
+				ACCB012A72B4ED3C00000044,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACCB012A72B4ED3C00000046 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACCB012A72B4ED3C00000045;
+			buildPhases = (
+				ACCB012A72B4ED3C00000040,
+				ACCB012A72B4ED3C00000041,
+				ACCB012A72B4ED3C00000042,
+			);
+			buildRules = ();
+			dependencies = (
+				ACCB012A72B4ED3C0000003E,
+			);
+			name = RBTests;
+			productName = RBTests;
+			productReference = ACCB012A72B4ED3C0000003C;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		ACCB012A72B4ED3C00000047 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.json";
+			path = "RBTest.storekit";
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000048 = {
+			isa = PBXGroup;
+			children = (
+				ACCB012A72B4ED3C00000015,
+				ACCB012A72B4ED3C00000025,
+				ACCB012A72B4ED3C0000003C,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C00000049 = {
+			isa = PBXGroup;
+			children = (
+				ACCB012A72B4ED3C00000003,
+				ACCB012A72B4ED3C00000005,
+				ACCB012A72B4ED3C00000021,
+				ACCB012A72B4ED3C00000033,
+				ACCB012A72B4ED3C0000003F,
+				ACCB012A72B4ED3C00000047,
+				ACCB012A72B4ED3C00000048,
+			);
+			sourceTree = "<group>";
+		};
+		ACCB012A72B4ED3C0000001D = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					ACCB012A72B4ED3C0000002B = {
+						CreatedOnToolsVersion = "26.0";
+						ProvisioningStyle = Automatic;
+					};
+					ACCB012A72B4ED3C0000001E = {
+						CreatedOnToolsVersion = "26.0";
+						ProvisioningStyle = Automatic;
+					};
+					ACCB012A72B4ED3C00000046 = {
+						CreatedOnToolsVersion = "26.0";
+						ProvisioningStyle = Automatic;
+						TestTargetID = ACCB012A72B4ED3C0000002B;
+					};
+				};
+			};
+			buildConfigurationList = ACCB012A72B4ED3C00000008;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = ACCB012A72B4ED3C00000049;
+			productRefGroup = ACCB012A72B4ED3C00000048;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				ACCB012A72B4ED3C0000002B,
+				ACCB012A72B4ED3C0000001E,
+				ACCB012A72B4ED3C00000046,
+			);
+		};
+	};
+	rootObject = ACCB012A72B4ED3C0000001D;
+}

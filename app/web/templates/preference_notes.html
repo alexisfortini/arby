@@ -1,0 +1,31 @@
+<div class="stack">
+  {% for key, title, value, prompt in [
+    ('long_term_preferences', 'Food preferences', long_term_preferences, 'Favorite flavors, foods to avoid, budget…'),
+    ('ideas', 'Kitchen ideas', current_ideas, 'Recipes to try, cravings, plans for the week…')
+  ] %}
+    {% if key == 'ideas' and kitchen_role == 'viewer' %}
+      <section class="panel stack tight">
+        <h2>{{ title }}</h2><p class="preserve">{{ value or 'No shared ideas yet.' }}</p>
+      </section>
+    {% else %}
+      <form class="panel preference-note" data-note method="post">
+        <div class="actions spread">
+          <h2><label for="{{ key }}">{{ title }}</label></h2>
+          {% if key == 'ideas' %}<span class="caption">{{ icon('users') }} Shared</span>
+          {% else %}<span class="caption">{{ icon('user-round') }} Personal</span>{% endif %}
+        </div>
+        <span class="input-action"><textarea name="{{ key }}" id="{{ key }}" rows="3" placeholder="{{ prompt }}" maxlength="20000">{{ value }}</textarea>{{ field_mic(key) }}</span>
+        <p class="status" role="status"></p>
+        <div class="actions spread note-controls">
+          <button type="button" class="text-action" data-clear-note>Clear</button>
+          <button type="submit" class="button primary small" aria-label="Save {{ 'ideas' if key == 'ideas' else 'preferences' }}">Save</button>
+        </div>
+      </form>
+    {% endif %}
+  {% endfor %}
+  <div class="ios-grouped-list">
+    {{ setting('/settings?tab=data', 'Servings & kitchen sources', 'sliders-horizontal') }}
+    {{ setting('/settings?tab=models', 'Assistant', 'sparkles') }}
+    {{ setting('/pantry', 'Pantry', 'carrot') }}
+  </div>
+</div>

@@ -1,852 +1,713 @@
-from app.core.storage import path_exists
-from app.core.storage import read_json
-from app.core.storage import write_json
-import os
-import json
-import time
-import google.genai as genai
-try:
-    from openai import OpenAI
-except ImportError:
-    OpenAI = None
-try:
-    from anthropic import Anthropic
-except ImportError:
-    Anthropic = None
-from app.core.schemas import WeeklyPlan
+"""Provider adapters and account-scoped model preferences for Arby.
 
-# --- PROVIER WRAPPERS ---
+Model discovery reads provider catalogs. Only an explicit test or kitchen
+request submits a prompt. API clients are lazy, so opening a saved recipe
+or signing in doesn't create network clients.
+"""
+import base64
+import hashlib
+import json
+import math
+import os
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from functools import cached_property
+from urllib.parse import urlsplit
+
+from pydantic import ValidationError
+
+from app.core.credentials import seal, unlock
+from app.core.schemas import WeeklyPlan
+from app.core import document_store, model_catalog
+from app.core.allowance import Allowance, INCLUDED_ID, PersonalLimits
+from app.core.storage import file_lock, read_json, write_json
+
+MAX_INPUT_BYTES = 96_000
+MAX_PHOTO_BYTES = 6_000_000
+MAX_PDF_BYTES = 10_000_000
+MAX_OUTPUT_TOKENS = 8192
+MAX_PLAIN_TOKENS = 4096
+
+
+class ProviderOutputError(ValueError):
+    """A provider reply could not be used. The reason comes from our adapters."""
+
+    def __init__(self, reason='empty'):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _require_reply_text(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ProviderOutputError()
+
+
+def _bounded_text(instructions, prompt=''):
+    if (not isinstance(instructions, str) or not isinstance(prompt, str)
+            or len(instructions.encode('utf-8')) + len(prompt.encode('utf-8')) > MAX_INPUT_BYTES):
+        raise ValueError('This request is too large. Split it or turn off extra kitchen sources.')
+
+
+def _bounded_photo(image):
+    if not isinstance(image, bytes) or not 0 < len(image) <= MAX_PHOTO_BYTES:
+        raise ValueError('Use a photo up to 6 MB or the on-device text reader.')
+
+
+def recipient_id(provider, model_id, endpoint=''):
+    # Distinguish destinations even when a user reuses a model ID. No secrets.
+    return hashlib.sha256(json.dumps([provider, model_id, endpoint or '']).encode()).hexdigest()
+
+
+def catalog():
+    # Estimated standard USD rates per million tokens, editable in Settings.
+    # Estimates are informational. A connected provider controls actual billing.
+    promo = date.today() < date(2027, 1, 1)
+    return [
+        ('gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'google', 1.50, 7.50, True),
+        ('gemini-helium', 'Gemini Helium', 'google', 1.50, 7.50, False),
+        ('gemini-4-neon', 'Gemini 4 Neon', 'google', 3.00, 15.00, False),
+        ('gemini-4-carbon', 'Gemini 4 Carbon', 'google', 4.00, 20.00, False),
+        ('gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', 'google', 0.30, 2.50, False),
+        ('gemini-3.8-flash', 'Gemini 3.8 Flash', 'google', .75 if promo else 1.50, 3.75 if promo else 7.50, False),
+        ('gpt-6-luna', 'GPT-6 Luna', 'openai', .10, .50, True),
+        ('gpt-6.1-terra', 'GPT-6.1 Terra', 'openai', 1.00, 5.00, False),
+        ('gpt-6.2-sol', 'GPT-6.2 Sol', 'openai', 2.00, 10.00, False),
+        ('gpt-6.3-astra', 'GPT-6.3 Astra', 'openai', 8.00, 40.00, False),
+        ('claude-haiku-5-5', 'Claude Haiku 5.5', 'anthropic', .10, .50, True),
+        ('claude-sonnet-5-5', 'Claude Sonnet 5.5', 'anthropic', 2.00, 10.00, False),
+        ('claude-opus-5-5', 'Claude Opus 5.5', 'anthropic', 4.00, 20.00, False),
+        ('claude-fable-5-2', 'Claude Fable 5.2', 'anthropic', 8.00, 40.00, False),
+        ('grok-4.7', 'Grok 4.7', 'xai', 2.00, 6.00, False),
+    ]
+
 
 class GeminiProvider:
     def __init__(self, api_key):
-        self.client = genai.Client(api_key=api_key)
+        self.key = api_key
+
+    @cached_property
+    def client(self):
+        import httpx
+        from google import genai
+        return genai.Client(api_key=self.key, vertexai=False, http_options={
+            'base_url': 'https://generativelanguage.googleapis.com',
+            'timeout': 90000, 'retry_options': {'attempts': 1},
+            'httpx_client': httpx.Client(follow_redirects=False, timeout=90, trust_env=False),
+        })
+
+    @staticmethod
+    def _thinking(model_id):
+        if model_id in ('gemini-4-hydrogen', 'gemini-helium', 'gemini-4-neon', 'gemini-4-carbon'):
+            # Its high default can spend an interactive request's entire
+            # token cap on thinking before the first visible reply.
+            # The pinned SDK serializes the nested option as thinking_level.
+            # Use Google's documented REST field name on the wire.
+            return {'http_options': {'extra_body': {
+                'generationConfig': {'thinkingConfig': {'thinkingLevel': 'LOW'}}
+            }}}
+        return {}
+
+    @staticmethod
+    def _check_finish(result):
+        for candidate in result.candidates or []:
+            reason = candidate.finish_reason
+            if reason == 'MAX_TOKENS':
+                raise ProviderOutputError('length')
+            if reason in ('SAFETY', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'RECITATION'):
+                raise ProviderOutputError('blocked')
+        if getattr(result.prompt_feedback, 'block_reason', None) not in (None, 'BLOCKED_REASON_UNSPECIFIED'):
+            raise ProviderOutputError('blocked')
 
     def ping(self, model_id):
-        try:
-            print(f"DEBUG: Pinging Gemini model {model_id}...")
-            self.client.models.generate_content(
-                model=model_id,
-                contents="Hello",
-                config=genai.types.GenerateContentConfig(max_output_tokens=5)
-            )
-            return True
-        except Exception as e:
-            print(f"DEBUG: Gemini Ping Failed: {e}")
-            raise e
+        thinking = self._thinking(model_id)
+        result = self.client.models.generate_content(model=model_id, contents='Reply OK.',
+            config={'max_output_tokens': 256 if thinking else 16, **thinking})
+        self._check_finish(result)
+        _require_reply_text(result.text)
 
     def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
-        content_parts = []
-        if files:
-            for f in files:
-                content_parts.append(genai.types.Part.from_uri(f.uri, mime_type=f.mime_type))
-        content_parts.append(user_prompt)
+        from google import genai
+        parts = [genai.types.Part.from_uri(file_uri=f.uri, mime_type=f.mime_type) for f in files or []]
+        parts.append(user_prompt)
+        return self.structured(model_id, system_instruction, parts, schema)
 
-        config_kwargs = {
-            "system_instruction": system_instruction,
-            "response_mime_type": "application/json",
-            "response_schema": schema,
-            "max_output_tokens": 16384
-        }
-        
-        # Support thinking config if available in Google GenAI SDK
-        if hasattr(genai.types, 'ThinkingConfig'):
-            try:
-                config_kwargs["thinking_config"] = genai.types.ThinkingConfig(thinking_budget=1024)
-            except Exception:
-                pass
+    def structured(self, model_id, instructions, parts, schema):
+        wire_schema = schema.model_json_schema()
 
-        try:
-            response = self.client.models.generate_content(
-                model=model_id,
-                contents=content_parts,
-                config=genai.types.GenerateContentConfig(**config_kwargs)
-            )
-        except Exception as api_err:
-            # Fallback without thinking_config if unsupported for this model
-            if "thinking_config" in config_kwargs:
-                config_kwargs.pop("thinking_config", None)
-                response = self.client.models.generate_content(
-                    model=model_id,
-                    contents=content_parts,
-                    config=genai.types.GenerateContentConfig(**config_kwargs)
-                )
-            else:
-                raise api_err
+        def simplify_arrays(node):
+            if isinstance(node, dict):
+                if node.get('type') == 'array':
+                    # Gemini's grammar can duplicate each branch for every
+                    # counted item. Pydantic applies the original limits below.
+                    node.pop('maxItems', None)
+                for child in node.values():
+                    simplify_arrays(child)
+            elif isinstance(node, list):
+                for child in node:
+                    simplify_arrays(child)
 
-        # 1. Primary: SDK-parsed Pydantic model
-        if getattr(response, 'parsed', None):
-            try:
-                return response.parsed.model_dump()
-            except Exception as e:
-                print(f"DEBUG: parsed.model_dump() error: {e}")
+        simplify_arrays(wire_schema)
+        result = self.client.models.generate_content(model=model_id, contents=parts, config={
+            'system_instruction': instructions, 'response_mime_type': 'application/json',
+            'response_json_schema': wire_schema, 'max_output_tokens': MAX_OUTPUT_TOKENS,
+            **self._thinking(model_id)})
+        self._check_finish(result)
+        if result.parsed is not None:
+            return schema.model_validate(result.parsed).model_dump()
+        if result.text:
+            return schema.model_validate_json(result.text).model_dump()
+        raise ProviderOutputError()
 
-        # 2. Inspect candidate finish reason
-        finish_reason = None
-        if hasattr(response, 'candidates') and response.candidates:
-            c0 = response.candidates[0]
-            finish_reason = getattr(c0, 'finish_reason', None)
-            print(f"DEBUG: Gemini candidate finish_reason: {finish_reason}")
+    def photo(self, model_id, prompt, image, schema):
+        from google import genai
+        part = genai.types.Part.from_bytes(data=image, mime_type='image/jpeg')
+        return self.structured(model_id, prompt, [part, 'Read this photo.'], schema)
 
-        # 3. Fallback: Parse raw response text
-        raw_text = None
-        try:
-            raw_text = getattr(response, 'text', None)
-        except Exception as e:
-            print(f"DEBUG: response.text threw: {e}")
-
-        # 4. Fallback: Extract from candidate content parts
-        if not raw_text and hasattr(response, 'candidates') and response.candidates:
-            c0 = response.candidates[0]
-            if hasattr(c0, 'content') and hasattr(c0.content, 'parts'):
-                parts_texts = [p.text for p in c0.content.parts if hasattr(p, 'text') and p.text]
-                if parts_texts:
-                    raw_text = "".join(parts_texts)
-
-        if raw_text:
-            cleaned = raw_text.strip()
-            if cleaned.startswith("```json"):
-                cleaned = cleaned[7:]
-            if cleaned.startswith("```"):
-                cleaned = cleaned[3:]
-            if cleaned.endswith("```"):
-                cleaned = cleaned[:-3]
-            cleaned = cleaned.strip()
-            try:
-                return json.loads(cleaned)
-            except Exception as json_err:
-                print(f"DEBUG: json.loads failed on raw text: {json_err}")
-                try:
-                    return schema.model_validate_json(cleaned).model_dump()
-                except Exception as pyd_err:
-                    print(f"DEBUG: model_validate_json failed: {pyd_err}")
-
-        # Construct specific, helpful error
-        error_msg = f"Gemini returned empty response"
-        if finish_reason:
-            error_msg += f" (finish_reason: {finish_reason})"
-            if finish_reason == "MAX_TOKENS":
-                error_msg += " - The plan exceeded the maximum token limit. Try planning fewer days."
-            elif finish_reason == "SAFETY":
-                error_msg += " - Blocked by Gemini safety guidelines."
-        raise Exception(error_msg)
+    def document(self, model_id, prompt, pdf, schema):
+        from google import genai
+        part = genai.types.Part.from_bytes(data=pdf, mime_type='application/pdf')
+        return self.structured(model_id, prompt, [part, 'Read this recipe.'], schema)
 
     def simple_generate(self, model_id, system_instruction, user_prompt):
-        response = self.client.models.generate_content(
-            model=model_id,
-            contents=user_prompt,
-            config=genai.types.GenerateContentConfig(
-                system_instruction=system_instruction
-            )
-        )
-        return response.text
+        result = self.client.models.generate_content(model=model_id, contents=user_prompt,
+            config={'system_instruction': system_instruction, 'max_output_tokens': MAX_PLAIN_TOKENS,
+                    **self._thinking(model_id)})
+        self._check_finish(result)
+        _require_reply_text(result.text)
+        return result.text
+
     def upload_file(self, file_path, mime_type=None):
-        if not file_path:
-            raise ValueError("No file path provided")
-            
-        print(f"DEBUG: Uploading {file_path} to Gemini...")
-        try:
-            # Upload using the client (new SDK)
-            # Use 'rb' mode for safety on all platforms
-            with open(file_path, "rb") as f:
-                uploaded_file = self.client.files.upload(file=f, config={'mime_type': mime_type})
-            
-            print(f"DEBUG: Upload complete: {uploaded_file.uri}")
-            return uploaded_file
-        except Exception as e:
-            print(f"DEBUG: Upload Failed: {e}")
-            raise e
+        with open(file_path, 'rb') as source:
+            return self.client.files.upload(file=source, config={'mime_type': mime_type})
+
 
 class OpenAIProvider:
     def __init__(self, api_key, base_url=None):
-        if not OpenAI:
-            raise ImportError("The 'openai' Python library is not installed.")
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
+        self.key = api_key
+        self.base_url = base_url
+
+    @cached_property
+    def client(self):
+        import httpx
+        from openai import OpenAI
+        return OpenAI(api_key=self.key, base_url=self.base_url or 'https://api.openai.com/v1',
+                      timeout=90, max_retries=0,
+                      http_client=httpx.Client(follow_redirects=False, timeout=90, trust_env=False))
+
+    def _chat_options(self, model_id, tokens):
+        if self.base_url == 'https://api.x.ai/v1' and model_id == 'grok-4.7':
+            return {'max_completion_tokens': tokens, 'reasoning_effort':'low'}
+        return {'max_tokens': tokens}
+
+    @staticmethod
+    def _check_response_status(result):
+        details = getattr(result, 'incomplete_details', None)
+        reason = getattr(details, 'reason', None)
+        if reason == 'max_output_tokens':
+            raise ProviderOutputError('length')
+        if reason == 'content_filter':
+            raise ProviderOutputError('blocked')
 
     def ping(self, model_id):
-        try:
-            print(f"DEBUG: Pinging OpenAI model {model_id}...")
-            # Newer models (o1, o3, o4, gpt-5) use max_completion_tokens
-            params = {
-                "model": model_id,
-                "messages": [{"role": "user", "content": "Reply OK"}]
-            }
-            if model_id.startswith(("o1", "o3", "o4", "gpt-5")):
-                params["max_completion_tokens"] = 5
-            else:
-                params["max_tokens"] = 5
-                
-            self.client.chat.completions.create(**params)
-            return True
-        except Exception as e:
-            print(f"DEBUG: OpenAI Ping Failed: {e}")
-            raise e
+        if not self.base_url:
+            reasoning = {'reasoning': {'effort': 'none'}} if model_id.startswith(('gpt-6-', 'gpt-6.')) else {}
+            result = self.client.responses.create(model=model_id, input='Reply OK.',
+                max_output_tokens=32, store=False, **reasoning)
+            self._check_response_status(result)
+            _require_reply_text(result.output_text)
+        else:
+            options = self._chat_options(model_id, 16)
+            if 'reasoning_effort' in options:
+                options['max_completion_tokens'] = 256
+            result = self.client.chat.completions.create(model=model_id,
+                messages=[{'role':'user', 'content':'Reply OK.'}], **options)
+            if not result.choices:
+                raise ProviderOutputError()
+            choice = result.choices[0]
+            if choice.finish_reason == 'length':
+                raise ProviderOutputError('length')
+            if choice.finish_reason == 'content_filter' or choice.message.refusal:
+                raise ProviderOutputError('blocked')
+            _require_reply_text(choice.message.content)
+
+    def structured(self, model_id, instructions, content, schema):
+        if not self.base_url:
+            result = self.client.responses.parse(model=model_id, instructions=instructions, input=content,
+                text_format=schema, store=False, max_output_tokens=MAX_OUTPUT_TOKENS)
+            self._check_response_status(result)
+            parsed = result.output_parsed
+        else:
+            result = self.client.chat.completions.parse(model=model_id,
+                messages=[{'role':'system','content':instructions}, {'role':'user','content':content}],
+                response_format=schema, **self._chat_options(model_id, MAX_OUTPUT_TOKENS))
+            if not result.choices:
+                raise ProviderOutputError()
+            parsed = result.choices[0].message.parsed
+        if parsed is None:
+            raise ProviderOutputError()
+        return schema.model_validate(parsed).model_dump()
 
     def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
-        # OpenAI doesn't support file URIs the same way Gemini does (context caching).
-        # handling file inputs for LLMs without native file-handle support is complex.
-        
-        try:
-            completion = self.client.beta.chat.completions.parse(
-                model=model_id,
-                messages=[
-                    {"role": "system", "content": system_instruction},
-                    {"role": "user", "content": user_prompt},
-                ],
-                response_format=schema,
-            )
-            return completion.choices[0].message.parsed.model_dump()
-        except Exception as e:
-            raise Exception(f"OpenAI/xAI Generation Error: {e}")
+        if files:
+            raise ValueError('Use Google for PDF folder imports.')
+        return self.structured(model_id, system_instruction, user_prompt, schema)
 
     def simple_generate(self, model_id, system_instruction, user_prompt):
-        completion = self.client.chat.completions.create(
-            model=model_id,
-            messages=[
-                {"role": "system", "content": system_instruction},
-                {"role": "user", "content": user_prompt}
-            ]
-        )
-        return completion.choices[0].message.content
+        if not self.base_url:
+            return self.client.responses.create(model=model_id, instructions=system_instruction, input=user_prompt,
+                                                store=False, max_output_tokens=MAX_PLAIN_TOKENS).output_text
+        return self.client.chat.completions.create(model=model_id,
+            messages=[{'role':'system','content':system_instruction}, {'role':'user','content':user_prompt}],
+            **self._chat_options(model_id, MAX_PLAIN_TOKENS)).choices[0].message.content
+
+    def photo(self, model_id, prompt, image, schema):
+        src = 'data:image/jpeg;base64,' + base64.b64encode(image).decode('ascii')
+        content = ([{'role':'user','content':[{'type':'input_image','image_url':src,'detail':'auto'},
+                                             {'type':'input_text','text':'Read this photo.'}]}]
+                   if not self.base_url else [{'type':'image_url','image_url':{'url':src}},
+                                               {'type':'text','text':'Read this photo.'}])
+        return self.structured(model_id, prompt, content, schema)
+
 
 class AnthropicProvider:
     def __init__(self, api_key):
-        if not Anthropic:
-            raise ImportError("The 'anthropic' Python library is not installed.")
-        self.client = Anthropic(api_key=api_key)
+        self.key = api_key
+
+    @cached_property
+    def client(self):
+        import httpx2
+        from anthropic import Anthropic
+        return Anthropic(api_key=self.key, base_url='https://api.anthropic.com', max_retries=0,
+                         timeout=90, http_client=httpx2.Client(follow_redirects=False, timeout=90, trust_env=False))
 
     def ping(self, model_id):
-        try:
-            print(f"DEBUG: Pinging Anthropic model {model_id}...")
-            if not self.client:
-                print("DEBUG: Anthropic client is NONE!")
-                raise Exception("Anthropic client is not initialized.")
-            
-            resp = self.client.messages.create(
-                model=model_id,
-                max_tokens=10,
-                messages=[{"role": "user", "content": "Reply OK"}]
-            )
-            print(f"DEBUG: Anthropic Ping SUCCESS: {resp.id}")
-            return True
-        except Exception as e:
-            print(f"DEBUG: Anthropic Ping Failed: {e}")
-            raise e
+        result = self.client.messages.create(model=model_id, max_tokens=32,
+            messages=[{'role':'user','content':'Reply OK.'}])
+        if result.stop_reason == 'max_tokens':
+            raise ProviderOutputError('length')
+        if result.stop_reason == 'refusal':
+            raise ProviderOutputError('blocked')
+        _require_reply_text(''.join(part.text for part in result.content if part.type == 'text'))
 
     def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
-        # Anthropic Tool Use for structured output
-        schema_json = schema.model_json_schema()
-        
-        tool_name = "submit_data"
-        tools = [{
-            "name": tool_name,
-            "description": "Submit structured data matching the requested schema.",
-            "input_schema": schema_json
-        }]
+        if files:
+            raise ValueError('Use Google for PDF folder imports.')
+        response = self.client.messages.parse(model=model_id, max_tokens=MAX_OUTPUT_TOKENS, system=system_instruction,
+            messages=[{'role':'user', 'content':user_prompt}], output_format=schema)
+        if response.stop_reason == 'max_tokens':
+            raise ProviderOutputError('length')
+        if response.stop_reason == 'refusal':
+            raise ProviderOutputError('blocked')
+        if response.parsed_output is None:
+            raise ProviderOutputError()
+        return schema.model_validate(response.parsed_output).model_dump()
 
-        try:
-            print(f"DEBUG: Calling Anthropic model {model_id}...")
-            print(f"DEBUG: System Instruction Length: {len(system_instruction)}")
-            print(f"DEBUG: User Prompt Length: {len(user_prompt)}")
-
-            message = self.client.messages.create(
-                model=model_id,
-                max_tokens=8192,
-                system=system_instruction,
-                tools=tools,
-                tool_choice={"type": "tool", "name": tool_name},
-                messages=[
-                    {"role": "user", "content": user_prompt}
-                ]
-            )
-            
-            print(f"DEBUG: Anthropic Response received. Stop Reason: {message.stop_reason}")
-            
-            # Extract tool use
-            for content in message.content:
-                if content.type == "tool_use" and content.name == tool_name:
-                    return content.input
-            
-            raise Exception("Anthropic did not use the tool.")
-            
-        except Exception as e:
-            print(f"DEBUG: Anthropic Generation Error: {e}")
-            raise Exception(f"Anthropic Generation Error: {e}")
+    def photo(self, model_id, prompt, image, schema):
+        content = [{'type':'image','source':{'type':'base64','media_type':'image/jpeg',
+                                              'data':base64.b64encode(image).decode('ascii')}},
+                   {'type':'text','text':'Read this photo.'}]
+        return self.generate(model_id, prompt, content, schema=schema)
 
     def simple_generate(self, model_id, system_instruction, user_prompt):
-        message = self.client.messages.create(
-            model=model_id,
-            max_tokens=4096,
-            system=system_instruction,
-            messages=[
-                {"role": "user", "content": user_prompt}
-            ]
-        )
-        return message.content[0].text
+        message = self.client.messages.create(model=model_id, max_tokens=MAX_PLAIN_TOKENS, system=system_instruction,
+            messages=[{'role':'user','content':user_prompt}])
+        return ''.join(part.text for part in message.content if part.type=='text')
+
+
+def endpoint_allowed(address):
+    """Hosted custom endpoints use a server-controlled origin allowlist."""
+    if not address:
+        return True
+    try:
+        parsed = urlsplit(address)
+        if not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            return False
+        if parsed.scheme != 'https' or parsed.port not in (443, None):
+            return False
+        permitted = [s.strip().casefold() for s in os.getenv('ARBY_MODEL_HOSTS', '').split(',') if s.strip()]
+        return parsed.hostname.casefold() in permitted
+    except (ValueError, TypeError):
+        return False
+
+
+def response_status(error):
+    """Never send provider diagnostics, response bodies or key fragments to the page."""
+    code = getattr(error, 'status_code', None) or getattr(error, 'code', None)
+    name = type(error).__name__
+    if code == 429:
+        return 'rate_limit', 'Provider limit reached. Check credits or try later.'
+    if code == 402:
+        return 'rate_limit', 'This provider requires an available balance. Check billing or choose another model.'
+    if code in (401, 403):
+        return 'auth_error', 'The provider declined access. Check the saved key and its model permissions.'
+    if code == 404:
+        return 'error', 'This model is unavailable for your account. Choose another.'
+    if code in (408, 504) or isinstance(error, TimeoutError) or name.endswith(('Timeout', 'TimeoutError')):
+        return 'error', 'The provider took too long. Your text is still here. Try a shorter request or choose another model.'
+    if code in (500, 502, 503, 529):
+        return 'error', 'The provider is temporarily unavailable. Try later or choose another model.'
+    reason = error.reason if isinstance(error, ProviderOutputError) else None
+    if reason == 'length' or name == 'LengthFinishReasonError':
+        return 'error', 'The model reached its reply limit. Try a shorter request or split the task.'
+    if reason == 'blocked' or name == 'ContentFilterFinishReasonError':
+        return 'error', 'The provider blocked the reply. Rephrase the request or choose another model.'
+    if isinstance(error, ValidationError):
+        return 'error', 'The model returned an incomplete draft. Try a shorter request or choose another model.'
+    if reason == 'empty':
+        return 'error', 'The model returned an empty reply. Try a shorter request or choose another model.'
+    if code in (400, 422):
+        return 'error', 'The provider rejected this request. Try a shorter request or choose another model.'
+    return 'error', 'Arby could not get a reply. Check the connection or choose another model.'
 
 
 class ModelManager:
-    def __init__(self, config=None, base_dir=None, user_id=None, original_env=None, user_keys=None):
+    def __init__(self, config=None, base_dir=None, user_id=None, original_env=None, user_keys=None, kitchen_id=None):
+        self.allowance = Allowance(user_id, kitchen_id)
         self.config = config or {}
-        self.original_env = original_env
+        self.original_env = original_env or {}
         self.user_keys = user_keys or {}
         self.user_id = user_id
-        
-        self.base_dir = base_dir or os.getcwd()
-        
-        # User-Specific model config (Strict Isolation)
-        if self.user_id:
-            self.config_path = os.path.join(self.base_dir, 'state', 'users', self.user_id, 'model_config.json')
-        else:
-            self.config_path = os.path.join(self.base_dir, 'state', 'model_config.json')
-        
-        # Load keys - User Preferences > (Conditional) System Env
-        def get_initial(name, user_key_type):
-            # 1. User Preference (Highest Priority)
-            val = self.user_keys.get(user_key_type)
-            if val:
-                return val
-
-            # 2. System Environment (LOCAL MODE ONLY)
-            if os.environ.get("ARBY_ALLOW_ENV_KEYS") == "true":
-                val = os.environ.get(name)
-                if not val or val == f"${{{name}}}": # Detect self-referencing shadow
-                    if self.original_env and name in self.original_env:
-                        return self.original_env[name]
-                return val
-            
-            return None
-
-        # Load keys
-        self.keys = {
-            "google": get_initial("GEMINI_API_KEY", "google"),
-            "openai": get_initial("OPENAI_API_KEY", "openai"),
-            "anthropic": get_initial("ANTHROPIC_API_KEY", "anthropic"),
-            "xai": get_initial("XAI_API_KEY", "xai"),
-        }
-        
-        # Initialize Providers
+        self.base_dir = base_dir or str(document_store.ROOT.parent)
+        root = os.path.join(self.base_dir, 'state')
+        if user_id:
+            root = os.path.join(root, 'users', user_id)
+        self.config_path = os.path.join(root, 'model_config.json')
+        self.catalog_path = os.path.join(root, 'model_catalog.json')
+        # An off-root manager has no authoritative usage ledger. Do not write
+        # into another environment's state or allow unmetered generations.
+        local = document_store.name_for(self.config_path) == f'users/{user_id}/model_config.json'
+        self.personal_limits = PersonalLimits(user_id if local else None)
         self.providers = {}
-        for provider_name, key_val in self.keys.items():
-            if not key_val:
+        self.keys = {}
+        self.trial = (user_id or '').startswith('trial-')
+        sources = {'google':'GEMINI_API_KEY', 'openai':'OPENAI_API_KEY',
+                   'anthropic':'ANTHROPIC_API_KEY', 'xai':'XAI_API_KEY'}
+        for name, var in sources.items():
+            if self.trial:
                 continue
-            
-            resolved = self._resolve_key(key_val)
-            if not resolved:
+            key = self.user_keys.get(name)
+            if not key and os.environ.get('ARBY_ALLOW_ENV_KEYS')=='true' and not os.environ.get('K_SERVICE'):
+                key = self.original_env.get(var) or os.environ.get(var)
+            if not key:
                 continue
-                
-            try:
-                if provider_name == "google":
-                    self.providers["google"] = GeminiProvider(resolved)
-                elif provider_name == "openai":
-                    self.providers["openai"] = OpenAIProvider(resolved)
-                elif provider_name == "anthropic":
-                    self.providers["anthropic"] = AnthropicProvider(resolved)
-                elif provider_name == "xai":
-                    self.providers["xai"] = OpenAIProvider(resolved, base_url="https://api.x.ai/v1")
-            except Exception as e:
-                print(f"DEBUG: Error initializing {provider_name} Provider: {e}")
+            self.keys[name] = key
+            if name == 'google':
+                self.providers[name] = GeminiProvider(key)
+            elif name == 'anthropic':
+                self.providers[name] = AnthropicProvider(key)
+            else:
+                self.providers[name] = OpenAIProvider(key, 'https://api.x.ai/v1' if name=='xai' else None)
 
-    def _resolve_key(self, key_string):
-        if not key_string:
+    def _resolve_key(self, value):
+        # Legacy mail placeholders only. Never inspect arbitrary process variables.
+        if not value:
             return None
-        
-        # Helper to get from original or current env
-        def get_env(name):
-            allowed = {'GEMINI_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'XAI_API_KEY', 'EMAIL_SENDER', 'EMAIL_PASSWORD'}
-            if os.environ.get('ARBY_ALLOW_ENV_KEYS') != 'true' or name not in allowed:
-                return None
-            if self.original_env and name in self.original_env:
-                val = self.original_env[name]
-                if val: return val
-            return os.environ.get(name)
-        
-        # 1. Check for ${VAR} pattern - Explicit pointer
-        import re
-        match = re.fullmatch(r'\$\{([A-Z0-9_]+)\}', key_string)
-        if match:
-            env_name = match.group(1)
-            val = get_env(env_name)
-            
-            # If we got the SAME string back or it's empty or still a pointer, expansion failed
-            if not val or val == key_string or val == f'${{{env_name}}}':
-                 print(f"DEBUG: Resolution failed for pointer {key_string}")
-                 return None
-            return val
-
-        # 2. Check if it's a direct environment variable name (pointer without ${})
-        # Rules for being a pointer:
-        # - All caps, numbers, underscore
-        # - No special characters (like lowercase letters which often appear in raw keys)
-        # - Exists in environment
-        if key_string and re.match(r'^[A-Z0-9_]+$', key_string):
-             val = get_env(key_string)
-             if val and val != key_string:
-                  return val
-             
-             # If it's all caps but NOT in env, check if it looks like a raw key
-             # Gemini keys usually start with AIza... (which has lowercase, so it wouldn't match ^[A-Z0-9_]+$)
-             # If it's something like 'OPENAI_KEY' but not in env, we should return None so UI shows 'Pointer not found'
-             # If it's 'sk-...' it wouldn't match this regex anyway.
-             
-             # If it's a known raw key prefix that happens to be all caps, it's NOT a pointer
-             if key_string.startswith("AI"): 
-                  return key_string
-             
-             print(f"DEBUG: String '{key_string}' looks like a pointer but not found in env.")
-             return None
-            
-        return key_string
+        names = {'EMAIL_SENDER', 'EMAIL_PASSWORD'}
+        name = value.removeprefix('$'+'{').removesuffix('}')
+        if name in names:
+            if os.environ.get('ARBY_ALLOW_ENV_KEYS') == 'true' and not os.environ.get('K_SERVICE'):
+                return self.original_env.get(name) or os.environ.get(name)
+            return None
+        return value if not value.startswith('$'+'{') else None
 
     def save_config(self, config):
         write_json(self.config_path, config)
 
     def load_config(self):
-        if path_exists(self.config_path):
-            try:
-                data = read_json(self.config_path, None)
-                if isinstance(data, dict):
-                    return data
-                return {'custom_models': [], 'hidden_ids': []}
-            except Exception as e:
-                print(f"DEBUG: Error loading model config at {self.config_path}: {e}")
-                return {"custom_models": [], "hidden_ids": []}
-        return {"custom_models": [], "hidden_ids": []}
+        saved = read_json(self.config_path, {})
+        if not isinstance(saved, dict):
+            raise ValueError('Your model configuration needs repair. Other kitchen data is unchanged.')
+        return saved
 
-    def _safe_float(self, val, default=0.0):
-        if val is None or val == "":
-            return default
+    @staticmethod
+    def _rate(value, default=0.0):
         try:
-            return float(val)
-        except (ValueError, TypeError):
-            return default
+            result = float(value)
+            if math.isfinite(result) and result >= 0:
+                return result
+        except (TypeError, ValueError):
+            pass
+        return default
+
+    @property
+    def personal_override(self):
+        """One connection per provider, even when the kitchen has shared credits."""
+        return self.allowance.provider in self.providers
 
     def get_available_models(self):
-        """Returns list of models with their locked status."""
-        # Curated, logically ordered models for Head Chef, Sous Chef, and Librarian
-        defaults = [
-            # === GOOGLE GEMINI ===
-            # Flagships / Head Chef
-            {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash", "provider": "google", "top_pick": True, "recommended": True, "description": "High intelligence, fast speed, and structured culinary logic.", "default_cost_in": 0.30, "default_cost_out": 2.50},
-            {"id": "gemini-2.5-pro", "name": "Gemini 2.5 Pro", "provider": "google", "recommended": True, "description": "Complex recipe synthesis, reasoning & flavor pairing.", "default_cost_in": 1.25, "default_cost_out": 10.00},
-            {"id": "gemini-2.0-flash", "name": "Gemini 2.0 Flash", "provider": "google", "description": "Ultra-fast generation workhorse for daily meal plans.", "default_cost_in": 0.10, "default_cost_out": 0.40},
-            {"id": "gemini-2.5-flash-lite", "name": "Gemini 2.5 Flash Lite", "provider": "google", "recommended": True, "description": "Lightning fast Sous Chef & bulk cookbook organizer.", "default_cost_in": 0.075, "default_cost_out": 0.30},
-            {"id": "gemini-1.5-pro", "name": "Gemini 1.5 Pro", "provider": "google", "description": "High-context legacy powerhouse.", "default_cost_in": 1.25, "default_cost_out": 5.00},
-            {"id": "gemini-1.5-flash", "name": "Gemini 1.5 Flash", "provider": "google", "description": "Fast legacy model.", "default_cost_in": 0.075, "default_cost_out": 0.30},
-
-            # === OPENAI ===
-            # Frontier / Head Chef
-            {"id": "gpt-4o", "name": "GPT-4o", "provider": "openai", "top_pick": True, "recommended": True, "description": "Reliable multimodal flagship with creative culinary intuition.", "default_cost_in": 2.50, "default_cost_out": 10.00},
-            {"id": "gpt-4o-mini", "name": "GPT-4o Mini", "provider": "openai", "recommended": True, "description": "Quick, smart, and ultra-cost-effective assistant.", "default_cost_in": 0.15, "default_cost_out": 0.60},
-            # Reasoning Specialists
-            {"id": "o3-mini", "name": "OpenAI o3-mini", "provider": "openai", "recommended": True, "description": "Frontier fast reasoning speedster.", "default_cost_in": 1.10, "default_cost_out": 4.40},
-            {"id": "o1", "name": "OpenAI o1", "provider": "openai", "description": "Deep reasoning and nutritional logic specialist.", "default_cost_in": 15.00, "default_cost_out": 60.00},
-            {"id": "o1-mini", "name": "OpenAI o1-mini", "provider": "openai", "description": "Compact STEM & logic reasoning model.", "default_cost_in": 1.10, "default_cost_out": 4.40},
-
-            # === ANTHROPIC ===
-            # Frontier / Head Chef
-            {"id": "claude-3-7-sonnet-20250219", "name": "Claude 3.7 Sonnet", "provider": "anthropic", "top_pick": True, "recommended": True, "description": "Anthropic flagship with hybrid reasoning and deep culinary nuance.", "default_cost_in": 3.00, "default_cost_out": 15.00},
-            {"id": "claude-3-5-sonnet-20241022", "name": "Claude 3.5 Sonnet", "provider": "anthropic", "recommended": True, "description": "Creative culinary partner with rich recipe descriptions.", "default_cost_in": 3.00, "default_cost_out": 15.00},
-            # Fast / Sous Chef
-            {"id": "claude-3-5-haiku-20241022", "name": "Claude 3.5 Haiku", "provider": "anthropic", "recommended": True, "description": "Fast, smart, and ultra-efficient kitchen assistant.", "default_cost_in": 0.80, "default_cost_out": 4.00},
-            {"id": "claude-3-opus-20240229", "name": "Claude 3 Opus", "provider": "anthropic", "description": "Deep reasoning and complex meal plan synthesis.", "default_cost_in": 15.00, "default_cost_out": 75.00},
-
-            # === XAI (GROK) ===
-            {"id": "grok-2-latest", "name": "Grok 2", "provider": "xai", "top_pick": True, "recommended": True, "description": "Latest xAI frontier model with great general intelligence.", "default_cost_in": 2.00, "default_cost_out": 10.00},
-            {"id": "grok-2-vision-1212", "name": "Grok 2 Vision", "provider": "xai", "description": "Multimodal vision & recipe analysis.", "default_cost_in": 2.00, "default_cost_out": 10.00},
-            {"id": "grok-beta", "name": "Grok Beta", "provider": "xai", "description": "Fast conversational model from xAI.", "default_cost_in": 5.00, "default_cost_out": 15.00},
-        ]
-        
         config = self.load_config()
-        
-        # Filter hidden
-        active_models = [m for m in defaults if m['id'] not in config.get('hidden_ids', [])]
-        
-        # Add Custom
+        result = []
+        hidden = set(config.get('hidden_ids', []))
         custom = config.get('custom_models', [])
-        for c in custom:
-            c['is_custom'] = True # Flag for UI to allow deletion
-            active_models.append(c)
-            
-        # Enrich with Status and User Costs
-        saved_costs = config.get('costs', {})
-        health_status = config.get('health', {})
-        core_model = config.get('core_model', 'gemini-2.5-flash')
-        sous_chef_model = config.get('sous_chef_model', 'gemini-2.5-flash-lite')
-        librarian_model = config.get('librarian_model', 'gemini-2.5-flash-lite')
-
-        for m in active_models:
-            mid = m['id']
-            provider = m.get("provider", "google")
+        overrides = {m['id'] for m in custom}
+        cache = read_json(self.catalog_path, {}) if self.providers else {}
+        models = []
+        known = hidden | overrides
+        for mid, name, provider, cost_in, cost_out, pick in catalog():
+            listed = cache.get(provider, {}).get('models')
+            if mid in known or (listed is not None and mid not in listed):
+                continue
+            models.append({'id':mid, 'name':name, 'provider':provider, 'recommended':pick,
+                           'default_cost_in':cost_in, 'default_cost_out':cost_out})
+            known.add(mid)
+        for provider in self.providers:
+            for mid, name in cache.get(provider, {}).get('models', {}).items():
+                if mid not in known:
+                    models.append({'id':mid, 'name':name, 'provider':provider, 'recommended':False})
+                    known.add(mid)
+        models.extend({**m, 'is_custom':True} for m in custom if m['id'] != INCLUDED_ID)
+        allowance = self.allowance
+        if not self.personal_override and allowance.consented():
+            result.append({'id': INCLUDED_ID, 'provider': allowance.provider, 'included': True,
+                           'name': 'Included · ' + allowance.provider_name,
+                           'recipient': recipient_id(allowance.provider, allowance.model, 'included'),
+                           'locked': False, 'recommended': True, 'health': {'status':'ok'},
+                           'cost_in': 0, 'cost_out': 0})
+        for model in models:
+            mid = model['id']
+            health = config.get('health', {}).get(mid, {})
+            model['health'] = {k:health[k] for k in ('status','last_checked') if k in health}
+            model['health'].setdefault('status', 'unchecked')
+            if model['health']['status'] not in ('ok', 'unchecked'):
+                model['recommended'] = False
+            costs = config.get('costs', {}).get(mid, {})
+            model['cost_in'] = self._rate(costs.get('in'), model.get('default_cost_in', 0))
+            model['cost_out'] = self._rate(costs.get('out'), model.get('default_cost_out', 0))
+            provider = model['provider']
+            model['recipient'] = recipient_id(provider, mid, model.get('base_url'))
+            encrypted = model.pop('api_key', None)
             if provider == 'custom':
-                 has_own_key = bool(m.get('api_key'))
-                 has_default_key = bool(self.keys.get('openai'))
-                 m["locked"] = not (has_own_key or has_default_key)
+                dedicated = unlock(encrypted, self.user_id, 'custom/'+mid)
+                available = dedicated or ('openai' in self.providers and not model.get('base_url'))
+                model['locked'] = self.trial or not available or not endpoint_allowed(model.get('base_url'))
             else:
-                m["locked"] = not bool(self.keys.get(provider))
+                model['locked'] = provider not in self.providers
+            result.append(model)
+        return result
 
-            # Cost Rates
-            cost_entry = saved_costs.get(mid, {})
-            user_in = cost_entry.get('in') if isinstance(cost_entry, dict) else None
-            user_out = cost_entry.get('out') if isinstance(cost_entry, dict) else None
+    def choose(self, requested=None, role='core_model'):
+        available = [m for m in self.get_available_models() if not m['locked']]
+        options = {m['id'] for m in available}
+        if requested and requested not in ('auto', 'builtin'):
+            if requested not in options:
+                raise ValueError('That connection is unavailable. Select Automatic or Built-in.')
+            return requested
+        if requested == 'builtin' or not options:
+            return 'builtin'
+        config = self.load_config()
+        choice = config.get(role) or config.get('core_model')
+        # A catalog change must not silently redirect a pinned connection to
+        # another provider. A later refresh can restore the original pin.
+        if choice and choice not in options and choice not in ('auto', 'builtin'):
+            return 'builtin'
+        if choice in options or choice == 'builtin':
+            return choice
+        # Prefer an explicitly verified connection over untested suggestions.
+        working = [m for m in available if m['health']['status']=='ok']
+        possible = working or [m for m in available if m['health']['status']=='unchecked']
+        if not possible:
+            return 'builtin'
+        return next((m['id'] for m in possible if m.get('recommended')), possible[0]['id'])
 
-            m['cost_in'] = self._safe_float(user_in, m.get('default_cost_in', 0.0))
-            m['cost_out'] = self._safe_float(user_out, m.get('default_cost_out', 0.0))
-
-            # Health Status
-            m['health'] = health_status.get(mid, {"status": "unchecked"})
-            
-            # Dynamic Recommendation: Unrecommend if health is bad
-            if m.get('recommended') and m['health']['status'] in ['rate_limit', 'auth_error', 'error']:
-                m['recommended'] = False
-            
-            # DYNAMIC DEMOTION: If health is bad, remove recommendations
-            if m['health']['status'] in ['error', 'auth_error']:
-                m['recommended'] = False
-                m['top_pick'] = False
-                
-            # Core and Sous Chef Flags
-            if mid == core_model:
-                m['is_core'] = True
-            
-            if mid == sous_chef_model:
-                m['is_sous_chef'] = True
-                
-            if mid == librarian_model:
-                m['is_librarian'] = True
-
-        return active_models
+    def _set(self, role, model_id):
+        config = self.load_config()
+        config[role] = self.choose(model_id)
+        self.save_config(config)
 
     def set_core_model(self, model_id):
-        config = self.load_config()
-        config['core_model'] = model_id
-        self.save_config(config)
-        
+        self._set('core_model', model_id)
+
     def get_core_model_id(self):
-        config = self.load_config()
-        return config.get('core_model', 'gemini-2.5-flash')
+        return self.choose()
 
     def set_sous_chef_model(self, model_id):
-        config = self.load_config()
-        config['sous_chef_model'] = model_id
-        self.save_config(config)
+        self._set('sous_chef_model', model_id)
 
     def get_sous_chef_model_id(self):
-        config = self.load_config()
-        return config.get('sous_chef_model', 'gemini-2.5-flash-lite')
+        return self.choose(role='sous_chef_model')
 
     def set_librarian_model(self, model_id):
-        config = self.load_config()
-        config['librarian_model'] = model_id
-        self.save_config(config)
+        self._set('librarian_model', model_id)
 
     def get_librarian_model_id(self):
-        config = self.load_config()
-        return config.get('librarian_model', 'gemini-2.5-flash-lite')
+        return self.choose(role='librarian_model')
 
     def update_model_cost(self, model_id, cost_in, cost_out):
+        rates = {'in':self._rate(cost_in, None), 'out':self._rate(cost_out, None)}
+        if None in rates.values():
+            raise ValueError('Enter nonnegative input and output rates.')
         config = self.load_config()
-        if 'costs' not in config: config['costs'] = {}
-        config['costs'][model_id] = {"in": cost_in, "out": cost_out}
+        config.setdefault('costs', {})[model_id] = rates
         self.save_config(config)
 
     def _get_provider_for_model(self, model_id):
-        models_list = self.get_available_models()
-        target_model = next((m for m in models_list if m["id"] == model_id), None)
-        
-        if not target_model:
-            raise ValueError(f"Unknown or hidden model: {model_id}")
-            
-        provider_name = target_model["provider"]
-        provider = None
-        
-        if provider_name == 'custom':
-            api_key = target_model.get('api_key') or (self.keys['openai'] if not target_model.get('base_url') else None)
-            base_url = target_model.get('base_url')
-            if not api_key:
-                 raise ValueError(f"No API Key found for custom model {model_id}")
-            provider = OpenAIProvider(api_key=api_key, base_url=base_url)
-        else:
-            if provider_name not in self.providers:
-                 raise ValueError(f"Provider {provider_name} is not configured.")
-            provider = self.providers[provider_name]
-            
-        return provider
+        model = next((m for m in self.get_available_models() if m['id']==model_id and not m['locked']), None)
+        if not model:
+            raise ValueError('Choose a connected provider in Settings.')
+        if model_id == INCLUDED_ID:
+            raise ValueError('Included AI is for kitchen prompts and photos only. Use your own key for file sync.')
+        if model.get('provider')=='custom':
+            row = next(m for m in self.load_config()['custom_models'] if m['id']==model_id)
+            key = unlock(row.get('api_key'), self.user_id, 'custom/'+model_id)
+            if not row.get('base_url'):
+                key = key or self.keys.get('openai')
+            if not key or not endpoint_allowed(row.get('base_url')):
+                raise ValueError('Check the custom connection in Settings.')
+            return OpenAIProvider(key, row.get('base_url'))
+        return self.providers[model['provider']]
 
     def test_connection(self, model_id):
-        print(f"Testing connectivity for {model_id}...")
+        if model_id == INCLUDED_ID:
+            return ('unchecked', 'Use a kitchen request to test included AI. No credits used.')
+        provider = self._get_provider_for_model(model_id)
+        self.personal_limits.reserve()
         try:
-            provider = self._get_provider_for_model(model_id)
             provider.ping(model_id)
-            status = "ok"
-            msg = "Connected"
-        except Exception as e:
-            status = "error"
-            msg = str(e)
-            print(f"DEBUG: Connection Test Failed for {model_id} - {e}")
-            import traceback
-            traceback.print_exc()
-            msg_lower = msg.lower()
-            if "429" in msg or "quota" in msg_lower or "resource_exhausted" in msg_lower:
-                status = "rate_limit"
-            elif "key" in msg_lower or "auth" in msg_lower or "401" in msg or "404" in msg or "not_found" in msg_lower:
-                status = "auth_error"
-            else:
-                status = "error"
-        
-        # Save Result
+            status, msg = 'ok', 'Connected'
+        except Exception as error:
+            status, msg = response_status(error)
         config = self.load_config()
-        if 'health' not in config: config['health'] = {}
-        
-        # Format msg for UI display - keep it concise but informative
-        display_msg = msg
-        if len(display_msg) > 100:
-            display_msg = display_msg[:97] + "..."
-
-        config['health'][model_id] = {
-            "status": status,
-            "msg": display_msg,
-            "last_checked": time.time()
-        }
+        config.setdefault('health', {})[model_id] = {'status':status, 'last_checked':time.time()}
         self.save_config(config)
-        return status, display_msg
-        
+        return status, msg
+
     def add_custom_model(self, model_id, name, provider, base_url=None, api_key=None):
-        import re
-        from urllib.parse import urlsplit
-        if not re.fullmatch(r'[A-Za-z0-9._:/-]{1,160}', model_id or ''):
-            raise ValueError('Use a model ID containing letters, numbers, dots, colons, underscores, slashes, or hyphens.')
-        if not name or len(name) > 160: raise ValueError('Enter a model name under 160 characters.')
-        if base_url:
-            url = urlsplit(base_url)
-            if url.scheme not in ('http', 'https') or not url.netloc or url.username or url.password or url.query or url.fragment:
-                raise ValueError('Use an HTTP(S) API base URL without credentials, query parameters, or fragments.')
-            if not api_key: raise ValueError('Enter a key for this custom endpoint. Other provider keys are not reused.')
-
+        if not re.fullmatch(r'[A-Za-z0-9._:/-]{1,160}', model_id or '') or model_id in ('auto','builtin',INCLUDED_ID):
+            raise ValueError('Enter a valid model ID.')
+        if not name or len(name)>160 or provider not in ('google','openai','anthropic','xai','custom'):
+            raise ValueError('Choose a provider and a name under 160 characters.')
+        if provider != 'custom' and (base_url or api_key):
+            raise ValueError('Set your provider key in Connections.')
+        if not endpoint_allowed(base_url):
+            raise ValueError('Use an HTTPS domain approved by your server administrator.')
+        if base_url and not api_key:
+            raise ValueError('Use a dedicated API key for a custom endpoint.')
         config = self.load_config()
-        new_model = {"id": model_id, "name": name, "provider": provider}
-        
-        if base_url: new_model["base_url"] = base_url
-        if api_key: new_model["api_key"] = api_key
-        
-        # Avoid duplicates
-        config['custom_models'] = [m for m in config.get('custom_models', []) if m['id'] != model_id]
-        config['custom_models'].append(new_model)
-        
-        # Ensure it's not hidden
-        if 'hidden_ids' in config and model_id in config['hidden_ids']:
-            config['hidden_ids'].remove(model_id)
-            
+        config.get('health', {}).pop(model_id, None)
+        model = {'id':model_id, 'name':name, 'provider':provider}
+        if base_url:
+            model['base_url'] = base_url
+        if api_key:
+            model['api_key'] = seal(api_key, self.user_id, 'custom/'+model_id)
+        config['custom_models'] = [m for m in config.get('custom_models', []) if m['id']!=model_id]+[model]
+        config['hidden_ids'] = [mid for mid in config.get('hidden_ids', []) if mid!=model_id]
         self.save_config(config)
-        
+
     def hide_model(self, model_id):
         config = self.load_config()
-        
-        # If it's custom, remove it entirely
-        customs = config.get('custom_models', [])
-        is_custom = any(m['id'] == model_id for m in customs)
-        
-        if is_custom:
-            config['custom_models'] = [m for m in customs if m['id'] != model_id]
-        else:
-            # If default, add to hidden
-            if 'hidden_ids' not in config: config['hidden_ids'] = []
-            if model_id not in config['hidden_ids']:
-                config['hidden_ids'].append(model_id)
-                
+        config.get('health', {}).pop(model_id, None)
+        custom = config.get('custom_models', [])
+        if any(m['id']==model_id for m in custom):
+            config['custom_models'] = [m for m in custom if m['id']!=model_id]
+        elif model_id not in config.setdefault('hidden_ids', []):
+            config['hidden_ids'].append(model_id)
         self.save_config(config)
-        
+
     def restore_defaults(self):
-        """Unhide all defaults and reset custom models."""
         config = self.load_config()
+        config['health'] = {}
         config['hidden_ids'] = []
         config['custom_models'] = []
         self.save_config(config)
 
-    def discover_and_refresh_models(self):
-        """
-        Dynamically connects to all active providers (Google, OpenAI, Anthropic, xAI),
-        tests all current models, and discovers newly released general chat/reasoning models
-        while ignoring niche dated snapshots, audio, transcribe, and nano models.
-        """
-        discovered_count = 0
-        tested_count = 0
-        results = []
+    def forget_catalog(self, names):
+        with file_lock(self.catalog_path):
+            cache = read_json(self.catalog_path, {})
+            if set(names).intersection(cache):
+                write_json(self.catalog_path, {name: row for name, row in cache.items() if name not in names})
 
-        config = self.load_config()
-        if 'health' not in config:
-            config['health'] = {}
+    def catalog_due(self):
+        if not self.providers:
+            return False
+        cache = read_json(self.catalog_path, {})
+        return any(model_catalog.refresh_due(cache.get(name, {}), time.time()) for name in self.providers)
 
-        # 1. Test all currently defined available models
-        for model in self.get_available_models():
-            if not model.get('locked'):
-                mid = model['id']
+    def discover_and_refresh_models(self, *, automatic=False):
+        if not self.providers:
+            return {'discovered':0, 'tested':0, 'results':[]}
+        known = {m['id'] for m in self.get_available_models()}
+        started, names = model_catalog.claim_refresh(self.catalog_path, self.providers, automatic)
+        results, fetched = [], {}
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            tasks = {name: executor.submit(model_catalog.fetch_models, name, self.providers[name]) for name in names}
+            for name, task in tasks.items():
                 try:
-                    status, msg = self.test_connection(mid)
-                    results.append({"id": mid, "provider": model['provider'], "status": status, "msg": msg})
-                    tested_count += 1
-                except Exception as e:
-                    results.append({"id": mid, "provider": model['provider'], "status": "error", "msg": str(e)})
+                    models = task.result()
+                except Exception as error:
+                    status, msg = response_status(error)
+                    results.append({'id':name, 'status':status, 'msg':msg})
+                    continue
+                if not models:
+                    results.append({'id':name, 'status':'error', 'msg':'No compatible models found.'})
+                    continue
+                fetched[name] = models
+                results.append({'id':name, 'status':'ok', 'msg':'Catalog updated'})
+        model_catalog.finish_refresh(self.catalog_path, started, fetched)
+        available = {m['id'] for m in self.get_available_models()}
+        return {'discovered':len(available - known), 'tested':0, 'results':results,
+                'changed':available != known}
 
-        # 2. Check each provider for major new models not yet in curated catalog
-        known_ids = {m['id'] for m in self.get_available_models()}
-        custom_candidates = []
-
-        # Google Discovery (Filter out raw dated snapshots, audio, transcribe, tts)
-        if 'google' in self.providers:
+    def _included(self, instructions, prompt, schema, photo=None):
+        # Reject stale requests rather than substituting a different payer.
+        if self.personal_override:
+            raise ValueError('Your personal key now covers this provider. Choose a model again.')
+        pool = self.allowance
+        with pool.request(instructions, prompt, photo=photo is not None) as actual_model:
+            provider = {'google': GeminiProvider, 'openai': OpenAIProvider,
+                        'anthropic': AnthropicProvider}[pool.provider](os.environ['ARBY_INCLUDED_KEY'])
             try:
-                g_client = self.providers['google'].client
-                for gm in g_client.models.list():
-                    raw_id = gm.name.replace("models/", "")
-                    is_chat = raw_id.startswith("gemini-") and any(tier in raw_id for tier in ["pro", "flash"])
-                    is_excluded = any(skip in raw_id for skip in ["tts", "image", "embedding", "customtools", "robotics", "transcribe", "latest"])
-                    if is_chat and not is_excluded:
-                        if raw_id not in known_ids and not any(c['id'] == raw_id for c in custom_candidates):
-                            custom_candidates.append({
-                                "id": raw_id,
-                                "name": raw_id.replace("gemini-", "Gemini ").replace("-", " ").title(),
-                                "provider": "google",
-                                "description": "Auto-discovered Google Gemini model."
-                            })
-            except Exception as e:
-                print(f"DEBUG: Google discovery error: {e}")
+                if photo is not None:
+                    return provider.photo(actual_model, instructions, photo, schema)
+                return provider.generate(actual_model, instructions, prompt, schema=schema)
+            except Exception as error:
+                raise ValueError(response_status(error)[1]) from None
 
-        # OpenAI Discovery (Filter out date snapshots like 2025-08-07, nano, audio, tts, transcribe)
-        if 'openai' in self.providers:
-            try:
-                import re
-                o_client = self.providers['openai'].client
-                for om in o_client.models.list():
-                    oid = om.id
-                    is_chat = any(oid.startswith(p) for p in ["gpt-5", "gpt-4.1", "o1", "o3", "o4"])
-                    # Exclude date stamped snapshots e.g. -2026-03-05, -2025-08-07
-                    has_date = bool(re.search(r'\d{4}-\d{2}-\d{2}', oid))
-                    is_excluded = has_date or any(skip in oid for skip in ["transcribe", "tts", "search", "diarize", "realtime", "audio", "embedding", "nano", "codex"])
-                    if is_chat and not is_excluded:
-                        if oid not in known_ids and not any(c['id'] == oid for c in custom_candidates):
-                            custom_candidates.append({
-                                "id": oid,
-                                "name": oid.upper() if len(oid) <= 4 else oid.title(),
-                                "provider": "openai",
-                                "description": "Auto-discovered OpenAI reasoning/chat model."
-                            })
-            except Exception as e:
-                print(f"DEBUG: OpenAI discovery error: {e}")
-
-        # Anthropic Discovery
-        if 'anthropic' in self.providers:
-            try:
-                import re
-                a_client = self.providers['anthropic'].client
-                if hasattr(a_client, 'models') and hasattr(a_client.models, 'list'):
-                    res = a_client.models.list()
-                    a_data = res.data if hasattr(res, 'data') else res
-                    for am in a_data:
-                        aid = am.id
-                        if any(p in aid for p in ["sonnet", "opus", "haiku"]):
-                            has_date = bool(re.search(r'\d{8}', aid)) and not aid.endswith("20251001")
-                            if not has_date and aid not in known_ids and not any(c['id'] == aid for c in custom_candidates):
-                                custom_candidates.append({
-                                    "id": aid,
-                                    "name": aid.replace("-", " ").title(),
-                                    "provider": "anthropic",
-                                    "description": "Auto-discovered Anthropic Claude model."
-                                })
-            except Exception as e:
-                print(f"DEBUG: Anthropic discovery error: {e}")
-
-        # xAI Discovery
-        if 'xai' in self.providers:
-            try:
-                x_client = self.providers['xai'].client
-                for xm in x_client.models.list():
-                    xid = xm.id
-                    if "grok" in xid and not any(skip in xid for skip in ["image", "video", "build"]):
-                        if xid not in known_ids and not any(c['id'] == xid for c in custom_candidates):
-                            custom_candidates.append({
-                                "id": xid,
-                                "name": xid.replace("-", " ").title(),
-                                "provider": "xai",
-                                "description": "Auto-discovered xAI Grok model."
-                            })
-            except Exception as e:
-                print(f"DEBUG: xAI discovery error: {e}")
-
-        # Add validated new candidates
-        config = self.load_config()
-        if 'custom_models' not in config:
-            config['custom_models'] = []
-
-        for cand in custom_candidates:
-            try:
-                prov = self.providers[cand['provider']]
-                prov.ping(cand['id'])
-                if not any(m['id'] == cand['id'] for m in config['custom_models']):
-                    config['custom_models'].append(cand)
-                    config['health'][cand['id']] = {"status": "ok", "msg": "Auto-discovered & Verified", "last_checked": time.time()}
-                    discovered_count += 1
-            except Exception:
-                pass
-
-        self.save_config(config)
-        return {"discovered": discovered_count, "tested": tested_count, "results": results}
+    def _personal_call(self, operation, *args, **kwargs):
+        # One independent, durable reservation for each provider attempt.
+        # This also applies to custom endpoints and discovered model IDs.
+        self.personal_limits.reserve()
+        try:
+            return operation(*args, **kwargs)
+        except Exception as error:
+            raise ValueError(response_status(error)[1]) from None
 
     def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
-        # 1. Identify Provider (Re-fetch to include dynamic ones)
-        models_list = self.get_available_models()
-        target_model = next((m for m in models_list if m["id"] == model_id), None)
-        
-        if not target_model:
-            raise ValueError(f"Unknown or hidden model: {model_id}")
-            
-        provider_name = target_model["provider"]
-        
-        # CUSTOM PROVIDER LOGIC
-        if provider_name == 'custom':
-            api_key = target_model.get('api_key') or (self.keys['openai'] if not target_model.get('base_url') else None) # Fallback to OpenAI key if not provided
-            base_url = target_model.get('base_url') # Can be None if standard OpenAI
-            
-            if not api_key:
-                 raise ValueError(f"No API Key found for custom model {model_id}")
-                 
-            # Create ad-hoc provider
-            # Assuming OpenAI compatible
-            provider = OpenAIProvider(api_key=api_key, base_url=base_url)
-        else:
-            if provider_name not in self.providers:
-                 raise ValueError(f"Provider {provider_name} is not configured (missing API key).")
-            provider = self.providers[provider_name]
-        
-        # 2. Call Provider
-        print(f"Generating structured response using {model_id} via {provider_name}...")
-        return provider.generate(model_id, system_instruction, user_prompt, files, schema=schema)
+        _bounded_text(system_instruction, user_prompt)
+        if model_id == INCLUDED_ID:
+            if files:
+                raise ValueError('Use a personal Google connection for file sync.')
+            return self._included(system_instruction, user_prompt, schema)
+        provider = self._get_provider_for_model(model_id)
+        if files:
+            if (not isinstance(provider, GeminiProvider) or len(files) != 1
+                    or not 0 < int(getattr(files[0], 'size_bytes', 0) or 0) <= MAX_PHOTO_BYTES):
+                raise ValueError('Use one Google file up to 6 MB.')
+        return self._personal_call(provider.generate, model_id, system_instruction, user_prompt,
+                                   files, schema=schema)
 
     def generate_image(self, model_id, prompt, image_bytes, schema):
-        import base64
-        encoded = base64.b64encode(image_bytes).decode('ascii')
+        _bounded_text(prompt)
+        _bounded_photo(image_bytes)
+        if model_id == INCLUDED_ID:
+            return self._included(prompt, '', schema, photo=image_bytes)
         provider = self._get_provider_for_model(model_id)
-        if isinstance(provider, GeminiProvider):
-            response = provider.client.models.generate_content(model=model_id,
-                contents=[genai.types.Part.from_bytes(data=image_bytes, mime_type='image/jpeg'), prompt],
-                config={'response_mime_type':'application/json','response_schema':schema})
-            if not response.parsed: raise ValueError('The model could not read this photo. Try a clearer image or paste text.')
-            return response.parsed.model_dump()
-        if isinstance(provider, OpenAIProvider):
-            response = provider.client.beta.chat.completions.parse(model=model_id,
-                messages=[{'role':'user','content':[{'type':'text','text':prompt},{'type':'image_url','image_url':{'url':'data:image/jpeg;base64,'+encoded}}]}],response_format=schema)
-            if not response.choices[0].message.parsed: raise ValueError('The model could not read this photo.')
-            return response.choices[0].message.parsed.model_dump()
-        if isinstance(provider, AnthropicProvider):
-            response = provider.client.messages.create(model=model_id,max_tokens=8192,
-                tools=[{'name':'recipe','description':'Extract a recipe','input_schema':schema.model_json_schema()}],tool_choice={'type':'tool','name':'recipe'},
-                messages=[{'role':'user','content':[{'type':'image','source':{'type':'base64','media_type':'image/jpeg','data':encoded}},{'type':'text','text':prompt}]}])
-            for content in response.content:
-                if content.type == 'tool_use': return content.input
-        raise ValueError('This model does not support photo extraction. Choose a vision-capable model or paste text.')
+        return self._personal_call(provider.photo, model_id, prompt, image_bytes, schema)
+
+    def generate_pdf(self, model_id, prompt, content, schema):
+        _bounded_text(prompt)
+        if not isinstance(content, bytes) or not 0 < len(content) <= MAX_PDF_BYTES:
+            raise ValueError('Use a PDF up to 10 MB.')
+        provider = self._get_provider_for_model(model_id)
+        if not isinstance(provider, GeminiProvider):
+            raise ValueError('Choose a connected Google model to sync PDFs.')
+        return self._personal_call(provider.document, model_id, prompt, content, schema)
 
     def upload_file(self, model_id, file_path, mime_type=None):
-        """Uploads a file using the provider of the specified model (Gemini only currently)."""
         provider = self._get_provider_for_model(model_id)
-        if isinstance(provider, GeminiProvider):
-            return provider.upload_file(file_path, mime_type)
-        else:
-            raise ValueError("File upload is only supported for Gemini models currently.")
+        if not isinstance(provider, GeminiProvider):
+            raise ValueError('Select a Google model for PDF import.')
+        if not 0 < os.path.getsize(file_path) <= MAX_PHOTO_BYTES:
+            raise ValueError('Use a file up to 6 MB.')
+        return self._personal_call(provider.upload_file, file_path, mime_type)

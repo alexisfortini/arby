@@ -1,14 +1,27 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Recipe history · Arby{% endblock %}
 {% block content %}
-<section class="max-w-3xl mx-auto">
-  <a href="/library/view/{{ recipe.id }}" class="text-sm text-slate-500">← Back to recipe</a>
-  <h1 class="text-3xl font-bold mt-5">Recipe history</h1><p class="text-slate-500 mt-2 mb-6">{{ recipe.name }} · Current revision {{ recipe.revision }}. Up to 20 previous versions are kept.</p>
+<section class="narrow-page stack">
+  {{ page('Recipe history','Up to 20 earlier versions are available. Restoring one keeps the current version in history.') }}
+  <div class="ios-grouped-list">{{ setting('/library/view/'~recipe.id,recipe.name,'book-open','Current version · '~recipe.revision) }}</div>
   {% for previous in revisions %}
-  <details class="glass rounded-2xl p-5 mb-4"><summary class="cursor-pointer font-semibold">Revision {{ previous.revision | default(1) }} · {{ previous.name }} <span class="text-xs text-slate-500">{{ previous.updated_at | default('Original version', true) }}</span></summary>
-    <div class="grid md:grid-cols-2 gap-6 mt-5"><div><h2 class="font-bold mb-3">Ingredients</h2><ul class="list-disc pl-5 space-y-2 text-sm">{% for line in previous.ingredients %}<li>{{ line }}</li>{% endfor %}</ul></div><div><h2 class="font-bold mb-3">Instructions</h2><ol class="list-decimal pl-5 space-y-2 text-sm">{% for line in previous.instructions %}<li>{{ line }}</li>{% endfor %}</ol></div></div>
-    <p class="mt-4 text-sm whitespace-pre-wrap">{{ previous.notes | default('') }}</p>
-    <form method="post" class="mt-5" onsubmit="return confirm('Restore this version as a new revision? Your current version will be kept in history.')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ previous.revision | default(1) }}"><input type="hidden" name="current_revision" value="{{ recipe.revision }}"><button class="workspace-button">Restore this version</button></form>
+  <details class="fold">
+    <summary>Version {{ previous.revision|default(1) }} · {{ previous.name }} {{ icon('chevron-down') }}</summary>
+    <div class="stack">
+      <p class="muted">{{ previous.updated_at[:10] if previous.updated_at else 'Original recipe' }}{% if previous.servings %} · Serves {{ previous.servings }}{% endif %}</p>
+      {% if previous.ingredients %}<section class="stack tight"><h2>Ingredients</h2><ul class="ingredient-list">{% for line in previous.ingredients %}<li>{{ line }}</li>{% endfor %}</ul></section>{% endif %}
+      {% if previous.instructions %}<section class="stack tight"><h2>Instructions</h2><ol class="ingredient-list">{% for line in previous.instructions %}<li>{{ line }}</li>{% endfor %}</ol></section>{% endif %}
+      {% if previous.notes %}<p class="preserve">{{ previous.notes }}</p>{% endif %}
+      {% if kitchen_role!='viewer' %}
+      <form method="post" data-confirm="Restore this version? Your current recipe will move to history.">
+        <input type="hidden" name="revision" value="{{ previous.revision|default(1) }}">
+        <input type="hidden" name="current_revision" value="{{ recipe.revision }}">
+        <button class="button primary">Restore this version</button>
+      </form>
+      {% endif %}
+    </div>
   </details>
-  {% else %}<div class="glass rounded-2xl p-8 text-slate-500">Previous versions will appear here when you save edits.</div>{% endfor %}
+  {% else %}<p class="panel muted">Earlier versions will appear here when you save edits.</p>{% endfor %}
 </section>
 {% endblock %}

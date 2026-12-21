@@ -1,0 +1,114 @@
+{% from 'ui.html' import icon, sheet, field_mic, stars %}
+{% macro row(day, key, meal, label, version) -%}
+<article class="plan-row{% if meal.completed %} complete{% endif %}" data-entry data-day="{{ day }}" data-key="{{ key }}" data-version="{{ version }}" data-item="{{ meal|tojson|forceescape }}">
+  {% if not meal.history_only %}
+  {% if g.get('kitchen_role')=='viewer' %}
+    <span class="row-state" aria-label="{{ 'Done' if meal.completed else 'Planned' }}" role="img">{{ icon('circle-check' if meal.completed else 'circle') }}</span>
+  {% else %}
+  <button type="button" class="check-round" aria-label="{{ 'Mark unfinished' if meal.completed else 'Mark done' }} · {{ meal.name }}" data-done aria-pressed="{{ 'true' if meal.completed else 'false' }}">{{ icon('check') }}</button>
+  {% endif %}
+  {% endif %}
+  <{{ 'a href=/history' if meal.history_only else 'button type=button data-inspect' }} class="plan-item">
+    {% set photo = meal.image_url|recipe_photo %}
+    {% if photo %}<img width="64" height="64" alt="" loading="lazy" src="{{ photo }}" referrerpolicy="no-referrer">{% endif %}
+    <span class="row-copy">
+      <span class="row-sub">{% if meal.time %}<time data-clock="{{ meal.time }}">{{ meal.time }}</time>{% endif %}{% if label %}{{ ' · ' if meal.time else '' }}{{ label }}{% endif %}{% if meal.is_leftover %}{{ ' · ' if label or meal.time else '' }}Leftovers{% endif %}</span>
+      <strong>{{ meal.name }}</strong>
+      {% if meal.history_only %}<small>Cooking history</small>{% elif meal.rating %}<small class="rated">{{ '★' * meal.rating }}</small>{% endif %}
+    </span>
+  </{{ 'a' if meal.history_only else 'button' }}>
+  {% if not meal.history_only %}
+  {% if g.get('kitchen_role')=='viewer' %}{{ icon('chevron-right') }}{% else %}
+  <button type="button" class="round quiet" data-inspect aria-label="Edit {{ meal.name }}">{{ icon('ellipsis') }}</button>
+  {% endif %}
+  {% endif %}
+</article>
+{%- endmacro %}
+
+{% macro entry_editor(recipes) %}
+{% call sheet('entryEdit','Edit entry') %}
+<form id="editEntryForm" class="form-stack">
+  <div class="actions spread"><a href="/plan/cook" id="startCooking" class="button green small">{{ icon('cooking-pot') }} Cook now</a><a href="/calendar/edit" class="text-action" id="editDetails">{{ icon('pen-line') }} Full editor</a></div>
+  <label>Name<span class="input-action"><input type="text" name="name" maxlength="200" id="editName" required autocomplete="off">{{ field_mic('editName') }}</span></label>
+  <div class="fields"><label>Day<input type="date" name="target" required></label><label>Time <small>Optional</small><input type="time" name="time"></label></div>
+  <label>Label <small>Optional</small><input name="label" maxlength="80" placeholder="Lunch, coffee break…" autocomplete="off"></label>
+  <div class="actions"><button class="button primary" name="intent" value="edit">Save changes</button><button class="button outline-btn" name="intent" value="copy">{{ icon('copy') }} Copy</button></div>
+  <p class="status" id="editStatus" role="status"></p>
+  <div class="ios-grouped-list">
+    <button type="button" class="menu-item" id="tomorrowCopy">{{ icon('calendar-plus') }} Copy to the next day</button>
+    <button type="button" class="menu-item" id="editMatches" data-plan-batch>{{ icon('repeat-2') }} Edit matching entries</button>
+    <button type="button" class="menu-item" id="saveToRecipes">{{ icon('bookmark') }} Save to recipes</button>
+    <a class="menu-item" id="viewOriginal" href="/library">{{ icon('book-open') }} View original recipe</a>
+    <button type="button" class="menu-item" id="askAbout">{{ icon('sparkles') }} Modify with Arby</button>
+  </div>
+  <details class="fold"><summary>Notes & leftovers {{ icon('chevron-down') }}</summary>
+    <label>Notes<textarea name="notes" rows="3"></textarea></label>
+    <label class="check"><input type="checkbox" name="is_leftover">Leftovers · skip shopping</label>
+  </details>
+  <details class="fold"><summary>Reorder, swap or replace {{ icon('chevron-down') }}</summary>
+    <div class="form-stack">
+      <div class="actions"><button class="button soft small" name="intent" value="up">{{ icon('arrow-up') }} Earlier</button><button class="button soft small" name="intent" value="down">{{ icon('arrow-down') }} Later</button></div>
+      <label>Swap with another visible entry<select id="otherEntry" name="other"><option value="">Choose an entry</option></select></label>
+      <button class="button outline-btn" name="intent" value="swap">Swap entries</button>
+      {% if recipes %}
+      <label>Replace with a saved recipe<select name="replacement"><option value="">Choose a recipe</option>{% for r in recipes|sort(attribute='name') %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></label>
+      <button class="button outline-btn" name="intent" value="replace">Replace entry</button>
+      {% endif %}
+    </div>
+  </details>
+  <div class="actions spread"><span class="muted">Your rating</span>{{ stars(0,'plan') }}</div>
+  <button class="menu-item danger center" name="intent" value="delete" formnovalidate>{{ icon('trash-2') }} Remove from plan</button>
+</form>
+{% endcall %}
+{% call sheet('planRange','Share a range' if g.get('kitchen_role')=='viewer' else 'Edit or share a range') %}
+<form id="rangeForm" class="form-stack">
+  <div class="fields">
+    <label>From<input type="date" name="start" required></label>
+    <label>Through<input type="date" name="end" required></label>
+  </div>
+  <div class="actions range-shortcuts">
+    {% for days,title in [(1,'One day'),(7,'7 days'),(30,'30 days'),(90,'90 days')] %}<button type="button" class="text-action" data-range="{{ days }}">{{ title }}</button>{% endfor %}
+  </div>
+  <label class="search-wrap">{{ icon('search') }}<input type="search" name="filter" placeholder="Find a name or label" autocomplete="off" aria-label="Filter by name or label"></label>
+  <details class="fold" id="rangeList">
+    <summary><span id="rangeCount" aria-live="polite"></span>{{ icon('chevron-down') }}</summary>
+    <div class="actions spread">
+      <button type="button" id="rangeAll" class="text-action">Select all</button>
+      <button type="button" id="rangeClear" class="text-action">Clear</button>
+    </div>
+    <div id="rangeChoices" class="ios-grouped-list"></div>
+  </details>
+  <label>Action<select name="operation">
+    <option value="move">Move to another date</option>
+    <option value="copy">Copy to another date</option>
+    <option value="edit">Change time, name or label</option>
+    {% if recipes %}<option value="replace">Replace with a saved recipe</option>{% endif %}
+    <option value="share">Share or copy the plan</option>
+    <option value="delete">Remove from plan</option>
+  </select></label>
+  <div data-controls="move copy" class="form-stack tight">
+    <label>First selected meal goes to<input type="date" name="target"></label>
+    <div class="actions spread">
+      <button type="button" class="text-action" data-offset="1">{{ icon('calendar-plus') }} Next day</button>
+      <button type="button" class="text-action" data-offset="7">{{ icon('repeat-2') }} Next week</button>
+    </div>
+  </div>
+  <div data-controls="edit" class="form-stack tight" hidden>
+    <label>Change<select name="change">
+      <option value="time">Time</option><option value="label">Label</option><option value="name">Name</option>
+    </select></label>
+    <label id="rangeValue"><span>New time</span><input type="time" name="value"></label>
+  </div>
+  {% if recipes %}<label data-controls="replace" hidden>Recipe<select name="replacement">
+    <option value="">Choose a recipe</option>
+    {% for r in recipes|sort(attribute='name') %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+  </select></label>{% endif %}
+  <label class="check" id="rangeRecipeOption" hidden><input type="checkbox" name="with_recipes">Include ingredients & steps</label>
+  <label data-controls="share" hidden>Plan text<textarea rows="5" id="planText" name="excerpt" readonly></textarea></label>
+  <p id="rangeSummary" class="caption"></p>
+  <p class="status" role="status"></p>
+  <button type="submit" class="button primary" id="rangeApply" disabled>Move entries</button>
+  <button type="button" class="button outline-btn" id="rangeCopy" hidden>{{ icon('copy') }} Copy text</button>
+</form>
+{% endcall %}
+{% endmacro %}

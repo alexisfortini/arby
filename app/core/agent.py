@@ -5,18 +5,18 @@ import os
 import json
 import time
 import uuid
-import google.genai as genai
 from datetime import datetime, timedelta
 from pydantic import BaseModel
-from app.core.pdf_manager import PDFManager
 from app.core.inventory_manager import InventoryManager
 from app.core.mailer import Mailer
+from app.core.plan_records import entries_for_day, keyed_plan
 from app.core.calendar_manager import CalendarManager
 from app.core.cookbook_manager import CookbookManager
 from app.core.review_manager import ReviewManager
 
 from app.core.schemas import WeeklyPlan, DayPlan, MealDetail, PantryRecommendations, AssistantActionResponse
 from app.core.model_manager import ModelManager
+from app.core.model_context import saved_sources
 
 class ArbyAgent:
     def __init__(self, base_dir, user_id, original_env=None, kitchen_id=None):
@@ -28,7 +28,7 @@ class ArbyAgent:
         self.user_state_dir = os.path.join(base_dir, 'state', 'users', kitchen_id or user_id)
         
         # Document reads do not need a directory on the remote media mount.
-        if not os.environ.get('ARBY_STATE_BUCKET'):
+        if not os.environ.get('ARBY_STATE_BUCKET') and not user_id.startswith('trial-'):
             os.makedirs(self.user_state_dir, exist_ok=True)
         
         self.pdf_folder = os.environ.get("PDF_FOLDER")
@@ -47,14 +47,17 @@ class ArbyAgent:
                 data = read_json(self.pref_file, None)
                 if isinstance(data, dict):
                     prefs = data
-                    user_keys = prefs.get('api_keys', {})
+                    from app.core.credentials import unlock
+                    # Legacy connections are kept, but need an explicit opt-in.
+                    user_keys = {key: unlock(value, self.user_id, key)
+                                 for key, value in prefs.get('api_keys', {}).items()}
                 else:
-                    print(f'DEBUG: Prefs file {self.pref_file} is not a dict.')
+                    print('Invalid preferences format.')
             except Exception as e:
-                print(f"DEBUG: Error loading prefs at {self.pref_file}: {e}")
+                print(f"Preferences could not be loaded ({type(e).__name__}).")
 
         # Initialize Model Manager (User-Specific Keys)
-        self.model_manager = ModelManager(base_dir=base_dir, user_id=self.user_id, original_env=self.original_env, user_keys=user_keys) 
+        self.model_manager = ModelManager(base_dir=base_dir, user_id=self.user_id, original_env=self.original_env, user_keys=user_keys, kitchen_id=kitchen_id)
         
         self.inventory_manager = InventoryManager(
             inventory_file=os.path.join(self.user_state_dir, 'inventory.json'),
@@ -71,9 +74,11 @@ class ArbyAgent:
         def resolve(val):
             return self.model_manager._resolve_key(val) if val else val
 
+        from app.core.credentials import unlock, PREFIX
+        raw_pass = email_config.get('password') or ''
         mailer_config = {
             "EMAIL_SENDER": resolve(email_config.get('sender')),
-            "EMAIL_PASSWORD": resolve(email_config.get('password')),
+            "EMAIL_PASSWORD": unlock(raw_pass, self.user_id, 'mail') if raw_pass.startswith(PREFIX) else resolve(raw_pass),
             "EMAIL_RECEIVER": email_config.get('receivers') # Receivers don't usually need pointer resolving
         }
         self.mailer = Mailer(config=mailer_config)
@@ -98,19 +103,11 @@ class ArbyAgent:
         meals_executed = []
         for day in plan_dict.get('days', []):
             if not isinstance(day, dict): continue
-            for mt in ['breakfast', 'lunch', 'dinner']:
-                m = day.get(mt)
-                if isinstance(m, dict):
-                    meals_executed.append({
-                        "name": m.get('name', 'Unknown Meal'),
-                        "rating": m.get('rating', 0),
-                        "source": m.get('source', 'chef'),
-                        "scheduled_date": day.get('date'),
-                        "meal_type": mt,
-                        "recipe_id": m.get('recipe_id'),
-                        "ingredients": m.get('ingredients', []),
-                        "instructions": m.get('instructions', [])
-                    })
+            for key,meal in entries_for_day(day):
+                meals_executed.append({
+                    **meal, 'scheduled_date': day.get('date'), 'meal_type': key,
+                    'rating': meal.get('rating',0), 'source':meal.get('source','Arby')
+                })
 
         entry = {
             "date": datetime.now().strftime("%Y-%m-%d"),
@@ -134,19 +131,15 @@ class ArbyAgent:
         if path_exists(pref_path):
             prefs = read_json(pref_path, None)
         
-        data_ctx = prefs.get('data_context', {
-            "use_inventory": True,
-            "use_history": True,
-            "use_blacklist": True,
-            "use_ideas": True,
-            "use_cookbook": True
-        })
-        long_term_prefs = prefs.get('long_term_preferences', "No long-term preferences set.")
-        long_term_prefs += f"\nHousehold: {prefs.get('household_size', 2)} people. Default recipe yield: {prefs.get('default_servings', 2)} servings. Include yield and scale quantities accordingly."
+        data_ctx = saved_sources(self, prefs)
+        long_term_prefs = "No saved preferences provided."
+        if data_ctx['preferences']:
+            long_term_prefs = prefs.get('long_term_preferences', '')
+            long_term_prefs += f"\nHousehold: {prefs.get('household_size', 2)} people. Default recipe yield: {prefs.get('default_servings', 2)} servings. Include yield and scale quantities accordingly."
 
         # 1. Sync & Inventory & Config
         inventory_summary = "Not provided."
-        if data_ctx.get('use_inventory'):
+        if data_ctx['pantry']:
             inventory_summary = self.inventory_manager.get_summary()
         
         # Get Config
@@ -183,35 +176,35 @@ class ArbyAgent:
                 today = datetime.now()
                 start_date = today + timedelta(days=1)
                  
-            days_to_plan = int(duration) if duration else config.get('duration_days', 4)
+            days_to_plan = int(duration) if duration else config.get('duration_days', 3)
             for i in range(days_to_plan):
                 d = start_date + timedelta(days=i)
                 day_name = d.strftime("%A")
                 date_str = d.strftime("%Y-%m-%d")
-                day_sched = config['schedule'].get(day_name, {})
+                day_sched = config['schedule'].get(day_name, {}) if data_ctx['calendar'] else {'Dinner': True}
                 if any(day_sched.values()):
                     meals_needed = [m for m, active in day_sched.items() if active]
                     days_config_summary.append(f"{day_name} ({date_str}): {', '.join(meals_needed)}")
         
         # User Ideas
         user_ideas = ideas_override if ideas_override is not None else "No specific cravings."
-        if user_ideas == "No specific cravings." and data_ctx.get('use_ideas') and path_exists(self.ideas_file):
+        if user_ideas == "No specific cravings." and data_ctx['ideas'] and path_exists(self.ideas_file):
             content = read_text(self.ideas_file).strip()
             if content:
                 user_ideas = content
                     
         past_meals = "Not provided."
-        if data_ctx.get('use_history'):
+        if data_ctx['history']:
             depth = prefs.get('history_depth', 10)
             try:
                 depth = int(depth)
             except:
                 depth = 10
-            past_meals = json.dumps(self.load_history()[-depth:])
+            past_meals = json.dumps([m.get('name') for row in self.load_history()[-depth:] for m in row.get('meals', [])][-depth:])
         
         # Cookbook Context
         cookbook_summary = "Not provided (Disabled in settings)."
-        if data_ctx.get('use_cookbook', True) and path_exists(self.cookbook_file):
+        if data_ctx['library'] and path_exists(self.cookbook_file):
             try:
                 cookbook_data = read_json(self.cookbook_file, None)
                 recipes_list = []
@@ -281,7 +274,7 @@ class ArbyAgent:
 
     def generate_draft(self, model_id=None, start_date=None, duration=None, target_slots=None, chef_user_ratio=50, ideas_override=None):
         """Generates meals using the selected model with slot targets and chef ratio."""
-        print(f"Starting Arby Run with Model: {model_id or 'Default'}...")
+        print("Preparing an Arby plan…")
         system_instruction, user_prompt = self.construct_prompt(
             start_date=start_date, 
             duration=duration,
@@ -300,7 +293,7 @@ class ArbyAgent:
                 user_prompt=user_prompt
             )
         except Exception as e:
-            return {"error": f"Generation failed: {str(e)}"}
+            return {"error": "Arby could not prepare a plan. Check your connection and try again."}
 
     def plan_slots(self, target_slots=None, model_id=None, start_date=None, duration=None, chef_user_ratio=50, ideas_override=None):
         """
@@ -318,31 +311,17 @@ class ArbyAgent:
         if isinstance(result, dict) and "error" in result:
             return result
 
-        # Directly update calendar.json with the generated meals!
-        for day in result.get('days', []):
-            d_str = day.get('date')
-            if not d_str:
-                continue
-            for mt in ['breakfast', 'lunch', 'dinner']:
-                meal = day.get(mt)
-                if meal and isinstance(meal, dict) and meal.get('name'):
-                    self.calendar_manager.set_meal(d_str, mt, {
-                        "name": meal.get('name'),
-                        "recipe_id": meal.get('recipe_id'),
-                        "source": meal.get('source', 'chef'),
-                        "ingredients": meal.get('ingredients', []),
-                        "instructions": meal.get('instructions', []),
-                        "image_url": meal.get('image_url'),
-                        "completed": False,
-                        "rating": meal.get('rating', 0)
-                    })
+        result = keyed_plan(result)
+        for day in result['days']:
+            for key,meal in entries_for_day(day):
+                self.calendar_manager.set_meal(day['date'],key,{**meal,'completed':False})
 
         # Auto-pantry check recommendations if any
         try:
             recommendations = self.recommend_grocery_checks(result)
             result['pantry_recommendations'] = recommendations
         except Exception as e:
-            print(f"Pantry check recommendation error: {e}")
+            print(f"Pantry check recommendation error: {type(e).__name__}")
 
         return result
 
@@ -435,7 +414,7 @@ class ArbyAgent:
                 "step": 4,
                 "progress": 75,
                 "status": "error",
-                "message": f"Generation failed: {str(e)}"
+                "message": "Arby could not prepare a plan. Check your connection and try again."
             }
             return
 
@@ -456,31 +435,18 @@ class ArbyAgent:
             "message": "Validating meals and saving to your calendar..."
         }
         
+        result = keyed_plan(result)
         meal_count = 0
-        for day in result.get('days', []):
-            d_str = day.get('date')
-            if not d_str:
-                continue
-            for mt in ['breakfast', 'lunch', 'dinner']:
-                meal = day.get(mt)
-                if meal and isinstance(meal, dict) and meal.get('name'):
-                    meal_count += 1
-                    self.calendar_manager.set_meal(d_str, mt, {
-                        "name": meal.get('name'),
-                        "recipe_id": meal.get('recipe_id'),
-                        "source": meal.get('source', 'chef'),
-                        "ingredients": meal.get('ingredients', []),
-                        "instructions": meal.get('instructions', []),
-                        "image_url": meal.get('image_url'),
-                        "completed": False,
-                        "rating": meal.get('rating', 0)
-                    })
+        for day in result['days']:
+            for key,meal in entries_for_day(day):
+                meal_count += 1
+                self.calendar_manager.set_meal(day['date'],key,{**meal,'completed':False})
 
         try:
             recommendations = self.recommend_grocery_checks(result)
             result['pantry_recommendations'] = recommendations
         except Exception as e:
-            print(f"Pantry check recommendation error: {e}")
+            print(f"Pantry check recommendation error: {type(e).__name__}")
 
         # Complete!
         yield {
@@ -517,12 +483,13 @@ class ArbyAgent:
         """
         today = datetime.now().date()
         today_str = today.strftime("%Y-%m-%d")
-        upcoming = self.calendar_manager.get_upcoming_meals(today, days_ahead=7)
+        allowed = saved_sources(self, read_json(self.pref_file, {}))
+        upcoming = self.calendar_manager.get_upcoming_meals(today, days_ahead=7) if allowed['calendar'] else []
         schedule_summary = []
         for m in upcoming:
             schedule_summary.append(f"{m['date']} ({m['meal_title']}): {m['name']} {'[Cooked]' if m['completed'] else ''}")
 
-        recipes = self.cookbook_manager.load_recipes()
+        recipes = self.cookbook_manager.load_recipes() if allowed['library'] else []
         recipe_names = [r['name'] for r in recipes[:30]]
 
         system_instruction = f"""
@@ -615,16 +582,16 @@ class ArbyAgent:
                 "action_payload": payload
             }
         except Exception as e:
-            print(f"Assistant command execution error: {e}")
+            print(f"Assistant command execution error: {type(e).__name__}")
             return {
                 "status": "error",
-                "reply": f"Sorry, I had trouble processing that: {str(e)}",
+                "reply": "Arby could not complete this request. Check your connection and try again.",
                 "action_type": "none"
             }
 
     def modify_plan(self, current_plan, user_feedback, model_id=None):
         """Modifies an existing plan based heavily on user feedback."""
-        print(f"Modifying Plan with Model: {model_id or 'Default'}...")
+        print("Updating the plan…")
         
         # 1. System Instruction - Focused on Modification
         system_instruction = """
@@ -667,81 +634,38 @@ class ArbyAgent:
                 user_prompt=user_prompt
             )
         except Exception as e:
-            return {"error": f"Modification failed: {str(e)}"}
+            return {"error": "Arby could not update this draft. Check your connection and try again."}
 
     def finalize_plan(self, plan_dict):
         """Saves the plan to calendar, history, and sends email."""
-        print("Finalizing Plan...")
-        
-        # 8. Save Data
-        # Update Calendar
-        calendar_update = {}
-        # Load existing calendar to avoid wiping out preserved meals
-        existing_calendar = self.calendar_manager.load_calendar()
-        
+        plan_dict = keyed_plan(plan_dict)
+        existing = self.calendar_manager.load_calendar()
+        updates = {}
         for day in plan_dict['days']:
-            date_str = day['date']
-            # Start with existing data for this date
-            day_content = existing_calendar.get(date_str, {})
-            # Defensive check: if it's a string (legacy), start fresh or convert
-            if isinstance(day_content, dict):
-                day_state = day_content.copy()
-            else:
-                day_state = {}
-            
-            # Overlay new recipes only if they were provided in the new plan
-            if day.get('breakfast'):
-                day_state['breakfast'] = {
-                    "name": day['breakfast']['name'],
-                    "recipe_id": day['breakfast'].get('recipe_id'),
-                    "source": day['breakfast'].get('source', 'chef'),
-                    "ingredients": day['breakfast'].get('ingredients', []),
-                    "instructions": day['breakfast'].get('instructions', [])
-                }
-            if day.get('lunch'):
-                day_state['lunch'] = {
-                    "name": day['lunch']['name'],
-                    "recipe_id": day['lunch'].get('recipe_id'),
-                    "source": day['lunch'].get('source', 'chef'),
-                    "ingredients": day['lunch'].get('ingredients', []),
-                    "instructions": day['lunch'].get('instructions', [])
-                }
-            if day.get('dinner'):
-                day_state['dinner'] = {
-                    "name": day['dinner']['name'],
-                    "recipe_id": day['dinner'].get('recipe_id'),
-                    "source": day['dinner'].get('source', 'chef'),
-                    "ingredients": day['dinner'].get('ingredients', []),
-                    "instructions": day['dinner'].get('instructions', [])
-                }
-            
-            calendar_update[date_str] = day_state
-        
-        self.calendar_manager.update_calendar(calendar_update)
-        
-        # Save History
+            stamp = day['date']
+            prior = existing.get(stamp)
+            target = updates.setdefault(stamp,dict(prior) if isinstance(prior,dict) else {})
+            for key,meal in entries_for_day(day):
+                target[key] = meal
+        self.calendar_manager.update_calendar(updates)
         self.save_history(plan_dict)
-        
-        # 9. Email
-        print("Sending Email...")
         self.mailer.send_detailed_plan(plan_dict)
-        
-        print("Finalization Complete.")
         return True
 
     def recommend_grocery_checks(self, plan_dict):
         """Cross-references grocery list with pantry and returns recommended item_ids to skip."""
+        allowed = saved_sources(self, read_json(self.pref_file, {}))
+        if not (allowed['calendar'] and allowed['pantry']):
+            return []
         inventory_summary = self.inventory_manager.get_summary()
         
         # Flatten all ingredients into a list with their IDs
         flattened_items = []
         for day in plan_dict['days']:
-            for meal_type in ['breakfast', 'lunch', 'dinner']:
-                meal = day.get(meal_type)
-                if meal:
-                    for idx, ing in enumerate(meal['ingredients']):
-                        item_id = f"{day['date']}-{meal_type}-{idx}"
-                        flattened_items.append({"id": item_id, "name": ing})
+            for meal_type,meal in entries_for_day(day):
+                for idx,ingredient in enumerate(meal.get('ingredients') or []):
+                    item_id = f"{day['date']}-{meal_type}-{idx}"
+                    flattened_items.append({'id':item_id,'name':ingredient})
 
         if not flattened_items or "Pantry is empty" in inventory_summary:
             return []
@@ -778,7 +702,7 @@ class ArbyAgent:
             )
             return result.get('recommended_checks', [])
         except Exception as e:
-            print(f"Error recommending grocery checks: {e}")
+            print(f"Error recommending grocery checks: {type(e).__name__}")
             return []
 
     def run(self):
@@ -786,7 +710,7 @@ class ArbyAgent:
         print("Starting Automated Arby Run...")
         draft = self.generate_draft() # Uses default model
         if isinstance(draft, dict) and "error" in draft:
-            print(f"Automated run failed: {draft['error']}")
+            print("Automated run failed.")
             return "Failed"
         
         self.finalize_plan(draft)

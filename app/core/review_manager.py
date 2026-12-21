@@ -3,8 +3,6 @@ from app.core.storage import read_json
 from app.core.storage import write_json
 import os
 import json
-import google.genai as genai
-from google.genai import types
 from pydantic import BaseModel
 from typing import List
 
@@ -50,31 +48,15 @@ class ReviewManager:
         Return a JSON with a list of actions.
         """
         
-        print("Analyzing feedback...")
-        
+        if not self.model_manager:
+            raise ValueError('Connect a model before requesting a review.')
         try:
-            model_id = self.model_manager.get_sous_chef_model_id() if self.model_manager else "gemini-2.0-flash"
-            
-            if self.model_manager:
-                result = self.model_manager.generate(
-                    model_id=model_id,
-                    system_instruction=prompt,
-                    user_prompt="Analyze feedback",
-                    schema=ReviewResult
-                )
-                result = ReviewResult(**result)
-            else:
-                import google.genai as genai
-                client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-                response = client.models.generate_content(
-                    model=model_id,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=ReviewResult,
-                    ),
-                )
-                result = response.parsed if response.parsed else ReviewResult.model_validate_json(response.text)
+            result = ReviewResult(**self.model_manager.generate(
+                model_id=self.model_manager.choose(role='sous_chef_model'),
+                system_instruction=prompt,
+                user_prompt="Analyze feedback",
+                schema=ReviewResult
+            ))
             messages = []
             
             for action in result.actions:
@@ -88,9 +70,8 @@ class ReviewManager:
                     
             return f"Feedback Processed! {', '.join(messages)}"
             
-        except Exception as e:
-            print(f"Error processing feedback: {e}")
-            return f"Error: {e}"
+        except (ValueError, OSError):
+            return 'Could not save this feedback. Check your connection and try again.'
 
     def _save_recipe(self, name, content):
         """Saves a recipe as a markdown file in the PDF/Recipe folder."""

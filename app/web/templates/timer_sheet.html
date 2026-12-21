@@ -1,0 +1,32 @@
+{% call sheet('timerSheet','Kitchen timers') %}
+  <button class="text-action" type="button" id="addTimer" hidden>{{ icon('plus') }} New timer</button>
+  <div id="runningTimer" class="stack tight" hidden></div>
+  <form id="timerForm" class="form-stack">
+    <label>Timer name <small>Optional</small><input name="label" type="text" autocomplete="off" maxlength="60" placeholder="Rice, sauce, steeping tea…"></label>
+    <div class="fields">
+      <label>Minutes<input name="minutes" required type="number" inputmode="numeric" value="5" min="0" max="1440" autocomplete="off"></label>
+      <label>Seconds<input name="seconds" required type="number" inputmode="numeric" value="0" min="0" max="59" autocomplete="off"></label>
+    </div>
+    <p class="status" role="status"></p>
+    <button type="submit" class="button primary">{{ icon('timer') }} Start timer</button>
+    <p class="caption">Timers follow you around this kitchen in this tab. Keep it open and visible for on-screen alerts.</p>
+  </form>
+  <template id="timerCard">
+    <div class="timer-card">
+      <div class="actions spread">
+        <button type="button" class="text-action timer-name" data-timer-name><span></span>{{ icon('pencil') }}</button>
+        <output role="timer" aria-live="off"></output>
+      </div>
+      <label hidden>Rename timer<input type="text" maxlength="60" name="rename" autocomplete="off" enterkeyhint="done"></label>
+      <div class="actions timer-buttons">
+        <button type="button" class="button soft" data-timer-pause>Pause</button>
+        <button type="button" class="button soft" data-timer-extend>+1 min</button>
+        <button type="button" class="text-action danger" data-timer-stop>Cancel</button>
+      </div>
+      <div class="timer-phone" hidden>
+        <button type="button" class="text-action" data-timer-alert>Alert on this iPhone</button>
+        <p class="caption" role="status"></p>
+      </div>
+    </div>
+  </template>
+{% endcall %}

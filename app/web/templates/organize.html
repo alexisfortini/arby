@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Edit plan · Arby{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/organize.css?v={{ asset_version }}">{% endblock %}
+{% block content %}
+<div class="narrow-page organize">
+  {% call page('Edit plan','Make changes across days, then save them together.') %}
+    <button type="button" class="round outline-btn" id="undoPlanEdit" aria-label="Undo last change" title="Undo last change" disabled>{{ icon('undo-2') }}</button>
+  {% endcall %}
+  <form id="editWindow" class="organize-tools">
+    <label class="field">Starting<input type="date" id="windowStart" name="date" value="{{ start }}" max="9998-12-31" required></label>
+    <label class="field">Days<input type="number" id="windowDays" name="days" min="1" max="365" value="{{ span }}" inputmode="numeric" required></label>
+    <button class="button soft" type="submit">Show</button>
+  </form>
+  <form id="rearrange">
+    <div class="actions spread">
+      <button class="text-action" type="button" disabled id="reusePlan">{{ icon('copy') }} Bring in previous {{ span }} {{ 'day' if span == 1 else 'days' }}</button>
+      <button class="text-action" type="button" disabled id="moveAll">{{ icon('arrow-right') }} Shift a day</button>
+    </div>
+    <p id="editorNotice" role="status" class="status">Opening your plan…</p>
+    <div id="arrangeList" class="stack"></div>
+    <div class="edit-dock">
+      <span role="status" id="changeCount">No changes</span>
+      <button class="button primary" type="submit" disabled id="saveWeek">Save changes</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/organize.js?v={{ asset_version }}" defer></script>{% endblock %}

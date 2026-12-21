@@ -3,15 +3,43 @@
   const root = document.getElementById('chatWorkspace');
   if (!root) return;
   const $ = id => document.getElementById(id);
-  const messages = $('chatMessages'), input = $('chatInput'), welcome = messages.innerHTML;
+  const messages = $('chatMessages'), input = $('chatInput');
+  // Anchor notices to the composer so wrapping, the keyboard and safe areas
+  // can change its height without obscuring the send or dictation controls.
+  root.querySelector('.composer-dock').prepend($('toastContainer'));
   let conversation = null, busy = false, controller = null;
-  const draftKey = () => `arby-chat-draft:${root.dataset.user}:${document.body.dataset.kitchen}:${conversation?.id || 'new'}`;
+  const draftKey = () => `arby-chat-draft:${document.body.dataset.account}:${document.body.dataset.kitchen}:${conversation?.id || 'new'}`;
   const status = (text = '', error = false) => { $('chatStatus').textContent = text; $('chatStatus').dataset.error = String(error); };
   const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = text; return n; };
-  const escape = text => String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  // Only a small, escaped Markdown subset is rendered. Raw HTML is never accepted.
+  // Parse one token at a time. Never re-interpret link URLs, labels, or code as HTML.
   function inline(text) {
-    return escape(text).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/(?!\/)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    const tokens=/\[([^\]\n]{1,500})\]\((https?:\/\/[^\s)]+|\/(?![\\/])[^\s)]*)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/gi;
+    const fragment=document.createDocumentFragment();
+    let offset=0;
+    for(const match of text.matchAll(tokens)) {
+      const [raw,label,href,code,strong,em]=match;
+      fragment.append(text.slice(offset,match.index));
+      offset=match.index+raw.length;
+      if(href) {
+        let target;
+        try {target=new URL(href,location.origin);} catch {}
+        if(!target || !['https:','http:'].includes(target.protocol) || target.username || target.password) {
+          fragment.append(raw);
+          continue;
+        }
+        const link=el('a',null,label);
+        link.href=target.href;
+        if(target.origin!==location.origin) {
+          link.rel='noopener noreferrer';
+          link.target='_blank';
+        }
+        fragment.append(link);
+      } else {
+        fragment.append(el(code?'code':strong?'strong':'em',null,code || strong || em));
+      }
+    }
+    fragment.append(text.slice(offset));
+    return fragment;
   }
   function markdown(text) {
     const container = el('div', 'message-body');
@@ -24,140 +52,1004 @@
         if (/^\s*\|?\s*:?-{3}/.test(line)) return;
         const header = !table;
         if (!table) { const scroll = el('div', 'message-table'); table = el('table'); scroll.append(table); container.append(scroll); }
-        const row = el('tr'); line.replace(/^\s*\||\|\s*$/g, '').split('|').forEach(value => { const cell = el(header ? 'th' : 'td'); cell.innerHTML = inline(value.trim()); row.append(cell); }); table.append(row); return;
+        const row = el('tr'); line.replace(/^\s*\||\|\s*$/g, '').split('|').forEach(value => { const cell = el(header ? 'th' : 'td'); cell.append(inline(value.trim())); row.append(cell); }); table.append(row); return;
       }
       table = null;
       const heading = line.match(/^(#{1,4})\s+(.+)/), item = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.+)/);
-      if (item) { const tag = item[1] ? 'OL' : 'UL'; if (!list || list.tagName !== tag) { list = el(tag.toLowerCase()); container.append(list); } const li = el('li'); li.innerHTML = inline(item[2]); list.append(li); return; }
+      if (item) { const tag = item[1] ? 'OL' : 'UL'; if (!list || list.tagName !== tag) { list = el(tag.toLowerCase()); container.append(list); } const li = el('li'); li.append(inline(item[2])); list.append(li); return; }
       list = null;
       if (!line.trim()) return;
       const node = el(heading ? `h${Math.min(4, heading[1].length + 1)}` : line.startsWith('> ') ? 'blockquote' : 'p');
-      node.innerHTML = inline(heading ? heading[2] : line.replace(/^> /, ''));
+      node.append(inline(heading ? heading[2] : line.replace(/^> /, '')));
       container.append(node);
     });
     return container;
   }
-  async function api(path, options = {}) {
-    const response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Sign in again in another tab, then retry; your draft is saved on this device.' : data.message || data.error || `Request failed (${response.status}). Try again.`);
-    return data;
+  const {icon, request, submit, ensureKitchen, store, show, hide, copyText, done, cookNow} = window.RB;
+  const model = $('chatModel');
+  const sourceToggle = $('toggleChatSources');
+  const userScope = () => document.body.dataset.account+':'+document.body.dataset.kitchen;
+  const settingsKey = () => 'arby-chat-choices-v2:'+userScope()+':'+(conversation?.id || 'new');
+  const turnKey = () => 'arby-chat-turn:'+userScope();
+  const checks = [...document.querySelectorAll('[data-context]')];
+  const sourceOptions = () => Object.fromEntries(checks.map(c => [c.dataset.context,c.checked]));
+  const external = () => model.value !== 'builtin';
+  const destination = () => model.selectedOptions[0];
+  const recipient = () => destination()?.dataset.recipient || '';
+  const defaultSources = mode => Object.fromEntries(checks.map(c => [c.dataset.context, c.dataset[mode] === '1']));
+  const lastReply = () => conversation?.messages?.at(-1);
+  const transferring = () => {
+    const last=lastReply();
+    if (!external() || !last) return false;
+    return last.model !== model.value ||
+      (last.recipient ? last.recipient!==recipient() : destination()?.dataset.privateModel==='1');
+  };
+  function allowSend() {
+    if (!transferring() || $('allowThread').checked) return true;
+    show('chatSettings');
+    $('allowThread').focus();
+    return false;
   }
-  function saveDraft() { try { localStorage.setItem(draftKey(), input.value); $('draftStatus').textContent = 'Draft saved on this device'; } catch { $('draftStatus').textContent = 'Device storage unavailable'; } }
-  function restoreDraft() { try { input.value = localStorage.getItem(draftKey()) || ''; } catch { input.value = ''; } }
-  async function history() {
-    const rows = await api('/api/conversations'); $('conversationList').replaceChildren();
-    if (!rows.length) $('conversationList').append(el('p', 'workspace-eyebrow', 'Your conversations will appear here.'));
-    rows.forEach(row => { const button = el('button', '', row.title); button.type = 'button'; button.title = row.title; if (row.id === conversation?.id) button.setAttribute('aria-current', 'page'); button.onclick = () => { if (!busy) open(row.id).catch(error => status(error.message, true)); }; $('conversationList').append(button); });
+  let currentMode, choices;
+  function summarizeSources(){
+    const count=checks.filter(check=>check.checked).length;
+    sourceToggle.checked=count===checks.length && count>0;
+    sourceToggle.indeterminate=count>0 && count<checks.length;
+    $('sourceCount').textContent=sourceToggle.checked?'All on':count?count+' of '+checks.length+' on':'Off';
+    $('sharedSourceNote').hidden=!external() || document.body.dataset.account===document.body.dataset.kitchen;
   }
-  function button(text, callback, cls = 'workspace-button') { const b = el('button', cls, text); b.type = 'button'; b.onclick = callback; return b; }
-  async function copyText(text) {
-    try { await navigator.clipboard.writeText(text); status('Copied to clipboard.'); }
-    catch { const field = el('textarea'); field.value = text; document.body.append(field); field.select(); const copied = document.execCommand('copy'); field.remove(); status(copied ? 'Copied to clipboard.' : 'Clipboard unavailable. Select the message text to copy it.', !copied); }
-  }
-  function proposalView(proposal) {
-    const box = el('section', 'proposal');
-    box.append(el('h3', 'proposal-title', proposal.status === 'pending' ? 'Review proposed changes' : `Proposal ${proposal.status}`));
-    const list = el('ul'); proposal.actions.forEach(a => list.append(el('li', '', a.summary))); box.append(list);
-    const details = el('details'), summary = el('summary', '', 'Inspect or edit the exact changes'); details.append(summary);
-    const editor = el('textarea'); editor.setAttribute('aria-label', 'Proposed changes as JSON'); editor.spellcheck = false; editor.value = JSON.stringify(proposal.actions, null, 2); editor.readOnly = proposal.status !== 'pending'; details.append(editor); box.append(details);
-    const editable = structuredClone(proposal.actions);
-    editable.forEach(action => {
-      const recipe = action.tool === 'set_meal' ? action.payload.meal_data : action.tool === 'save_recipe' ? action.payload.recipe : null;
-      if (!recipe) return;
-      const review = el('details', 'proposal-recipe'); review.append(el('summary', '', recipe.name || action.summary));
-      const fields = el('div', 'proposal-recipe-fields');
-      [['name','Recipe name'],['servings','Servings'],['ingredients','Ingredients · one per line'],['instructions','Instructions · one per line'],['notes','Notes']].forEach(([key, title]) => {
-        if (!(key in recipe)) return;
-        const label = el('label', '', title), field = el(['ingredients','instructions','notes'].includes(key) ? 'textarea' : 'input');
-        field.value = Array.isArray(recipe[key]) ? recipe[key].join('\n') : recipe[key] ?? '';
-        field.readOnly = proposal.status !== 'pending';
-        if (key === 'servings') { field.type = 'number'; field.min = '0.25'; field.max = '1000'; field.step = '0.25'; }
-        field.oninput = () => { recipe[key] = ['ingredients','instructions'].includes(key) ? field.value.split('\n').map(s => s.trim()).filter(Boolean) : key === 'servings' ? Number(field.value) : field.value; editor.value = JSON.stringify(editable, null, 2); };
-        label.append(field); fields.append(label);
-      });
-      review.append(fields); box.insertBefore(review, details);
-    });
-    summary.textContent = 'Advanced: inspect or edit all action fields';
-    editor.addEventListener('input', () => { box.querySelectorAll('.proposal-recipe-fields input, .proposal-recipe-fields textarea').forEach(field => field.readOnly = true); summary.textContent = 'Advanced editing active · the JSON below will be applied'; });
-    if (proposal.status === 'pending') {
-      const controls = el('div', 'proposal-actions');
-      async function review(decision) {
-        if (busy) return;
-        let actions;
-        try { actions = JSON.parse(editor.value); } catch { status('The edited changes are not valid JSON. Correct the formatting before applying.', true); editor.focus(); return; }
-        setBusy(true); status(decision === 'apply' ? 'Applying reviewed changes…' : 'Dismissing proposal…');
-        try {
-          conversation = await api(`/api/conversations/${conversation.id}/proposals/${proposal.id}`, { method: 'POST', body: JSON.stringify({ decision, actions }) });
-          render(); status(decision === 'apply' ? 'Changes saved. Open Calendar, Pantry, or Library to see them. Undo is available in Conversation options until the next kitchen change.' : 'Proposal dismissed.');
-        } catch (error) { status(error.message, true); } finally { setBusy(false); }
-      }
-      controls.append(button('Apply changes', () => review('apply'), 'workspace-send'), button('Dismiss', () => review('dismiss'))); box.append(controls);
+  function updateEngine(persist=true) {
+    const mode = external() ? 'ai' : 'local';
+    if (mode !== currentMode) {
+      if (currentMode) choices[currentMode] = sourceOptions();
+      for (const c of checks) c.checked = choices[mode][c.dataset.context] === true;
+      currentMode = mode;
     }
+    const label = model.value === 'builtin' ? 'Built-in' : destination().textContent;
+    $('engineLabel').textContent = label;
+    $('threadTransfer').hidden = !transferring();
+    $('threadLabel').textContent = 'Share recent messages and the current draft with '+model.selectedOptions[0].textContent+'.';
+    $('engineLabel').parentNode.setAttribute('aria-label','Assistant settings · '+label);
+    const provider=destination()?.dataset.provider || 'Your provider';
+    $('engineInfo').textContent = external() ?
+      provider+' receives your message, recent chat, draft, style and selected sources.' :
+      'Built-in keeps your kitchen details in Arby.';
+    summarizeSources();
+    if (!persist) return;
+    choices[currentMode] = sourceOptions();
+    if (conversation) store.set(settingsKey(), JSON.stringify(engineSettings()));
+  }
+  function engineSettings() {
+    return {model:model.value, sources:choices, defaults:defaultSources('ai'), recipient:recipient()};
+  }
+  function restoreEngine(){
+    $('allowThread').checked=false;
+    model.value = [...model.options].some(o=>o.value===root.dataset.default) ? root.dataset.default : 'builtin';
+    currentMode = null;
+    choices = {local:defaultSources('local'),ai:defaultSources('ai')};
+    if (conversation) {
+      const last = conversation.messages?.filter(m => m.role==='assistant').at(-1)?.model;
+      // A model change must be deliberate on an existing thread.
+      if (last && last !== model.value) model.value = external() && [...model.options].some(o=>o.value===last) ? last : 'builtin';
+      try {
+        const saved = JSON.parse(store.get(settingsKey()));
+        // Older chats stored "auto" plus the resolved target. A chat can
+        // explicitly pin an available model even if the default is Built-in.
+        const target = saved?.model === 'auto' ? saved.target : saved?.model;
+        const option = [...model.options].find(o=>o.value===target);
+        if (option && target === last && (saved.recipient || '') === (option.dataset.recipient || '')) {
+          model.value = target;
+          if (saved.sources?.local) choices.local = saved.sources.local;
+          if (saved.sources?.ai && JSON.stringify(saved.defaults)===JSON.stringify(choices.ai)) choices.ai = saved.sources.ai;
+        }
+      } catch {}
+    }
+    updateEngine(false);
+  }
+  $('chatSettings').onchange = event => {
+    if (event.target===model) $('allowThread').checked=false;
+    if (event.target===sourceToggle) for(const check of checks) check.checked=sourceToggle.checked;
+    updateEngine();
+  };
+  $('chatSettings').addEventListener('close',()=>$('chooseChatSources').open=false);
+  function size(){
+    // Only the compact follow-up field needs to grow with its content.
+    if (document.body.classList.contains('chatting')) {
+      input.style.height = 'auto';
+      input.style.height = input.scrollHeight+'px';
+    } else input.style.removeProperty('height');
+    $('useSuggestedQuestion').hidden = !canUseSuggestedQuestion();
+    if (ingredientsBox.hidden) input.placeholder = conversation?.messages?.length ? 'Ask a follow-up…' : originalPlaceholder;
+  }
+  const originalPlaceholder=input.placeholder;
+  const ingredientsBox=$('fromIngredients');
+  function canUseSuggestedQuestion(){
+    return !busy && ingredientsBox.hidden && !input.value && !conversation?.messages?.length;
+  }
+  function useSuggestedQuestion(){
+    if (!canUseSuggestedQuestion()) return false;
+    input.value = originalPlaceholder;
+    draft();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    return true;
+  }
+  function useIngredients(active){
+    ingredientsBox.hidden=!active;
+    input.placeholder=active?'Rice, mushrooms, a little ginger…':originalPlaceholder;
+    input.setAttribute('aria-label',active?'Ingredients to use, no pantry changes':'Ask Arby or paste a recipe');
+    if(active)store.set(draftKey()+':ingredients','yes');
+    else store.remove(draftKey()+':ingredients');
+    size();
+  }
+  $('cancelIngredients').onclick=()=>{useIngredients(false);input.focus();};
+  function draft(){
+    if (!input.value) store.remove(draftKey());
+    else store.set(draftKey(), input.value);
+    size();
+  }
+  function button(title, action, className='quiet'){
+    const node = el('button',className,title);
+    node.type = 'button';
+    node.onclick = action;
+    return node;
+  }
+  function link(label, path) {
+    const a = el('a','button soft small',label);
+    a.href = path;
+    return a;
+  }
+  function localURL(path, allowed) {
+    if (typeof path !== 'string' || !path.startsWith('/')) return null;
+    try {
+      const url = new URL(path, location.origin);
+      return url.origin === location.origin && allowed.test(url.pathname) ? url : null;
+    } catch { return null; }
+  }
+  const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
+  function recipePhoto(path, className) {
+    // A saved message can still refer to an old generic cover.
+    const url = localURL(path, /^\/media\/recipe_images\/[^/]+$/);
+    if (!url) return null;
+    const photo = el('img', className);
+    photo.width = 64;
+    photo.height = 64;
+    photo.alt = '';
+    photo.loading = 'lazy';
+    photo.referrerPolicy = 'no-referrer';
+    photo.onerror = () => photo.remove();
+    photo.src = url.href;
+    return photo;
+  }
+  function savedChoices(rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const list = el('ul', 'saved-options-list');
+    for (const recipe of rows.slice(0, 6)) {
+      if (!recipe || typeof recipe.name !== 'string' || !recipe.name.trim()) continue;
+      const recipeURL = localURL(recipe.recipe_url, /^\/library\/view\/[^/]+$/);
+      if (!recipeURL) continue;
+      const card = el('li', 'saved-option'), open = el('a', 'saved-option-open');
+      open.href = recipeURL.href;
+      const photo = recipePhoto(recipe.image_url, 'saved-option-photo');
+      if (photo) open.append(photo);
+      const body = el('div', 'saved-option-body');
+      body.append(el('h3', '', recipe.name));
+      const cook = Number(recipe.cook_minutes), prep = Number(recipe.prep_minutes), servings = Number(recipe.servings);
+      const time = (Number.isFinite(cook) && cook > 0 ? cook : 0) + (Number.isFinite(prep) && prep > 0 ? prep : 0);
+      const facts = [
+        recipe.source_label === 'From your PDF library' ? 'PDF' : '',
+        time ? number.format(time) + ' min' : '',
+        Number.isFinite(servings) && servings > 0 ? 'Serves ' + number.format(servings) : '',
+        typeof recipe.match_note === 'string' ? recipe.match_note : ''
+      ].filter(Boolean);
+      if (facts.length) body.append(el('p', 'saved-option-meta', facts.join(' · ')));
+      open.append(body);
+      card.append(open);
+      const cookURL = localURL(recipe.cook_url, /^\/(?:plan\/cook|library\/cook(?:\/[^/]+)?)$/);
+      if (cookURL) {
+        const action = el('a', 'saved-option-cook', 'Cook');
+        action.href = cookURL.href;
+        action.setAttribute('aria-label', 'Cook ' + recipe.name);
+        card.append(action);
+      }
+      list.append(card);
+    }
+    if (!list.childElementCount) return null;
+    const group = el('section', 'saved-options');
+    group.setAttribute('aria-label', 'Saved recipes');
+    group.append(list);
+    return group;
+  }
+  function copy(value){
+    copyText(value).then(()=>showToast('Copied.')).catch(e=>showToast(e.message,'error'));
+  }
+  function details(name){
+    const node = el('details','fold');
+    const summary = el('summary','',name);
+    summary.insertAdjacentHTML('beforeend',icon('chevron-down'));
+    node.append(summary);
+    return node;
+  }
+  function field(parent,title,obj,key,type='text'){
+    const wrap = el('label','',title);
+    const node = el(type === 'lines' || type === 'area' ? 'textarea' : 'input');
+    if (node.tagName === 'INPUT') node.type = type;
+    else node.rows = Math.min(10, Math.max(3, obj[key]?.length || 0));
+    node.autocomplete = 'off'; node.name = key;
+    if (type === 'number') { node.step = 'any'; node.min = '0'; }
+    if (key === 'name') node.maxLength = 200;
+    node.value = Array.isArray(obj[key]) ? obj[key].join('\n') : obj[key] ?? '';
+    node.oninput = () => {
+      obj[key] = type === 'lines' ? node.value.split('\n').map(s=>s.trim()).filter(Boolean) :
+        type === 'number' ? Number(node.value) : node.value;
+    };
+    wrap.append(node); parent.append(wrap); return node;
+  }
+  function shortDay(value, clock, label) {
+    const d = new Date(value+'T12:00:00');
+    if (!Number.isFinite(d.getTime())) return 'Choose a day';
+    const date = value === localDateISO() ? 'Today' :
+      new Intl.DateTimeFormat(undefined, {weekday:'short', month:'short', day:'numeric'}).format(d);
+    const at = clock ? new Date(value+'T'+clock).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : '';
+    return [date,at,label].filter(Boolean).join(' · ');
+  }
+  const recipeFor = a => a.payload.meal_data || a.payload.recipe;
+  function targetLink(action) {
+    const p = action.payload;
+    if (action.tool === 'save_recipe') return link('Open recipe','/library/view/'+encodeURIComponent(p.saved_id || p.recipe_id));
+    if (/pantry/.test(action.tool)) return link('Open pantry','/pantry');
+    if (/grocer/.test(action.tool)) return link('Shopping list','/plan/grocery');
+    if (/preferences|ideas|remember_fact/.test(action.tool)) return link('View preferences','/ideas');
+    return link('Open plan','/calendar?date='+encodeURIComponent(p.saved_date || p.date || p.date1 || localDateISO()));
+  }
+  const localEdits = new Map();
+  const advancedToggle=$('advancedChat');
+  advancedToggle.checked=store.get('rb-advanced-chat')==='true';
+  advancedToggle.onchange=()=>{
+    store.set('rb-advanced-chat',String(advancedToggle.checked));
+    messages.querySelectorAll('.advanced-data').forEach(editor=>{
+      editor.hidden=!advancedToggle.checked && editor.dataset.custom!=='true';
+    });
+    hide();
+    showToast(advancedToggle.checked?'Advanced editing is visible.':'Standard editing is visible.');
+  };
+  const editKey = proposal => 'rb-proposal:'+userScope()+':'+proposal.id;
+  function forgetEdit(proposal){
+    localEdits.delete(editKey(proposal));
+    store.remove(editKey(proposal));
+  }
+  function readEdit(proposal){
+    const key=editKey(proposal);
+    try {return JSON.parse(localEdits.get(key)||store.get(key));} catch {return null;}
+  }
+  function followup(){
+    const latest=conversation?.messages.at(-1)?.proposal;
+    if(latest?.status!=='pending') return;
+    const edit=readEdit(latest);
+    if(!edit) return;
+    const chosen=edit.raw!=null?JSON.parse(edit.raw):edit.actions.filter((_,i)=>!edit.skipped.includes(i));
+    return {id:latest.id,actions:chosen};
+  }
+  function proposalView(proposal){
+    const box = el('section','proposal');
+    const pending = proposal.status === 'pending';
+    if(!pending)forgetEdit(proposal);
+    const prior=pending?readEdit(proposal):null;
+    const actions = prior?.actions || JSON.parse(JSON.stringify(proposal.actions));
+    const skipped = new Set(prior?.skipped);
+    const edited = el('div','actions spread edited-draft');
+    const note=el('small','','Your edits are in this tab.');
+    edited.hidden=!prior;
+    edited.append(note,button('Reset edits',()=>{
+      forgetEdit(proposal);box.replaceWith(proposalView(proposal));
+    },'text-action'));
+    if(pending && actions.length===1)box.append(edited);
+    const body = el('div','proposal-body');
+    const summaryCount=el('span','','');
+    const checks=[], selectAll=button('',()=>{
+      const include=skipped.size>0;
+      checks.forEach((check,idx)=>{
+        check.checked=include;
+        check.closest('.proposal-row').dataset.disabled=String(!include);
+        if(include)skipped.delete(idx); else skipped.add(idx);
+      });
+      sync();
+    },'text-action');
+    const advanced = details('Advanced editing');
+    const raw = el('textarea','json');
+    raw.spellcheck = false; raw.readOnly = !pending;
+    raw.setAttribute('aria-label','Kitchen changes as JSON');
+    function saveEdit(custom=null) {
+      const serialized=JSON.stringify({actions,skipped:[...skipped],raw:custom});
+      localEdits.set(editKey(proposal),serialized);
+      const kept=store.set(editKey(proposal),serialized);
+      edited.hidden=false;
+      note.textContent=kept?'Your edits are in this tab.':'Save before leaving this page.';
+    }
+    function sync(initial=false) {
+      raw.value=JSON.stringify(actions.filter((a,i)=>!skipped.has(i)),null,2);
+      if(actions.length>1){
+        summaryCount.textContent=(actions.length-skipped.size)+' of '+actions.length+' selected';
+        selectAll.textContent=skipped.size?'Select all':'Clear all';
+      }
+      if(!initial)saveEdit();
+    }
+    sync(true);
+    advanced.append(raw);
+    function advancedMode() {
+      advanced.dataset.custom='true';
+      body.inert = true; body.style.opacity = '.58';
+      advanced.querySelector('summary').textContent='Using the changes below';
+    }
+    if(prior?.raw!=null){raw.value=prior.raw;advancedMode();}
+    raw.oninput=()=>{advancedMode();saveEdit(raw.value);};
+    if (!pending) box.append(el('p','proposal-title',({applied:'Saved',dismissed:'Dismissed',undone:'Undone'})[proposal.status] || 'Draft'));
+    if (actions.length>1 && pending) {
+      const selection=el('div','proposal-count');
+      summaryCount.setAttribute('aria-live','polite');
+      selection.append(summaryCount,selectAll); body.append(selection);
+      if (actions.every(a=>a.tool==='add_meal')) {
+        const shift=el('div','shift-draft');
+        shift.append(el('span','','Move selected'));
+        const move = days => {
+          const entries=actions.flatMap((a,i)=>skipped.has(i)?[]:[a.payload]);
+          if (!entries.length) return showToast('Select at least one item first.','info');
+          const dates=entries.map(p=>new Date(p.date+'T12:00:00'));
+          if(dates.some(d=>!Number.isFinite(d.getTime())))return showToast('Check the dates before moving.','info');
+          dates.forEach((d,i)=>{
+            d.setDate(d.getDate()+days);
+            entries[i].date=localDateISO(d);
+          });
+          sync();
+          const replacement=proposalView(proposal);
+          const open=[...box.querySelectorAll('.choice-content')].map(d=>d.open);
+          box.replaceWith(replacement);
+          replacement.querySelectorAll('.choice-content').forEach((d,i)=>d.open=open[i]);
+          replacement.querySelector(days===1?'[data-later]':'[data-earlier]').focus({preventScroll:true});
+        };
+        for(const [days,label,name] of [[-1,'−1 day','earlier'],[1,'+1 day','later']]) {
+          const adjust=button(label,()=>move(days),'button soft small');
+          adjust.dataset[name]='';
+          shift.append(adjust);
+        }
+        body.append(shift);
+      }
+    }
+    actions.forEach((action, idx)=>{
+      const row = el('div','proposal-row');
+      const p = action.payload, recipe = recipeFor(action);
+      const line = el('div','proposal-line');
+      if (pending && actions.length>1) {
+        const check = el('input');
+        check.type='checkbox'; check.checked=!skipped.has(idx);
+        row.dataset.disabled=String(!check.checked);
+        check.setAttribute('aria-label','Include '+action.summary);
+        check.onchange=()=>{ if (check.checked) skipped.delete(idx); else skipped.add(idx); row.dataset.disabled=String(!check.checked); sync(); };
+        const hit=el('label','choice-hit');
+        hit.append(check); line.append(hit); checks.push(check);
+      }
+      const photo = recipePhoto(recipe?.image_url, 'thumb');
+      if (photo) line.append(photo);
+      const info = el('div');
+      const title = el('h3','',recipe?.name || action.summary);
+      const caption = el('p','proposal-muted');
+      const meta = () => {
+        if (recipe) title.textContent=recipe.name;
+        if(action.tool==='add_pantry') title.textContent=p.item;
+        if (p.to_date) caption.textContent = shortDay(p.date,p.original?.time,p.original?.label)+' → '+shortDay(p.to_date,p.time);
+        else if (action.tool==='swap_meals' && p.original && p.other) {
+          caption.textContent = shortDay(p.date1,p.original.time,p.original.label)+' ↔ '+shortDay(p.date2,p.other.time,p.other.label);
+        }
+        else if (p.original && !recipe) caption.textContent = shortDay(p.date,p.original.time,p.original.label);
+        else if (p.date) caption.textContent = shortDay(p.date,recipe?.time,recipe?.label)+(p.log?' · Log as done':'');
+        else if(action.tool === 'add_pantry') caption.textContent = 'Pantry · '+p.quantity+' '+(p.unit || 'ct');
+        else caption.textContent = action.tool==='save_recipe' ? 'Recipes' : action.tool.replaceAll('_',' ');
+        if (recipe?.servings && recipe.ingredients?.length) caption.textContent += ' · Serves '+recipe.servings;
+      };
+      meta(); info.append(title,caption);
+      if (action.tool==='set_meal' && pending) info.append(el('p','danger',p.original?.name ? 'Replaces '+p.original.name : 'Replaces an entry in your plan.'));
+      const changes=proposal.comparisons?.[idx];
+      if (pending && changes) info.append(el('p','danger','Updates '+changes.name+' in Recipes'));
+      line.append(info); row.append(line);
+      if (recipe) {
+        const panel = details(pending ? 'Recipe & details' : 'Details');
+        const form = el('div','form-stack tight');
+        if (pending) {
+          if (p.date){
+            const dateFields = el('div','fields');
+            if(action.tool!=='set_meal') field(dateFields,'Day',p,'date','date');
+            field(dateFields,'Time',recipe,'time','time');
+            form.append(dateFields); field(form,'Label',recipe,'label');
+          }
+          field(form,'Name',recipe,'name');
+          const group = el('div','fields');
+          let basis = Number(recipe.servings);
+          const servings = field(group,'Servings',recipe,'servings','number');
+          servings.min=.25;
+          field(group,'Category',recipe,'category'); form.append(group);
+          const amounts=field(form,'Ingredients',recipe,'ingredients','lines');
+          const resize=button('', e=>submit(e.currentTarget, async()=>{
+            if (busy || !basis || !servings.checkValidity()) return;
+            const target = Number(servings.value);
+            const before = amounts.value;
+            const result = await request('/api/recipes/scale',{ingredients:before.split('\n'),from_servings:basis,to_servings:target});
+            if (!form.isConnected || busy || before!==amounts.value || target!==Number(servings.value)) return;
+            amounts.value=result.ingredients.join('\n');
+            basis=target;
+            amounts.dispatchEvent(new Event('input',{bubbles:true}));
+            resize.hidden=true;
+            showToast(result.unchanged.length ? 'Some quantities need a manual check.' : 'Quantities scaled. Check cooking times.');
+          }),'text-action');
+          resize.hidden=true;
+          group.after(resize);
+          servings.addEventListener('input',()=>{
+            resize.hidden=!(basis && amounts.value && Number(servings.value)>0 && basis!==Number(servings.value));
+            resize.textContent='Scale ingredients from '+basis+' to '+servings.value;
+          });
+          field(form,'Steps',recipe,'instructions','lines');
+          field(form,'Notes',recipe,'notes','area');
+          if (changes) {
+            const diff=details('Review changes');
+            diff.open=actions.length===1;
+            const readable=value=>Array.isArray(value)?value.join('\n'):String(value ?? '');
+            for(const [key,previous] of Object.entries(changes.before)) {
+              const pair=el('div','change-pair');
+              pair.append(el('strong','',key.replaceAll('_',' ')),el('p','before',readable(previous)||'Empty'));
+              const revised=el('p','',readable(recipe[key])||'Empty');
+              let input=form.querySelector('[name="'+key+'"]');
+              if(!input) input=field(form,key.replaceAll('_',' '),recipe,key,
+                Array.isArray(previous)?'lines':typeof previous==='number'?'number':'text');
+              const keep=button('Keep original',()=>{
+                input.value=readable(previous);
+                input.dispatchEvent(new Event('input',{bubbles:true}));
+              },'text-action');
+              const refresh=()=>{
+                revised.textContent=input.value||'Empty';
+                keep.hidden=input.value===readable(previous);
+              };
+              input.addEventListener('input',refresh);
+              refresh();
+              pair.append(revised,keep);
+              diff.append(pair);
+            }
+            if (Object.keys(changes.before).length) row.append(diff);
+          }
+          if(document.body.dataset.role!=='viewer') form.append(button('Open full recipe editor',()=>{
+            const key = 'arby-recipe-import:'+userScope();
+            if (store.set(key, JSON.stringify(recipe))) location.assign('/library/add?import=1');
+            else showToast('Device storage is unavailable. Edit the recipe here.','error');
+          },'text-action'));
+        } else {
+          for(const [tag,key] of [['ul','ingredients'],['ol','instructions']]){
+            if(!recipe[key]?.length) continue;
+            const list=el(tag,'ingredient-list');
+            for (const item of recipe[key]) list.append(el('li','',item));
+            form.append(list);
+          }
+          if (recipe.notes) form.append(el('p','',recipe.notes));
+        }
+        if (recipe.original_text) { const source=details('Original text'); source.append(el('p','preserve',recipe.original_text)); form.append(source); }
+        if(actions.length>1){
+          row.classList.add('recipe-choice');
+          const summary=panel.querySelector('summary');
+          summary.firstChild.remove();
+          if(pending)row.prepend(line.firstChild);
+          summary.prepend(line);
+          panel.className='choice-content';
+        }
+        panel.append(form); row.append(panel);
+        if(pending && actions.length===1 && (recipe.ingredients?.length || recipe.instructions?.length)){
+          const tools = el('div','actions');
+          tools.append(button('Cook now',e=>submit(e.currentTarget,()=>cookNow(recipe),'Opening…'),'button soft small'));
+          if (action.tool==='add_meal' && document.body.dataset.role!=='viewer') {
+            const save=button('Save recipe', event=>submit(event.currentTarget,async()=>{
+              const result=await request('/api/kitchen/recipe',{recipe});
+              done(result.exists?'Already saved.':'Saved to recipes.',result);
+              save.replaceWith(link('View saved recipe','/library/view/'+encodeURIComponent(result.id)));
+            }), 'text-action');
+            tools.append(save);
+          }
+          if (action.tool==='save_recipe' && document.body.dataset.role!=='viewer') {
+            tools.append(button('Add to plan',()=>RB.addEntry({recipe,name:recipe.name}), 'text-action'));
+          }
+          row.append(tools);
+        }
+      } else if (pending && action.tool==='move_meal') {
+        const panel=details('Change date or time'), fields=el('div','fields');
+        field(fields,'Move to',p,'to_date','date');
+        field(fields,'Time',p,'time','time');
+        panel.append(fields);
+        row.append(panel);
+      } else if (pending && ['add_pantry','add_groceries','update_preferences','update_ideas','remember_fact'].includes(action.tool)) {
+        const panel=details('Edit');
+        const form=el('div','form-stack');
+        if (action.tool==='add_pantry') {
+          field(form,'Item',p,'item');
+          const group=el('div','fields');
+          field(group,'Amount',p,'quantity','number');field(group,'Unit',p,'unit');form.append(group);
+        } else if (action.tool==='add_groceries') field(form,'Shopping list',p,'items','lines');
+        else if (action.tool==='remember_fact') {
+          panel.open=true;
+          field(form,'Food preference',p,'fact','area').maxLength=2000;
+        }
+        else for (const key of Object.keys(p)) field(form,key.replaceAll('_',' '),p,key,typeof p[key]==='number'?'number':'area');
+        panel.append(form); row.append(panel);
+      }
+      row.addEventListener('input',()=>{meta();sync();});
+      body.append(row);
+    });
+    if(!pending && actions.length>1){
+      const saved=details('Review '+actions.length+' entries');
+      saved.append(body);box.append(saved);
+    }else box.append(body);
+    if (pending) {
+      const tools = el('div','proposal-actions');
+      async function review(decision, node) {
+        if (busy) return;
+        let chosen;
+        if(decision==='apply') {
+          try { chosen = JSON.parse(raw.value); } catch {status('Check the advanced edits or reload this conversation.',true); return;}
+          if (!Array.isArray(chosen) || !chosen.length || chosen.some(a=>typeof a?.tool!=='string')) { status('Select something to save, or dismiss this draft.',true); return; }
+          if (chosen.some(a => /^(delete|remove)_/.test(a.tool)) && !confirm('Remove the selected items from your kitchen?')) return;
+        }
+        busy=true;status();
+        try {
+          await submit(node, async()=>{
+            conversation=await request(`/api/conversations/${conversation.id}/proposals/${proposal.id}`,{decision,actions:chosen});
+            render();
+            if (decision==='dismiss') showToast('Draft dismissed.');
+          },decision==='apply'?'Saving…':'Dismissing…');
+        } finally {busy=false;}
+      }
+      const verb = actions.every(a=>a.tool==='remember_fact') ? 'Save preference' :
+        actions.every(a=>a.tool==='add_meal'&&a.payload.log) ? 'Log as done' :
+        actions.every(a=>a.tool==='move_meal') ? 'Move' :
+        actions.every(a=>a.tool==='swap_meals') ? 'Swap' :
+        actions.every(a=>a.tool==='remove_meal') ? 'Remove from plan' :
+        actions.every(a=>a.tool==='set_meal') ? 'Replace' :
+        actions.every(a=>a.tool==='mark_cooked' && a.payload.completed!==false) ? 'Mark done' :
+        actions.every(a=>a.tool==='add_meal') ? 'Add to plan' :
+        actions.every(a=>a.tool==='save_recipe'&&a.payload.recipe_id) ? 'Update recipe' :
+        actions.every(a=>a.tool==='save_recipe') ? 'Save recipe' :
+        actions.every(a=>a.tool==='add_pantry') ? 'Add to pantry' :
+        actions.every(a=>a.tool==='add_groceries') ? 'Add to shopping' : 'Save changes';
+      tools.append(button(verb,e=>review('apply',e.currentTarget),'button primary'),
+        button('Dismiss',e=>review('dismiss',e.currentTarget),'button soft'));
+      box.append(tools);
+      if(actions.length>1){edited.classList.add('below-actions');box.append(edited);}
+      if (document.body.dataset.role==='viewer') tools.replaceChildren(el('p','muted','Ask the kitchen owner for permission to save changes.'));
+    } else if (proposal.status==='applied'){
+      const tools=el('div','proposal-actions');
+      tools.append(targetLink(actions[0]));
+      const meal=actions.find(a=>a.payload.saved_key);
+      if(meal) tools.append(link('Cook now',`/plan/cook?date=${meal.payload.saved_date || meal.payload.date}&key=${encodeURIComponent(meal.payload.saved_key)}`));
+      if(document.body.dataset.role!=='viewer') tools.append(button('Undo',()=>undo(proposal.id),'text-action'));
+      box.append(tools);
+    }
+    box.append(advanced);
+    advanced.className = 'advanced-data';
+    advanced.hidden=!advancedToggle.checked && advanced.dataset.custom!=='true';
     return box;
   }
-  function render() {
-    $('conversationTitle').textContent = conversation?.title || 'Your kitchen, in conversation.';
+  function render(queued=''){
+    const items=conversation?.messages || [];
+    const active=!!items.length || !!queued;
+    $('chatLive').hidden=!active;
+    document.body.classList.toggle('chatting',active);
+    if (queued) $('toastContainer').querySelector('.rb-toast:not(:has(a,button))')?.remove();
+    $('conversationTitle').textContent=conversation?.title || 'New chat';
+    if (conversation?.id && items.length) {
+      const resume=$('resumeChat');
+      resume.href='/chat?id='+encodeURIComponent(conversation.id);
+      resume.querySelector('.resume-title').textContent=conversation.title;
+      resume.hidden=false;
+    }
     messages.replaceChildren();
-    if (!conversation?.messages.length) { messages.innerHTML = welcome; wireSuggestions(); }
-    else conversation.messages.forEach(message => {
-      const article = el('article', 'chat-message'); article.dataset.role = message.role;
-      const label = el('div', 'chat-message-label', message.role === 'user' ? 'YOU' : 'ARBY');
-      label.append(button('Copy', () => copyText(message.content), 'message-copy')); article.append(label, markdown(message.content));
-      if (message.proposal) article.append(proposalView(message.proposal)); messages.append(article);
+    for (const msg of [...items,...(queued?[{role:'user',content:queued}]:[])]) {
+      const article = el('article','chat-message');
+      article.dataset.role=msg.role;
+      if (msg.role==='assistant') {
+        const head = el('div','chat-message-label');
+        head.append(document.querySelector('.brand img').cloneNode(false));
+        const b = button('',()=>copy(msg.content),'message-copy');
+        b.innerHTML=icon('copy'); b.setAttribute('aria-label','Copy response'); head.append(b);
+        article.append(head,markdown(msg.content));
+        const options = savedChoices(msg.choices);
+        if (options) article.append(options);
+        else if (msg.discovery) {
+          const browse = link('Browse recipes', '/library');
+          browse.classList.add('saved-options-fallback');
+          article.append(browse);
+        }
+      } else if(msg.content.length>320 || /^[\[{]/.test(msg.content) || msg.content.split('\n').length>5){
+        const folded=el('details','pasted-message');
+        const label=/^[\[{]/.test(msg.content)?'Pasted recipe data':msg.content.split('\n')[0].slice(0,60);
+        const summary=el('summary','',label+(label.length===60?'…':''));
+        summary.insertAdjacentHTML('beforeend',icon('chevron-down'));
+        folded.append(summary,el('p','message-body',msg.content));
+        article.append(folded);
+      } else article.append(el('p','message-body',msg.content));
+      if (msg.proposal) article.append(proposalView(msg.proposal));
+      messages.append(article);
+    }
+    size();
+    // Position the new reply before the next paint. Deferring the jump by a
+    // frame can undo an immediate scroll to the actions on a short phone.
+    if (active) {
+      const latest=messages.lastElementChild;
+      if(!latest) return;
+      latest.scrollIntoView({block:'start'});
+      // When a normal-sized draft almost fits, keep its actions clear of
+      // the sticky composer. Long answers still start at the first line.
+      const end=latest.querySelector('.proposal-actions')?.getBoundingClientRect().bottom;
+      const top=document.querySelector('.composer-dock').getBoundingClientRect().top;
+      const clipped=end-top+16;
+      if(clipped>0 && clipped<90) window.scrollBy(0,clipped);
+    }
+  }
+  async function history(){
+    const rows=await request('/api/conversations');
+    const list=$('conversationList'); list.replaceChildren();
+    rows.forEach(row=>{
+      const item=el('a','menu-item',row.title);item.href='/chat?id='+encodeURIComponent(row.id);
+      if (row.id===conversation?.id) item.setAttribute('aria-current','page');
+      list.append(item);
     });
-    window.renderLucide?.(); messages.scrollTop = conversation?.messages.length ? messages.scrollHeight : 0;
+    if (!rows.length) list.append(el('p','menu-item muted','Your chats will appear here.'));
   }
-  function wireSuggestions() { messages.querySelectorAll('[data-prompt]').forEach(b => b.onclick = () => { input.value = b.dataset.prompt; saveDraft(); input.focus(); }); }
-  async function open(id) {
-    saveDraft(); conversation = await api('/api/conversations/' + encodeURIComponent(id));
-    window.history.replaceState({}, '', '/chat?id=' + conversation.id); restoreDraft(); render(); status(); await history();
+  const quickChoices = [...$('quickChoices').content.children];
+  const recentKey = 'arby-recent-quick-actions';
+  let recent = store.get(recentKey, '').split('|');
+  function rotateActions() {
+    // Include both an editable idea and a kitchen tool even on narrow phones.
+    const picks = [true, false, true].map(isPrompt => {
+      const group = quickChoices.filter(node => node.hasAttribute('data-prompt') === isPrompt);
+      const fresh = group.filter(node => !recent.includes(node.textContent));
+      const options = fresh.length ? fresh : group;
+      const pick = options[Math.floor(Math.random() * options.length)];
+      recent = [...recent, pick.textContent].slice(-6);
+      return pick;
+    });
+    $('quickPicks').replaceChildren(...picks);
+    $('quickActions').hidden = false;
+    store.set(recentKey, recent.join('|'));
   }
-  function setBusy(value) { busy = value; $('sendChat').disabled = value || $('chatModel').disabled; $('newChat').disabled = value; $('stopChat').hidden = !value || !controller; input.readOnly = value; }
-  $('chatComposer').onsubmit = async event => {
-    event.preventDefault(); if (busy || !input.value.trim() || $('chatModel').disabled) return;
-    const text = input.value.trim(); saveDraft(); setBusy(true); status('Arby is preparing a response. Your kitchen will stay unchanged until you approve a proposal.');
+  $('shuffleActions').onclick = rotateActions;
+  function rotateGreeting() {
+    rotateActions();
+    const heading = $('heroQuote');
+    const key = 'arby-last-greeting';
+    const last = store.get(key);
+    if (heading.textContent === last) {
+      const choices = JSON.parse(heading.dataset.greetings).filter(([lead, accent]) => lead + ' ' + accent !== last);
+      const [lead, accent, author = ''] = choices[Math.floor(Math.random() * choices.length)];
+      heading.replaceChildren(lead + ' ', el('em', '', accent));
+      $('quoteCredit').textContent = author;
+      $('quoteCredit').hidden = !author;
+    }
+    store.set(key, heading.textContent);
+  }
+  let lastSuggestion;
+  document.addEventListener('click',e=>{
+    if(e.target.closest('[data-history]')) {
+      show('historySheet');
+      history().catch(error=>{$('conversationList').textContent=error.message;});
+    }
+    const prompt = e.target.closest('[data-prompt]');
+    if(prompt && !busy) {
+      hide();
+      if (prompt.closest('#quickActions')) {
+        const existing = input.value === lastSuggestion?.combined ? lastSuggestion.original : input.value;
+        const text = prompt.dataset.prompt;
+        const combined = existing ? text + '\n' + existing : text;
+        if (combined.length > input.maxLength) {
+          status('Shorten your draft to add a suggestion.',true);
+          return;
+        }
+        lastSuggestion = {original:existing, combined};
+        useIngredients(false);
+        input.value = combined;
+        draft();
+        input.focus();
+        input.setSelectionRange(text.length,text.length);
+        return;
+      }
+      const ingredients=prompt.hasAttribute('data-ingredients');
+      if(ingredients && (root.dataset.pantry!=='1' || !sourceOptions().pantry || input.value.trim())) {
+        useIngredients(true);
+        input.focus();
+        return;
+      }
+      if(input.value.trim()){
+        // Keep a partial recipe, dictation or instructions intact. Let the user
+        // review the combined prompt before sending anything to their provider.
+        useIngredients(false);
+        const combined=prompt.dataset.prompt+'\n'+input.value;
+        if(combined.length<=input.maxLength) { input.value=combined;draft(); }
+        input.focus();
+        return;
+      }
+      useIngredients(false);
+      input.value=prompt.dataset.prompt;
+      $('chatComposer').requestSubmit();
+    }
+  });
+  function setBusy(on) {
+    busy=on; input.readOnly=on; $('sendChat').hidden=on; $('stopChat').hidden=!on;
+    $('voiceChat').disabled=on;
+    $('engineLabel').parentNode.disabled=on;
+    $('chatComposer').querySelector('[data-dictate]').disabled=on;
+    $('newChat').disabled=on; $('chatComposer').setAttribute('aria-busy',String(on));
+  }
+  function pendingTurn() {
     try {
-      if (!conversation) { conversation = await api('/api/conversations', { method: 'POST', body: '{}' }); saveDraft(); window.history.replaceState({}, '', '/chat?id=' + conversation.id); }
-      controller = new AbortController(); setBusy(true);
-      const selection = {}; root.querySelectorAll('[data-context]').forEach(c => selection[c.dataset.context] = c.checked);
-      conversation = await api(`/api/conversations/${conversation.id}/messages`, { method: 'POST', signal: controller.signal, body: JSON.stringify({ message: text, model_id: $('chatModel').value, context: selection }) });
-      input.value = ''; saveDraft(); try { localStorage.removeItem(`arby-chat-draft:${root.dataset.user}:${document.body.dataset.kitchen}:new`); } catch {}
-      render(); await history(); status();
-    } catch (error) { status(error.name === 'AbortError' ? 'Stopped waiting. The provider may still finish and save the reply. Reopen this conversation before sending again. No proposed changes are applied automatically.' : error.message, error.name !== 'AbortError'); }
-    finally { controller = null; setBusy(false); input.focus(); }
-  };
-  $('stopChat').onclick = () => controller?.abort();
-  input.addEventListener('input', saveDraft);
-  input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); $('chatComposer').requestSubmit(); } });
-  $('newChat').onclick = () => { if (busy) return; saveDraft(); conversation = null; window.history.replaceState({}, '', '/chat'); restoreDraft(); render(); history().catch(e => status(e.message, true)); status(); input.focus(); };
-  function setFocus(active) {
-    document.body.classList.toggle('chat-focus', active);
-    $('focusChat').setAttribute('aria-label', active ? 'Exit full screen' : 'Open full screen');
-    $('focusChat').setAttribute('aria-pressed', String(active));
-    $('focusChat').title = active ? 'Exit full screen (Esc)' : 'Open full screen';
-    $('focusChatLabel').textContent = active ? 'Exit full screen' : 'Full screen';
-    $('focusChat').querySelector('svg').setAttribute('data-lucide', active ? 'minimize-2' : 'maximize-2');
-    window.renderLucide?.();
+      const turn=JSON.parse(store.get(turnKey()));
+      if (/^[a-f0-9]{32}$/.test(turn?.id) && Date.now()-turn.started<86400000) return turn;
+    } catch {}
+    return null;
   }
-  $('focusChat').onclick = () => setFocus(!document.body.classList.contains('chat-focus'));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { setFocus(false); root.querySelectorAll('details.chat-menu, details.context-picker').forEach(d => d.open = false); } });
-  $('renameChat').onclick = async () => {
-    if (!conversation || busy) return; const title = prompt('Conversation name', conversation.title); if (!title?.trim()) return;
-    try { conversation = await api('/api/conversations/' + conversation.id, { method: 'PATCH', body: JSON.stringify({ title }) }); render(); await history(); } catch (e) { status(e.message, true); }
+  function forgetTurn(turn) {
+    if (turn?.id && pendingTurn()?.id===turn.id) store.remove(turnKey());
+  }
+  async function waitForTurn(turn, signal) {
+    // A new page may arrive before the first POST reaches the server. Only
+    // poll for its receipt here. Retrying a generation can incur another fee.
+    const since=Date.now();
+    let delay=500;
+    let errors=0;
+    status('Checking your reply…');
+    while (true) {
+      let result;
+      try {
+        result=await request('/api/conversations/turns/'+turn.id, undefined, {signal,cache:'no-store'});
+        errors=0;
+      } catch(error) {
+        if (error.status===400) forgetTurn(turn);
+        if (signal.aborted || ++errors>=4 || (error.status>=400 && error.status<500)) throw error;
+      }
+      if (result?.status==='done') return result.conversation;
+      if (result?.status==='failed' || (result?.status==='missing' && Date.now()-since>6000)) {
+        forgetTurn(turn);
+        throw new Error('No reply saved. You can try again.');
+      }
+      if (Date.now()-since>250000) throw new Error('Check your chat history for this reply.');
+      await new Promise(resolve=>setTimeout(resolve,delay));
+      if (signal.aborted) throw new DOMException('Stopped waiting','AbortError');
+      delay=Math.min(delay*1.5,4000);
+    }
+  }
+  function showReply(turn, result, preserveDraft=turn.live) {
+    const previousKey=draftKey();
+    conversation=result;
+    if (turn.thread==='new') {
+      window.history.replaceState({},'','/chat?id='+conversation.id);
+      store.set(settingsKey(), JSON.stringify(turn.settings));
+      if (preserveDraft) {
+        // Keep a draft edited after stopping or while speaking to Arby.
+        draft();
+        useIngredients(!ingredientsBox.hidden);
+      }
+    }
+    if (!preserveDraft || turn.thread==='new') {
+      store.remove(previousKey);
+      store.remove(previousKey+':ingredients');
+    }
+    forgetTurn(turn);
+    restoreEngine();
+    status();
+    render();
+    return conversation.messages.at(-1);
+  }
+  async function resumeTurn(turn) {
+    controller=new AbortController();
+    setBusy(true);
+    const preserveDraft=turn.live || (input.value.trim()!=='' && input.value.trim()!==turn.typed);
+    if(!preserveDraft) input.value='';
+    render(turn.typed || '');
+    try {
+      const result=await waitForTurn(turn,controller.signal);
+      return showReply(turn,result,preserveDraft);
+    } catch(error) {
+      if(!preserveDraft) {
+        input.value=turn.typed;
+        useIngredients(turn.ingredients);
+        draft();
+      }
+      render();
+      status(error.name==='AbortError'?'Stopped waiting. Check your chats for the reply.':error.message,true);
+    } finally {controller=null;setBusy(false);size();}
+  }
+  async function send(typed, live=false) {
+    if(busy || !typed || !allowSend()) return;
+    const previous=pendingTurn();
+    if(!live && previous?.typed===typed && previous.thread===(conversation?.id || 'new')) {
+      return resumeTurn(previous);
+    }
+    const asIngredients=!live && !ingredientsBox.hidden && !/^https?:\/\/\S+$/i.test(typed);
+    const text=asIngredients?'What can I make with '+typed:typed;
+    if(text.length>input.maxLength){status('Shorten this list a little before sending.',true);return;}
+    let proposal_edit;
+    try {proposal_edit=followup();}
+    catch {status('Check the advanced edits or reset the draft to continue.',true);return;}
+    const originalKey=draftKey(); draft();
+    controller=new AbortController(); setBusy(true);
+    status('Preparing a suggestion…');
+    try{
+      await ensureKitchen();
+      if (!live && /^https?:\/\/\S+$/i.test(text)){
+        if (document.body.dataset.role==='viewer') throw new Error('Switch to My kitchen to import this link.');
+        if (document.body.classList.contains('guest-mode')) throw new Error('Sign in to import a website, or paste the recipe text here.');
+        const data=new FormData(); data.set('kind','link'); data.set('url',text);
+        const result=await request('/library/import-review',data,{signal:controller.signal});
+        if(!store.set('arby-recipe-import:'+userScope(),JSON.stringify(result))) throw new Error('Enable browser storage to import this link.');
+        store.remove(originalKey); location.assign('/library/add?import=1'); return;
+      }
+      updateEngine();
+      const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
+      const turn={id,thread:conversation?.id || 'new',started:Date.now(),live,typed:live?'':typed,
+        ingredients:asIngredients,settings:engineSettings()};
+      store.set(turnKey(), JSON.stringify(turn));
+      if (!live){useIngredients(false);input.value='';}
+      render(text);
+      const payload={
+        request_id:id,message:text,model_id:model.value,proposal_edit,context:{...sourceOptions(),today:localDateISO(),
+          providerOptIn:external(),expectedModel:model.value,expectedRecipient:recipient(),live,
+          shareThread:transferring() && $('allowThread').checked ? lastReply().id : null}
+      };
+      // keepalive lets the browser finish uploading a normal message during
+      // navigation. Large pasted recipes exceed the browser's 64 KiB quota.
+      const keepalive=new Blob([JSON.stringify(payload)]).size<=64000;
+      let result;
+      try {
+        result=await request('/api/conversations/'+turn.thread+'/messages',payload,{signal:controller.signal,keepalive});
+      } catch(error) {
+        if(controller.signal.aborted) throw error;
+        if(error.status>=400 && error.status<500) {
+          forgetTurn(turn);
+          throw error;
+        }
+      }
+      if (!result || result.status==='pending') result=await waitForTurn(turn,controller.signal);
+      return showReply(turn,result);
+    } catch(error){
+      if (!live){ input.value=typed; useIngredients(asIngredients); draft(); }
+      render();
+      status(error.name==='AbortError'?'Stopped waiting. Check your chats for the reply.':error.message,true);
+    } finally {controller=null;setBusy(false);size();}
+  }
+  $('chatComposer').onsubmit=event=>{
+    event.preventDefault();
+    send(input.value.trim());
   };
-  $('deleteChat').onclick = async () => {
-    if (!conversation || busy || !confirm('Delete this conversation? Applied kitchen changes will stay saved. Export the conversation first if you want a copy.')) return;
-    try { await api('/api/conversations/' + conversation.id, { method: 'DELETE' }); try { localStorage.removeItem(draftKey()); } catch {} input.value = ''; $('newChat').click(); status('Conversation deleted.'); } catch (e) { status(e.message, true); }
+  if (window.ArbyVoice) {
+    window.ArbyVoice({
+      allowSend,
+      ask: async text => {
+        const reply = await send(text,true);
+        if (!reply) throw new Error($('chatStatus').textContent || 'Try again in chat.');
+        return reply;
+      },
+      cancel: () => controller?.abort(),
+      engine: () => external()
+        ? model.selectedOptions[0].textContent+' receives your messages, draft and selected sources. Each turn uses AI.'
+        : 'Built-in matches recipes and understands simple changes. No AI credits used.'
+    });
+  } else $('voiceChat').hidden = true;
+  $('stopChat').onclick=()=>controller?.abort();
+  $('useSuggestedQuestion').onclick=useSuggestedQuestion;
+  input.oninput=draft;
+  input.onkeydown=event=>{
+    if (event.key==='Tab' && !event.repeat && !event.isComposing &&
+        !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
+        useSuggestedQuestion()) {
+      event.preventDefault();
+      return;
+    }
+    if(event.key==='Enter' && !event.isComposing && !event.shiftKey &&
+        (event.metaKey || event.ctrlKey || matchMedia('(pointer:fine)').matches)){
+      event.preventDefault();$('chatComposer').requestSubmit();
+    }
   };
-  $('exportChat').onclick = () => {
-    if (!conversation) return; const url = URL.createObjectURL(new Blob([JSON.stringify(conversation, null, 2)], { type: 'application/json' })); const link = el('a'); link.href = url; link.download = 'arby-conversation.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  $('newChat').onclick=()=>{
+    if (busy) return;
+    draft();
+    conversation=null;
+    window.history.pushState({rbThread:true},'','/chat');
+    input.value=store.get(draftKey()) || '';
+    useIngredients(store.get(draftKey()+':ingredients')==='yes');
+    restoreEngine();
+    rotateGreeting();
+    status();focus(false);render();
+    window.scrollTo({top:0,behavior:'instant'});
   };
-  $('undoChat').onclick = async () => {
-    if (busy || !confirm('Undo the most recent applied AI proposal? This is available only if your kitchen has not changed since it was applied.')) return;
-    try { await api('/api/workspace/undo', { method: 'POST', body: '{}' }); if (conversation) { conversation = await api('/api/conversations/' + conversation.id); render(); } status('Last applied changes undone.'); } catch (e) { status(e.message, true); }
+  $('freshThread').onclick=()=>{
+    const target=model.value;
+    hide();
+    $('newChat').click();
+    model.value=target;
+    updateEngine(false);
+    input.focus();
   };
-  const query = new URLSearchParams(location.search); restoreDraft();
-  if (query.get('id')) open(query.get('id')).catch(e => status(e.message, true));
-  else { if (query.get('prompt')) { input.value = query.get('prompt').slice(0, 12000); saveDraft(); } render(); history().catch(e => status(e.message, true)); }
+  window.addEventListener('popstate',()=>{
+    if(new URLSearchParams(location.search).get('id')!==(conversation?.id || null)) location.reload();
+  });
+  function focus(active){
+    document.body.classList.toggle('chat-focus',active);
+    const control=$('focusChat');
+    control.setAttribute('aria-pressed',String(active));
+    control.setAttribute('aria-label',active?'Exit full screen':'Full screen');
+    control.title=active?'Exit full screen':'Full screen';
+    control.innerHTML=icon(active?'minimize-2':'maximize-2');
+  }
+  $('focusChat').onclick=()=>focus(!document.body.classList.contains('chat-focus'));
+  document.addEventListener('keydown',event=>{ if (event.key==='Escape' && !document.querySelector('dialog[open]')) focus(false); });
+  $('renameChat').onclick=async()=>{
+    if(!conversation || busy) return;
+    const title=prompt('Name this conversation',conversation.title);
+    if(!title?.trim()) return;
+    await submit($('renameChat'),async()=>{
+      conversation=await request('/api/conversations/'+conversation.id,{title},{method:'PATCH'});hide();render();
+    },'');
+  };
+  $('exportChat').onclick=()=>{
+    if(!conversation) return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(conversation,null,2)],{type:'application/json'}));
+    const a=el('a');a.href=url;a.download='arby-conversation.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);hide();
+  };
+  $('deleteChat').onclick=async()=>{
+    if(!conversation || busy || !confirm('Delete this conversation? Your saved kitchen changes will stay.')) return;
+    await submit($('deleteChat'),async()=>{
+      await request('/api/conversations/'+conversation.id,undefined,{method:'DELETE'});
+      for(const row of conversation.messages) if(row.proposal)forgetEdit(row.proposal);
+      store.remove(draftKey());store.remove(settingsKey());location.replace('/chat');
+    },'');
+  };
+  async function undo(id){
+    if(busy) return;
+    hide();
+    try{
+      await request('/api/workspace/undo',{proposal_id:id});
+      conversation=await request('/api/conversations/'+conversation.id);
+      render();showToast('Change undone.');
+    } catch(error){showToast(error.message,'error');}
+  }
+  $('undoChat').onclick=()=>{if(confirm('Undo the last saved suggestion across all chats?')) undo();};
+  async function start(){
+    const query=new URLSearchParams(location.search);
+    const prepared=store.get('rb-prompt');
+    const pending=pendingTurn();
+    const resume=pending && !prepared && !query.has('prompt') && !query.has('add') &&
+      (!query.has('id') || query.get('id')===pending.thread);
+    const target=query.get('id') || (resume && pending.thread!=='new' ? pending.thread : null);
+    if(target){
+      setBusy(true);status('Opening your chat…');
+      try {
+        conversation=await request('/api/conversations/'+encodeURIComponent(target));
+        if(!query.has('id')) window.history.replaceState({},'','/chat?id='+conversation.id);
+        status();
+      }
+      catch(e){
+        if(e.status===400)forgetTurn(pending);
+        status(e.message,true);
+      }
+      finally {setBusy(false);}
+    }
+    restoreEngine();
+    if(!conversation?.messages?.length)rotateGreeting();
+    if(!prepared && !query.get('prompt') && !input.value && store.get(draftKey()+':ingredients')==='yes') useIngredients(true);
+    input.value=(input.value || prepared || query.get('prompt') || store.get(draftKey()) || '').slice(0,60000);
+    store.remove('rb-prompt');
+    if(resume && (!target || conversation)) {
+      await resumeTurn(pending);
+      return;
+    }
+    render();
+    if (prepared || query.get('prompt')) { draft(); input.focus(); }
+    if(query.get('add')) show('quickMenu');
+  }
+  start().finally(()=>{
+    root.dataset.ready='true';
+    document.dispatchEvent(new CustomEvent('rb-chat-ready'));
+  });
 })();

@@ -1,5 +1,23 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Recently deleted · Arby{% endblock %}
 {% block content %}
-<section class="max-w-3xl mx-auto"><h1 class="ios-large-title mt-2">Recently deleted</h1><p class="text-slate-500 mt-2 mb-6">The last 100 deleted recipes are kept here. Restoring a recipe brings its saved fields back into your library.</p>
-{% for recipe in recipes %}<article class="glass rounded-2xl p-5 mb-4 flex items-center justify-between gap-4"><div><h2 class="font-bold">{{ recipe.name }}</h2><p class="text-xs text-slate-500 mt-1">{{ recipe.category }} · {{ recipe.deleted_at[:10] }}</p></div><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="recipe_id" value="{{ recipe.id }}"><button class="workspace-button">Restore</button></form></article>{% else %}<div class="glass rounded-2xl p-8 text-slate-500">No recently deleted recipes.</div>{% endfor %}</section>
+<section class="narrow-page stack">
+  {{ page('Recently deleted','Your last 100 deleted recipes stay here for recovery.') }}
+  {% if recipes %}
+  <div class="ios-grouped-list">
+    {% for recipe in recipes %}
+    <div class="menu-item">
+      <span>{{ recipe.name }}<small>{{ recipe.category }} · Deleted {{ recipe.deleted_at[:10] }}</small></span>
+      {% if kitchen_role!='viewer' %}
+      <form method="post">
+        <input type="hidden" name="recipe_id" value="{{ recipe.id }}">
+        <button class="button soft small" aria-label="Restore {{ recipe.name }}">Restore</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}<div class="panel stack tight"><h2>No deleted recipes</h2><p class="muted">A recipe you remove from your library will appear here.</p><a class="text-action" href="/library">Open recipes {{ icon('arrow-right') }}</a></div>{% endif %}
+</section>
 {% endblock %}

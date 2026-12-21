@@ -93,7 +93,16 @@ class SignInTests(unittest.TestCase):
         self.loads.clear()
         response = self.client.get('/', base_url='https://localhost')
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'Hello, Chef.', response.data)
+        self.assertIn(b'id="heroQuote"', response.data)
+        self.assertNotIn(b'What sounds <em>good?', response.data)
+        self.assertIn(b'data-open="homePreferences"', response.data)
+        self.assertIn(b'aria-label="Preferences"', response.data)
+        self.assertIn(b'id="long_term_preferences"', response.data)
+        self.assertIn(b'href="/cooking"', response.data)
+        self.assertNotIn(b'href="/ideas" aria-label="Preferences"', response.data)
+        self.assertIn(b'aria-label="Quick actions"', response.data)
+        self.assertIn(b'id="chatComposer"', response.data)
+        self.assertNotIn(b'Hello, Chef.', response.data)
         self.assertLessEqual(sum(self.loads.values()), 15, dict(self.loads))
         self.assertEqual(self.loads['users/session-fixture/model_config.json'], 1)
 
@@ -215,7 +224,7 @@ class SignInTests(unittest.TestCase):
 
         self.login()
         routes = ('/', '/calendar', '/pantry', '/library', '/ideas', '/settings',
-                  '/plan/grocery', '/plan/view', '/plan/cook')
+                  '/plan/grocery', '/plan/view', '/plan/cook', '/cooking')
         for route in routes:
             response = self.client.get(route, base_url='https://localhost')
             self.assertEqual(response.status_code, 200, route)
@@ -229,9 +238,17 @@ class SignInTests(unittest.TestCase):
             response = self.client.get(grouped_route, base_url='https://localhost')
             self.assertIn(b'ios-grouped-list', response.data, grouped_route)
 
-        for sub_route in ('/settings', '/plan/grocery'):
+        for sub_route in ('/settings', '/settings?tab=connections', '/ideas', '/plan/view'):
             response = self.client.get(sub_route, base_url='https://localhost')
             self.assertIn(b'ios-back-button', response.data, sub_route)
+
+        for cooking in ('/cooking', '/plan/cook'):
+            response = self.client.get(cooking, base_url='https://localhost')
+            self.assertIn(b'href="/cooking" aria-current="page"', response.data)
+            self.assertNotIn(b'ios-back-button', response.data)
+        shopping = self.client.get('/plan/grocery', base_url='https://localhost')
+        self.assertIn(b'href="/plan/grocery" aria-current="page"', shopping.data)
+        self.assertNotIn(b'ios-back-button', shopping.data)
 
 
 class DocumentNamesTests(unittest.TestCase):

@@ -1,347 +1,101 @@
-{% extends "base.html" %}
-
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}Shopping · Arby{% endblock %}
 {% block content %}
-<div class="max-w-5xl mx-auto pb-28" x-data='{
-    viewMode: "aisle", // "aisle" or "meal"
-    hideChecked: false,
-    flattened: {{ flattened_groceries | tojson | safe if flattened_groceries else "[]" }},
-    customItems: {{ custom_groceries | tojson | safe if custom_groceries else "[]" }},
-    mealGroups: {{ grocery_by_meal | tojson | safe if grocery_by_meal else "[]" }},
-
-    getCategory(ingStr) {
-        const s = (ingStr || "").toLowerCase();
-        if (/apple|banana|berry|lemon|lime|orange|onion|garlic|shallot|scallion|potato|tomato|carrot|celery|lettuce|spinach|kale|arugula|herb|cilantro|parsley|basil|avocado|bell pepper|jalapeño|pepper|broccoli|cucumber|zucchini|mushroom|squash|ginger/i.test(s)) {
-            return "Produce";
-        }
-        if (/chicken|beef|steak|ground meat|pork|bacon|sausage|fish|salmon|tuna|shrimp|turkey|lamb|tofu/i.test(s)) {
-            return "Meat & Seafood";
-        }
-        if (/milk|cream|cheese|cheddar|parmesan|mozzarella|butter|yogurt|egg|sour cream/i.test(s)) {
-            return "Dairy & Refrigerated";
-        }
-        if (/oil|olive oil|vinegar|salt|black pepper|paprika|cumin|oregano|thyme|rosemary|chili powder|cinnamon|sauce|soy sauce|mustard|mayo|ketchup|spice/i.test(s)) {
-            return "Oils, Spices & Condiments";
-        }
-        return "Pantry & Dry Goods";
-    },
-
-    get categoryGroups() {
-        const categories = ["Produce", "Meat & Seafood", "Dairy & Refrigerated", "Pantry & Dry Goods", "Oils, Spices & Condiments", "Custom Items"];
-        const groups = {};
-        categories.forEach(c => groups[c] = []);
-
-        this.flattened.forEach(item => {
-            const cat = this.getCategory(item.name);
-            groups[cat].push(item);
-        });
-
-        this.customItems.forEach(item => {
-            const cat = item.category || "Custom Items";
-            if (!groups[cat]) groups[cat] = [];
-            groups[cat].push(item);
-        });
-
-        return categories.filter(c => groups[c] && groups[c].length > 0).map(c => ({
-            name: c,
-            items: groups[c]
-        }));
-    },
-
-    get totalItemsCount() {
-        return this.flattened.length + this.customItems.length;
-    },
-
-    get remainingCount() {
-        const uncheckFlat = this.flattened.filter(i => !i.checked).length;
-        const uncheckCustom = this.customItems.filter(i => !i.checked).length;
-        return uncheckFlat + uncheckCustom;
-    },
-
-    toggleItem(item) {
-        const prev = item.checked;
-        item.checked = !prev;
-        window.triggerHaptic?.("light");
-
-        fetch("/api/grocery/toggle_item", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: item.id })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === "ok") {
-                item.checked = data.checked;
-            } else {
-                item.checked = prev;
-            }
-        })
-        .catch(e => {
-            item.checked = prev;
-            console.error(e);
-        });
-    },
-
-    checkAll() {
-        this.flattened.forEach(i => i.checked = true);
-        this.customItems.forEach(i => i.checked = true);
-        window.triggerHaptic?.("light");
-        fetch("/api/grocery/check_all", { method: "POST" }).catch(console.error);
-    },
-
-    uncheckAll() {
-        this.flattened.forEach(i => i.checked = false);
-        this.customItems.forEach(i => i.checked = false);
-        window.triggerHaptic?.("light");
-        fetch("/api/grocery/uncheck_all", { method: "POST" }).catch(console.error);
-    }
-}'>
-
-    <!-- Left-aligned iOS Large Title -->
-    <div class="mb-4">
-        <h1 class="ios-large-title">Grocery List</h1>
-        <p class="text-xs text-slate-500 mt-1">Ingredients from your upcoming meals and custom items</p>
-    </div>
-
-    {% include 'active_plan_nav.html' %}
-
-    <!-- Controls Toolbar -->
-    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-6">
-        <div class="ios-segmented grid grid-cols-2 sm:inline-flex">
-            <button type="button" @click="viewMode = 'aisle'" :class="viewMode === 'aisle' ? 'is-active' : ''">
-                <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-                <span>By Aisle</span>
-            </button>
-            <button type="button" @click="viewMode = 'meal'" :class="viewMode === 'meal' ? 'is-active' : ''">
-                <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
-                <span>By Meal</span>
-            </button>
+<div class="narrow-page" id="shoppingPage" data-today="{{ today_iso }}">
+  {% call page('Shopping') %}
+    <button type="button" class="button primary" id="shopOnline">{{ icon('store') }} Shop</button>
+    <button type="button" class="round outline-btn" aria-label="Shopping options" data-open="listOptions">{{ icon('ellipsis') }}</button>
+  {% endcall %}
+  <form class="quick-line" id="addGrocery">
+    <textarea name="items" id="shoppingInput" aria-label="Add shopping items" rows="1" required autocomplete="off" placeholder="Milk, berries, coffee…" enterkeyhint="done" maxlength="40000"></textarea>
+    {{ field_mic('shoppingInput','Dictate shopping items') }}
+    <button type="submit" class="round primary" aria-label="Add to list">{{ icon('plus') }}</button>
+  </form>
+  <div class="actions quick-extras">
+    <button type="button" id="shopPeriod" data-open="listOptions" class="text-action">{{ icon('calendar-days') }} <span>Next 2 weeks</span> {{ icon('chevron-down') }}</button>
+    <button type="button" id="shareList" class="round quiet" aria-label="Share list" title="Share list">{{ icon('share') }}</button>
+    <a href="/pantry" class="text-action">{{ icon('carrot') }} Pantry</a>
+  </div>
+  <div id="shopContent">
+    <div id="shoppingSummary" class="stack tight">
+      <div class="actions spread"><strong id="shopCount" role="status"></strong><button type="button" id="stockChecked" class="text-action">{{ icon('carrot') }} Stock pantry</button></div>
+      <progress id="shopProgress" value="0" max="1" aria-label="Shopping progress"></progress>
+      <button type="button" class="match-note" id="checkPantry" hidden></button>
+      <div class="actions spread">
+        <div class="segments" role="group" aria-label="Group groceries">
+          <button type="button" data-group="meal" aria-pressed="true">Recipe</button>
+          <button type="button" data-group="aisle" aria-pressed="false">Aisle</button>
         </div>
-
-        <div class="flex items-center gap-2 justify-between sm:justify-end">
-            <button type="button" @click="hideChecked = !hideChecked"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[40px]"
-                :class="hideChecked ? 'bg-orange-50 text-orange-700' : 'bg-white text-slate-700'">
-                <i :data-lucide="hideChecked ? 'eye-off' : 'eye'" class="w-3.5 h-3.5"></i>
-                <span x-text="hideChecked ? 'Show Checked' : 'Hide Checked'"></span>
-            </button>
-
-            <button type="button" onclick="openAddCustomModal()"
-                class="arby-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold min-h-[40px]">
-                <i data-lucide="plus" class="w-4 h-4"></i>
-                <span>Add Item</span>
-            </button>
-        </div>
+        <button type="button" class="text-action" id="toggleDone">Hide checked</button>
+      </div>
     </div>
-
-    <!-- Empty State -->
-    <template x-if="totalItemsCount === 0">
-        <div class="ios-grouped-list p-10 text-center my-6">
-            <div class="empty-state-icon">
-                <i data-lucide="shopping-cart"></i>
-            </div>
-            <h2 class="text-lg font-bold text-slate-900 mb-1.5">Your Grocery List is Empty</h2>
-            <p class="text-xs text-slate-500 max-w-md mx-auto mb-5">
-                All upcoming meals are cooked or no meals are planned. Schedule meals on your calendar or add custom shopping items.
-            </p>
-            <div class="flex items-center justify-center gap-3 flex-wrap">
-                <a href="/calendar" class="arby-primary px-5 py-2.5 text-xs font-semibold rounded-full inline-flex items-center min-h-[44px]">
-                    Schedule Meals
-                </a>
-                <button type="button" onclick="openAddCustomModal()" class="px-5 py-2.5 bg-stone-100 text-slate-800 font-semibold text-xs rounded-full min-h-[44px]">
-                    Add Custom Item
-                </button>
-            </div>
-        </div>
-    </template>
-
-    <!-- VIEW 1: BY AISLE (Inset Grouped Sections) -->
-    <div x-show="viewMode === 'aisle' && totalItemsCount > 0" class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-        <template x-for="cat in categoryGroups" :key="cat.name">
-            <section x-show="!hideChecked || cat.items.some(it => !it.checked)">
-                <div class="flex justify-between items-center px-4 pb-2">
-                    <h2 class="ios-section-header p-0" x-text="cat.name"></h2>
-                    <span class="text-[11px] font-semibold text-slate-400"
-                        x-text="cat.items.filter(it => !it.checked).length + ' left'"></span>
-                </div>
-
-                <div class="ios-grouped-list">
-                    <template x-for="item in cat.items" :key="item.id">
-                        <div class="ios-row ios-row-interactive"
-                            x-show="!hideChecked || !item.checked">
-                            <div class="flex items-center gap-3 flex-grow cursor-pointer pr-3 min-w-0"
-                                @click="toggleItem(item)">
-                                <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0"
-                                    :class="item.checked ? 'bg-orange-600 border-orange-600 text-white' : 'border-stone-300 bg-transparent'">
-                                    <i data-lucide="check" class="w-3 h-3" x-show="item.checked"></i>
-                                </div>
-                                <div class="min-w-0">
-                                    <p class="text-[15px] font-medium transition-colors truncate"
-                                        :class="item.checked ? 'line-through text-slate-400' : 'text-slate-900'"
-                                        x-text="item.name"></p>
-                                    <template x-if="item.meal_name">
-                                        <p class="text-[11px] text-slate-500 truncate"
-                                            x-text="item.meal_name + ' · ' + (item.meal_type || '')"></p>
-                                    </template>
-                                </div>
-                            </div>
-
-                            <div class="flex items-center gap-1 flex-shrink-0">
-                                <template x-if="item.id && item.id.startsWith('custom-')">
-                                    <button type="button" @click.stop="deleteCustomItem(item.id)" aria-label="Delete item"
-                                        class="p-2 text-slate-400 hover:text-red-500 rounded-full">
-                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                    </button>
-                                </template>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-            </section>
-        </template>
-    </div>
-
-    <!-- VIEW 2: BY MEAL (Inset Grouped Sections) -->
-    <div x-show="viewMode === 'meal' && totalItemsCount > 0" class="space-y-6">
-        <template x-for="mg in mealGroups" :key="mg.date + '-' + mg.meal_type">
-            <section x-show="!hideChecked || mg.items.some(it => !it.checked)">
-                <div class="flex justify-between items-center px-4 pb-2 gap-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-orange-50 text-orange-700" x-text="mg.meal_type"></span>
-                        <h2 class="text-xs font-bold text-slate-700 truncate" x-text="mg.meal_name"></h2>
-                    </div>
-                    <span class="text-[11px] font-medium text-slate-400 flex-shrink-0" x-text="mg.day_name + ', ' + mg.date"></span>
-                </div>
-
-                <div class="ios-grouped-list">
-                    <template x-for="item in mg.items" :key="item.id">
-                        <div class="ios-row ios-row-interactive"
-                            x-show="!hideChecked || !item.checked">
-                            <div class="flex items-center gap-3 flex-grow cursor-pointer pr-3 min-w-0"
-                                @click="toggleItem(item)">
-                                <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0"
-                                    :class="item.checked ? 'bg-orange-600 border-orange-600 text-white' : 'border-stone-300 bg-transparent'">
-                                    <i data-lucide="check" class="w-3 h-3" x-show="item.checked"></i>
-                                </div>
-                                <span class="text-[15px] font-medium transition-colors truncate"
-                                    :class="item.checked ? 'line-through text-slate-400' : 'text-slate-900'"
-                                    x-text="item.name"></span>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-            </section>
-        </template>
-    </div>
-
-    <!-- Floating Liquid Glass Summary Pill above Tab Bar -->
-    <div x-show="totalItemsCount > 0"
-        style="bottom: calc(80px + env(safe-area-inset-bottom, 0px));"
-        class="glass-bar fixed left-1/2 -translate-x-1/2 z-40 rounded-full px-4 py-2 flex items-center gap-3 max-w-md w-[92%] justify-between">
-        <div class="flex items-center gap-2 pl-1">
-            <span class="text-xs font-semibold text-slate-700">
-                <span x-text="remainingCount" class="text-orange-600 font-bold"></span> left
-            </span>
-        </div>
-
-        <div class="flex items-center gap-2">
-            <button type="button" @click="uncheckAll()"
-                class="px-3 py-1.5 text-xs font-semibold text-slate-600 rounded-full min-h-[36px]">
-                Uncheck All
-            </button>
-            <button type="button" @click="checkAll()"
-                class="px-4 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-full flex items-center gap-1.5 min-h-[36px]">
-                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
-                <span>Check All</span>
-            </button>
-        </div>
-    </div>
-
+    <label class="search-wrap" id="shopSearchBox">{{ icon('search') }}<input type="search" id="shopSearch" name="search" placeholder="Search your list" autocomplete="off" aria-label="Search your list"></label>
+    <div class="stack" id="shopList"></div>
+    <div class="empty-line" id="doneList" hidden><span class="food-symbol">{{ icon('check') }}</span><h2>That’s everything</h2><button class="text-action" type="button" id="viewDone">Show checked items</button></div>
+    <p class="empty-line" id="noSearch" hidden>No matches in this list.</p>
+  </div>
+  <div class="empty-line blank-pantry" id="emptyShop" hidden>
+    <span class="food-symbol">{{ icon('shopping-basket') }}</span>
+    {% if kitchen_role=='viewer' %}<h2>This list is empty</h2>{% else %}
+    <h2>Your list is empty</h2>
+    {% endif %}
+    <a href="/calendar" class="text-action">See plan {{ icon('arrow-right') }}</a>
+  </div>
 </div>
-
-<!-- Add Custom Item Native iOS Sheet -->
-<div id="addCustomModal" role="dialog" aria-modal="true" aria-labelledby="addCustomModalTitle" class="ios-sheet-backdrop hidden">
-    <div class="ios-sheet">
-        <div class="ios-sheet-grabber" aria-hidden="true"></div>
-        <div class="ios-sheet-toolbar">
-            <div class="ios-sheet-toolbar-left">
-                <button type="button" onclick="closeAddCustomModal()" data-sheet-close class="ios-sheet-btn">Cancel</button>
-            </div>
-            <h3 id="addCustomModalTitle" class="ios-sheet-toolbar-title">Add Grocery Item</h3>
-            <div class="ios-sheet-toolbar-right">
-                <button type="button" onclick="submitCustomItem()" class="ios-sheet-btn is-confirm">Add</button>
-            </div>
-        </div>
-        <div class="ios-sheet-body space-y-4">
-            <div class="ios-grouped-list p-4 space-y-4">
-                <div>
-                    <label for="customItemName" class="block text-xs font-semibold text-slate-500 mb-1">Item Name</label>
-                    <input type="text" id="customItemName" placeholder="e.g. Sourdough Bread or Oat Milk" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800">
-                </div>
-                <div>
-                    <label for="customItemCategory" class="block text-xs font-semibold text-slate-500 mb-1">Aisle Category</label>
-                    <select id="customItemCategory" class="w-full bg-stone-50 rounded-xl px-3 py-2 text-sm font-medium text-slate-700">
-                        <option value="Produce">Produce</option>
-                        <option value="Meat & Seafood">Meat &amp; Seafood</option>
-                        <option value="Dairy & Refrigerated">Dairy &amp; Refrigerated</option>
-                        <option value="Pantry & Dry Goods" selected>Pantry &amp; Dry Goods</option>
-                        <option value="Oils, Spices & Condiments">Oils, Spices &amp; Condiments</option>
-                        <option value="Custom Items">Other / Snacks</option>
-                    </select>
-                </div>
-            </div>
-        </div>
+{% call sheet('listOptions','Shopping options') %}
+  <label class="field">Recipes to include<select name="period" id="period">
+    <option value="0">Today</option>
+    <option value="2">Next 3 days</option><option value="6">Next 7 days</option><option value="14">Next 2 weeks</option><option value="all">Every upcoming meal</option>
+    <option value="custom">Only my own items</option>
+  </select></label>
+  <p class="caption">Excludes leftovers and completed meals.</p>
+  <div class="ios-grouped-list">
+    {% if kitchen_role!='viewer' %}<button type="button" class="menu-item" id="pasteReceipt">{{ icon('scan-line') }} Scan or paste a receipt</button>{% endif %}
+    <button type="button" class="menu-item" id="copyList">{{ icon('copy') }} Copy list</button>
+    <button type="button" class="menu-item" id="checkAll">{{ icon('check-check') }} Check all</button>
+    <button type="button" class="menu-item" id="uncheckAll">{{ icon('rotate-ccw') }} Uncheck all</button>
+    <button type="button" class="menu-item" data-phone="offline" hidden>{{ icon('smartphone') }} Take this list offline</button>
+    <button type="button" class="menu-item" id="printList">{{ icon('printer') }} Print list</button>
+  </div>
+{% endcall %}
+{% call sheet('editGrocery','Edit item') %}
+  <form class="form-stack" id="changeGrocery">
+    <label>Item<input name="name" maxlength="500" required autocomplete="off"></label>
+    <label>Aisle<select name="category">
+      <option value="">Automatic</option>
+      {% for s in ['Produce','Meat & Seafood','Dairy & Refrigerated','Pantry & Dry Goods','Oils, Spices & Condiments','Bakery','Frozen','Drinks','Custom Items'] %}<option>{{ s }}</option>{% endfor %}
+    </select></label>
+    <p role="status" class="status"></p>
+    <button type="submit" class="button primary">Save changes</button>
+    <button type="button" class="text-action danger center" id="deleteGrocery">{{ icon('trash-2') }} Remove item</button>
+  </form>
+{% endcall %}
+{% call sheet('listReview','Check your list') %}
+  <p id="listHint" class="caption"></p>
+  <details class="fold" id="selectionDetails"><summary><span id="selectedCount"></span> {{ icon('chevron-down') }}</summary>
+    <div class="actions spread"><button type="button" class="text-action" id="allSelected">Clear selection</button><small id="copyHint">Copy a store search</small></div>
+    <div id="shopSelection"></div>
+  </details>
+  <div class="stack tight" id="storeLinks">
+    {% if has_instacart %}
+      <p class="caption">Send the selected names and amounts to Instacart to make a shopping link. Anyone with the link can see this list. Review prices and check out there.</p>
+      <button id="instacartDirect" type="button" class="button primary">Create Instacart list {{ icon('arrow-up-right') }}</button>
+      <a id="instacartGo" class="button green" href="#" target="_blank" rel="noreferrer noopener" hidden>Open Instacart list {{ icon('external-link') }}</a>
+    {% endif %}
+    <p class="caption">Copy your selection and paste it at the store. These links open storefronts. You’ll add products and check out there.</p>
+    <div class="ios-grouped-list" id="retailers">
+      {% for retailer,link in [('Whole Foods Market','https://www.amazon.com/alm/storefront?almBrandId=VUZHIFdob2xlIEZvb2Rz'),('Amazon Fresh','https://www.amazon.com/alm/storefront/fresh?almBrandId=QW1hem9uIEZyZXNo'),('Instacart','https://www.instacart.com/'),('Walmart','https://www.walmart.com/cp/food/976759'),('Kroger','https://www.kroger.com/')] %}
+        {% if retailer != 'Instacart' or not has_instacart %}<a href="{{ link }}" rel="noreferrer noopener" target="_blank" class="menu-item" data-retailer>{{ icon('copy') }}<span>{{ retailer }}<small>Copy list & open store</small></span>{{ icon('external-link') }}</a>{% endif %}
+      {% endfor %}
     </div>
-</div>
-
-<script>
-    function openAddCustomModal() {
-        document.getElementById('customItemName').value = '';
-        document.getElementById('addCustomModal').classList.remove('hidden');
-        document.getElementById('customItemName').focus();
-    }
-
-    function closeAddCustomModal() {
-        document.getElementById('addCustomModal').classList.add('hidden');
-    }
-
-    function submitCustomItem() {
-        const name = document.getElementById('customItemName').value.trim();
-        const category = document.getElementById('customItemCategory').value;
-        if (!name) {
-            if (window.showToast) window.showToast('Please enter an item name', 'error');
-            return;
-        }
-
-        fetch('/api/grocery/add_item', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: name, category: category })
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                window.triggerHaptic?.('light');
-                closeAddCustomModal();
-                window.location.reload();
-            } else {
-                if (window.showToast) window.showToast(data.message || 'Error adding item', 'error');
-            }
-        })
-        .catch(err => console.error(err));
-    }
-
-    function deleteCustomItem(itemId) {
-        fetch('/api/grocery/delete_custom/' + encodeURIComponent(itemId), {
-            method: 'POST'
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'ok') {
-                window.triggerHaptic?.('light');
-                window.location.reload();
-            }
-        })
-        .catch(err => console.error(err));
-    }
-</script>
+    <button id="copySelected" type="button" class="button soft">{{ icon('copy') }} Copy for another store</button>
+    <label class="field" id="copyFallback" hidden>Copy this list<textarea readonly rows="5"></textarea></label>
+  </div>
+  <p id="reviewStatus" role="status" class="status"></p>
+  <button type="button" id="reviewAction" class="button primary wide"></button>
+{% endcall %}
+<script type="application/json" id="groceryData">{{ {'items':groceries, 'matches':pantry_matches, 'stocked':stocked}|tojson }}</script>
+{% include 'receipt.html' %}
 {% endblock %}
+{% block scripts %}<script defer src="/static/shopping.js?v={{ asset_version }}"></script>{% endblock %}

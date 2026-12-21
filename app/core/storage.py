@@ -4,6 +4,7 @@ import os
 import tempfile
 import threading
 import hashlib
+from pathlib import Path
 import time
 from contextlib import contextmanager
 from functools import wraps
@@ -32,6 +33,12 @@ def file_lock(path):
 @contextmanager
 def _legacy_lock(path):
     key = os.path.normcase(os.path.abspath(os.fspath(path)))
+    logical = document_store.name_for(path)
+    if ((logical and document_store.trial.PREFIX.fullmatch(logical))
+            or os.path.basename(key).startswith('trial-')):
+        # The in-memory trial store serializes commits and checks read versions.
+        yield
+        return
     with _guard:
         lock = _locks.setdefault(key, threading.RLock())
     if not lock.acquire(timeout=30):
@@ -59,7 +66,13 @@ def _legacy_lock(path):
                 leases.append(cloud_lease)
                 yield
                 return
-            directory = key if os.path.isdir(key) else os.path.dirname(key)
+            # Keep locks outside user directories. An open Windows file handle
+            # inside a kitchen would prevent deletion of that kitchen.
+            directory = os.path.dirname(key)
+            if Path(key).is_relative_to(document_store.ROOT):
+                directory = os.path.join(document_store.ROOT, '.locks')
+            elif os.path.isdir(key):
+                directory = key
             os.makedirs(directory, exist_ok=True)
             lock_path = os.path.join(directory, '.lock-' + hashlib.sha256(key.encode()).hexdigest()[:24])
             handle = open(lock_path, 'a+b')

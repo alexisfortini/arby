@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="76 362 872 358" role="img" aria-label="Arby">
+  <title>Arby</title>
+  <defs>
+    <linearGradient id="orange" x1="0" y1=".32" x2=".88" y2=".65">
+      <stop stop-color="#ff5660"/>
+      <stop offset=".34" stop-color="#ff5b5e"/>
+      <stop offset=".68" stop-color="#ff714b"/>
+      <stop offset="1" stop-color="#ff8736"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#orange)" fill-rule="evenodd" d="
+    M79 638 183 366H251L356 638H292L271.5 582H162L142 638Z
+    M180 532.5H253L216.5 428Z
+    M375 638V440.5H431V475C443 447 468 433 500 438V491.5C455 485 433.5 505 433.5 544V638Z
+    M523 366H581.5V463C595 445 617 436.5 640 436.5C693 436.5 728.5 478 728.5 539C728.5 600 692 642.5 641 642.5C615 642.5 594 634 578.5 613L577.5 638H523Z
+    M580 539C580 504 596 484 624.5 484C652 484 669 504 669 539C669 575 652 594.5 624.5 594.5C596 594.5 580 575 580 539Z
+    M731 440.5H794L838 569.5 882.5 440.5H945.5L861 652C843 705 820 720 753.5 714.5V666.5C795 669 799 665 807 635Z"/>
+</svg>

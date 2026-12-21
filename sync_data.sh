@@ -1,38 +1,25 @@
-#!/bin/bash
-
-# Arby Data Sync Script
-# Helps synchronize the local 'state' directory with the GCP Cloud Storage bucket.
-
-PROJECT_ID="gen-lang-client-0397594216"
-BUCKET="gs://arby-state-$PROJECT_ID"
-LOCAL_DIR="./state"
-
-# Ensure local state directory exists
-mkdir -p "$LOCAL_DIR"
-
-usage() {
-    echo "Usage: ./sync_data.sh [push|pull]"
-    echo "  push: Upload local data to the Cloud (CAUTION: Overwrites cloud data)"
-    echo "  pull: Download cloud data to Local (CAUTION: Overwrites local data)"
-    exit 1
-}
-
-if [ -z "$1" ]; then
-    usage
-fi
-
-case "$1" in
-    push)
-        echo "📤 Pushing local state to Google Cloud..."
-        gsutil -m rsync -r "$LOCAL_DIR" "$BUCKET"
-        echo "✅ Push complete."
-        ;;
-    pull)
-        echo "📥 Pulling cloud state to Local..."
-        gsutil -m rsync -r "$BUCKET" "$LOCAL_DIR"
-        echo "✅ Pull complete."
-        ;;
-    *)
-        usage
-        ;;
+#!/bin/sh
+# Explicit, one-way legacy state/media copy. This does not sync Firestore.
+set -eu
+cd "$(dirname "$0")"
+bucket="gs://arby-state-gen-lang-client-0397594216"
+local_dir="./state"
+case "$#" in
+  1|2) ;;
+  *) echo 'Usage · ./sync_data.sh push|pull [--dry-run]' >&2; exit 1 ;;
 esac
+mode=$1
+shift
+if [ "$#" -gt 0 ] && [ "$1" != "--dry-run" ]; then
+  echo 'The only optional flag is --dry-run.' >&2
+  exit 1
+fi
+case "$mode" in
+  push) source_path=$local_dir; destination=$bucket ;;
+  pull) source_path=$bucket; destination=$local_dir ;;
+  *) echo 'Choose push or pull.' >&2; exit 1 ;;
+esac
+exclude=$(python3 app/scripts/transfer_policy.py)
+test -n "$exclude"
+printf '%s\n' 'Legacy files only. Objects at the destination can be overwritten. Prefer --dry-run first.'
+gcloud storage rsync "$source_path" "$destination" --recursive --exclude="$exclude" "$@"

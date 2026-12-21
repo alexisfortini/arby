@@ -146,7 +146,7 @@ def install_recovery(app, user_manager):
                 if saved:
                     saved['checked_at']=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
                     write_json(path,saved)
-            flash('Secure connection and SMTP sign-in succeeded. No email was sent; inbox delivery has not been verified.','success')
+            flash('Secure connection and SMTP sign-in succeeded. No email was sent. Inbox delivery has not been verified.','success')
         except InvalidToken:
             flash('The saved credential can no longer be unlocked. Enter it again and save.','error')
         except (OSError,smtplib.SMTPException,ValueError):
@@ -169,7 +169,7 @@ def install_recovery(app, user_manager):
                     message['Subject'] = 'Reset your Arby password'
                     message['From'] = config['sender']
                     message['To'] = user_manager.get_user_by_email(request.form.get('email')).email
-                    message.set_content(f'Reset your Arby password using this single-use link (expires in 30 minutes):\n\n{base}/reset-password?token={token}\n\nIf you did not request this, ignore this email.')
+                    message.set_content(f'Reset your Arby password using this single-use link (expires in 30 minutes):\n\n{base}/reset-password#token={token}\n\nIf you did not request this, ignore this email.')
                     try:
                         with open_mail_connection(config) as smtp:
                             smtp.send_message(message)
@@ -184,6 +184,10 @@ def install_recovery(app, user_manager):
     @app.route('/reset-password', methods=['GET', 'POST'])
     def reset_password():
         token = request.form.get('token') if request.method == 'POST' else request.args.get('token', '')
+        if request.method == 'GET' and not token:
+            # The browser copies the fragment into a hidden POST field. Keep
+            # accepting previously sent query links until their tokens expire.
+            return render_template('recovery.html', reset=True, token='')
         user, error = user_manager.reset_password(token)
         if error:
             flash(error, 'error')

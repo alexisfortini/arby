@@ -1,100 +1,61 @@
-{% extends "base.html" %}
-
+{% extends 'base.html' %}
+{% from 'ui.html' import page %}
+{% block title %}History · Arby{% endblock %}
 {% block content %}
-
-<div class="mb-5">
-    <h1 class="ios-large-title">Meal History</h1>
-    <p class="text-xs text-slate-500 mt-1">Past meal plans and recipe feedback</p>
-</div>
-
-<div class="space-y-6">
-    {% for idx, entry in history %}
-    <section>
-        <div class="flex justify-between items-center px-4 pb-2">
-            <h2 class="ios-section-header p-0">{{ entry.date }}</h2>
-            <div class="flex items-center gap-2">
-                <button type="button" onclick="openReviewModal({{ idx }})"
-                    class="text-xs bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 min-h-[34px]">
-                    <i data-lucide="star" class="w-3.5 h-3.5"></i>
-                    <span>Review</span>
-                </button>
-                <form action="/history/delete/{{ idx }}" method="POST"
-                    onsubmit="return confirm('Delete this history entry?')">
-                    <button type="submit" aria-label="Delete history entry"
-                        class="text-xs bg-red-50 text-red-600 p-2 rounded-full inline-flex items-center justify-center min-h-[34px] min-w-[34px]" title="Delete Entry">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    </button>
-                </form>
-            </div>
+<div class="narrow-page">
+  {{ page('Cooking history') }}
+  {% if history %}
+    <label class="search-wrap">{{ icon('search') }}<input type="search" id="historySearch" name="search" placeholder="Search meals or notes…" aria-label="Search history"></label>
+    <div class="stack" id="historyList">
+    {% for index, entry in history %}
+      <article class="panel stack tight" data-history-entry>
+        <div class="actions spread"><h2>{{ entry.date|short_date }} {{ entry.date[:4] if entry.date else '' }}</h2>
+          <form method="post" action="/history/delete/{{ index }}" data-confirm="Remove this record from history? Meals on your calendar will stay.">
+            <input type="hidden" name="version" value="{{ entry|version }}"><button class="round quiet" type="submit" aria-label="Remove from history">{{ icon('trash-2') }}</button>
+          </form>
         </div>
-        <div class="ios-grouped-list">
-            <div class="p-4 text-sm text-slate-700 whitespace-pre-line">{{ entry.summary }}</div>
-
-            {% if entry.meals %}
-            <div class="border-t border-stone-200/60">
-                {% for meal in entry.meals %}
-                <div class="ios-row">
-                    <span class="text-sm font-semibold text-slate-900 truncate mr-2">{{ meal.name }}</span>
-                    <div class="flex items-center gap-1 flex-shrink-0">
-                        {% for i in range(1, 6) %}
-                        <form action="/history/rate/{{ idx }}/{{ loop.index0 }}/{{ i }}" method="POST" class="inline">
-                            <button type="submit" aria-label="Rate {{ i }} stars"
-                                class="text-sm {{ 'text-amber-500' if i <= (meal.rating|int) else 'text-slate-300' }}">
-                                ★
-                            </button>
-                        </form>
-                        {% endfor %}
-                    </div>
-                </div>
+        {% if entry.summary and not entry.summary.startswith('Cooked ') %}<p class="muted">{{ entry.summary }}</p>{% endif %}
+        {% for meal in entry.meals %}
+          {% set n=loop.index0 %}
+          <div class="history-meal">
+            <a class="text-action" href="/library/find?name={{ meal.name|urlencode }}&id={{ meal.recipe_id|default('',true)|urlencode }}">{{ meal.name }} {{ icon('chevron-right') }}</a>
+            <div class="actions spread">
+              <form class="stars" method="post" role="group" aria-label="Rate {{ meal.name }}">
+                <input type="hidden" name="version" value="{{ entry|version }}">
+                {% for i in range(1,6) %}
+                  <button type="submit" formaction="/history/rate/{{ index }}/{{ n }}/{{ 0 if meal.rating==i else i }}" aria-pressed="{{ 'true' if meal.rating==i else 'false' }}" aria-label="{{ i }} {{ 'star' if i==1 else 'stars' }}" class="{{ 'lit' if i<=meal.rating|default(0,true)|int else '' }}">{{ icon('star') }}</button>
                 {% endfor %}
+              </form>
+              <div class="actions">
+                <button type="button" class="text-action" data-again="{{ meal|tojson|forceescape }}">{{ icon('repeat-2') }} Plan again</button>
+                <button type="button" class="round quiet" data-save-history="{{ meal|tojson|forceescape }}" aria-label="Save {{ meal.name }} to recipes">{{ icon('bookmark') }}</button>
+              </div>
             </div>
-            {% endif %}
-        </div>
-    </section>
+          </div>
+        {% endfor %}
+        {% if entry.feedback %}<p class="muted">{{ entry.feedback }}</p>{% endif %}
+        <details class="fold"><summary>{{ icon('notebook-pen') }} {{ 'Edit note' if entry.feedback else 'Add a cooking note' }} {{ icon('chevron-down') }}</summary>
+          <form method="post" action="/history/review/{{ index }}" class="form-stack">
+            <input type="hidden" name="version" value="{{ entry|version }}">
+            <label>For next time<span class="input-action"><textarea name="feedback" maxlength="8000" rows="3" id="feedback{{ index }}" placeholder="Try less heat, double the sauce…">{{ entry.feedback|default('') }}</textarea>{{ field_mic('feedback' ~ index) }}</span></label>
+            <label class="check"><input type="checkbox" name="remember">Add this to my food preferences too</label>
+            <div class="actions">
+              <button class="button green" type="submit">Save note</button>
+              <button class="text-action" data-reflect="{{ entry.meals|default([])|map(attribute='name')|join(', ') }}" type="button">{{ icon('sparkles') }} Review with Arby</button>
+            </div>
+          </form>
+        </details>
+      </article>
     {% endfor %}
-</div>
-
-<!-- Review Native iOS Sheet -->
-<div id="reviewModal" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle" class="ios-sheet-backdrop hidden">
-    <div class="ios-sheet">
-        <div class="ios-sheet-grabber" aria-hidden="true"></div>
-        <div class="ios-sheet-toolbar">
-            <div class="ios-sheet-toolbar-left">
-                <button type="button" onclick="closeReviewModal()" data-sheet-close class="ios-sheet-btn">Cancel</button>
-            </div>
-            <h3 id="reviewModalTitle" class="ios-sheet-toolbar-title">Review Meal Plan</h3>
-            <div class="ios-sheet-toolbar-right">
-                <button type="submit" form="reviewForm" class="ios-sheet-btn is-confirm">Submit</button>
-            </div>
-        </div>
-        <form id="reviewForm" method="POST" class="ios-sheet-body space-y-4">
-            <p class="text-xs text-slate-500">
-                Tell Arby what you thought about this week's meals.
-            </p>
-            <div class="ios-grouped-list p-3 text-xs text-blue-600">
-                <strong>Tip:</strong> Say "I loved the [Recipe Name]" to save it to your book, or "I hated [Recipe Name]" to never see it again.
-            </div>
-            <div class="ios-grouped-list p-3">
-                <textarea name="feedback" rows="4"
-                    class="w-full bg-transparent text-sm focus:outline-none"
-                    placeholder="e.g. The Chicken Curry was delicious! Please save it. I didn't like the Lentil Soup though."></textarea>
-            </div>
-        </form>
     </div>
+    <p class="empty-line" id="noHistory" hidden>No matching meals or notes.</p>
+  {% else %}
+  <div class="empty-line">
+    <span class="food-symbol">{{ icon('history') }}</span>
+    <h2>No meals logged yet</h2>
+    <a class="button soft" href="/calendar">Open plan</a>
+  </div>
+  {% endif %}
 </div>
-
-<script>
-    function openReviewModal(index) {
-        document.getElementById('reviewForm').action = '/history/review/' + index;
-        document.getElementById('reviewModal').classList.remove('hidden');
-    }
-
-    function closeReviewModal() {
-        document.getElementById('reviewModal').classList.add('hidden');
-    }
-    document.getElementById('reviewModal').addEventListener('click', function(e) {
-        if (e.target === this) closeReviewModal();
-    });
-</script>
-
 {% endblock %}
+{% block scripts %}<script src="/static/notes.js?v={{ asset_version }}" defer></script>{% endblock %}
