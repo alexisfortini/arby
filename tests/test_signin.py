@@ -30,13 +30,8 @@ class SignInTests(unittest.TestCase):
             'FLASK_SECRET': 'isolated-session-regression-key', 'ARBY_HTTPS': 'true',
             'ARBY_ALLOW_ENV_KEYS': 'false', 'ARBY_STATE_BUCKET': '', 'ARBY_MIGRATING': 'false',
             'ARBY_PUBLIC_URL': 'https://localhost',
+            'ARBY_ENV': 'development', 'ARBY_LOCAL_HOME': cls.temp, 'K_SERVICE': '',
         }))
-
-        def name_for(path):
-            parts = Path(path).parts
-            if 'state' not in parts or not str(path).endswith(('.json', '.txt')):
-                return None
-            return '/'.join(parts[parts.index('state') + 1:])
 
         def load(name):
             cls.loads[name] += 1
@@ -50,7 +45,9 @@ class SignInTests(unittest.TestCase):
                 old = cls.docs.get(name, (0, None))[0] or 0
                 cls.docs[name] = (old + 1, content)
 
-        cls.stack.enter_context(patch.object(document_store, 'name_for', name_for))
+        # Resolve logical names relative to the disposable kitchen. The checkout
+        # itself may sit inside another directory named state.
+        cls.stack.enter_context(patch.object(document_store, 'ROOT', Path(cls.temp) / 'state'))
         cls.stack.enter_context(patch.object(document_store, 'load', load))
         cls.stack.enter_context(patch.object(document_store.UnitOfWork, 'commit', commit))
         cls.stack.enter_context(patch.object(storage, '_legacy_read_text', return_value=None))
