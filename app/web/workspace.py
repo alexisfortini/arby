@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from flask import Blueprint, request, jsonify, render_template, redirect, flash, Response, g, session
 from flask_login import login_required, current_user
 from app.core.assistant_workspace import AssistantWorkspace
+from app.core.quick_suggestions import clear_topics, forget_topics, ranked_prompts
 from app.core.cookbook_manager import Recipe, RecipeDraft
 from app.core.model_context import (PERSONAS, SOURCE_FIELDS, kitchen_scope, recipe_for_provider,
                                     saved_sources, style, instructions_for_provider)
@@ -190,6 +191,8 @@ def register_workspace(app, get_agent):
             if not 1 <= depth <= 1000:
                 raise ValueError('Choose a history depth from 1 to 1,000.')
             prefs.update(history_depth=depth, data_context={field: field in request.form for field,_ in SOURCE_FIELDS.values()})
+            if not prefs['data_context']['use_history']:
+                clear_topics(agent)
         if request.form.get('includes_ai_sources') == 'yes':
             prefs['scale_suggestions'] = 'scale_suggestions' in request.form
             prefs.setdefault('ai_sources', {})[kitchen_scope(agent)] = {
@@ -247,6 +250,14 @@ def register_workspace(app, get_agent):
         manager.validate_slot(day, meal)
         return jsonify(manager.load_calendar().get(day, {}).get(meal, {}))
 
+    @bp.get('/api/quick-suggestions')
+    @login_required
+    def quick_suggestions():
+        agent = get_agent()
+        prompts, count = ranked_prompts(agent, read_json(agent.pref_file, {}))
+        return jsonify(labels=[label for _, label, _ in prompts], personal_count=count,
+                       account=current_user.id, kitchen=kitchen_scope(agent))
+
     @bp.route('/api/conversations', methods=['GET', 'POST'])
     @login_required
     def conversations():
@@ -263,6 +274,7 @@ def register_workspace(app, get_agent):
             item = service.get(conversation_id)
             if request.method == 'DELETE':
                 write_json(service.path, [c for c in service.conversations() if c['id'] != conversation_id])
+                forget_topics(service.agent, conversation_id)
                 return jsonify(status='ok')
             if request.method == 'PATCH':
                 title = str((request.get_json() or {}).get('title', '')).strip()

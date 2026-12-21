@@ -17,7 +17,7 @@
     </div>
     <details class="fold">
       <summary>Built-in suggestions {{ icon('chevron-down') }}</summary>
-      <p class="caption">These sources stay in Arby when using Built-in.</p>
+      <p class="caption">These sources stay in Arby. Food preferences and recent chat topics shape the ideas in new chats. Turn off Recent meals to clear saved topics for this kitchen.</p>
       <input type="hidden" name="includes_sources" value="1">
       {% for key,(field,title) in source_fields.items() %}
         <label class="menu-item check"><input type="checkbox" name="{{ field }}" {% if local_sources.get(key) %}checked{% endif %}>{{ title }}</label>

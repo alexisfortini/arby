@@ -715,25 +715,54 @@
     });
     if (!rows.length) list.append(el('p','menu-item muted','Your chats will appear here.'));
   }
-  const quickChoices = [...$('quickChoices').content.children];
-  const recentKey = 'arby-recent-quick-actions';
-  let recent = store.get(recentKey, '').split('|').filter(Boolean).slice(-9);
-  function rotateActions() {
-    // Start with two everyday cooking decisions, then sample without replacement.
-    const options=quickChoices.filter(node=>!recent.includes(node.textContent));
-    const picks=[];
-    while (picks.length<3 && options.length) {
-      const index=recent.length ? Math.floor(Math.random()*options.length) : 0;
-      picks.push(options.splice(index,1)[0]);
+  // Cache only the IDs of curated prompts in this tab, never typed content.
+  const cards = new Map([...$('quickChoices').content.children].map(node=>[node.textContent.trim(),node]));
+  const picksKey = 'arby-ideas:'+userScope();
+  let rotation=0;
+  function showPicks(fresh, ranking){
+    const fallback=[...cards.keys()];
+    const labels=ranking?.labels || fallback;
+    const count=ranking?.personal_count ?? Number($('quickChoices').dataset.personalCount);
+    let previous=[];
+    try {
+      const saved=JSON.parse(store.get(picksKey));
+      if (Array.isArray(saved?.labels)) previous=saved.labels.filter(label=>cards.has(label));
+      fresh ||= !saved?.open;
+    } catch {}
+    let picks=previous;
+    if (fresh || picks.length!==3) {
+      const pool=labels.filter(label=>cards.has(label) && !previous.includes(label));
+      const relevant=labels.slice(0,count).find(label=>pool.includes(label));
+      picks=relevant?[relevant]:[];
+      if (relevant) pool.splice(pool.indexOf(relevant),1);
+      while (pool.length && picks.length<3) {
+        const index=previous.length ? Math.floor(Math.random()*pool.length) : 0;
+        picks.push(pool.splice(index,1)[0]);
+      }
     }
-    recent=[...recent,...picks.map(node=>node.textContent)].slice(-9);
-    $('quickPicks').replaceChildren(...picks);
-    $('quickActions').hidden = false;
-    store.set(recentKey, recent.join('|'));
+    $('quickPicks').replaceChildren(...picks.map(label=>cards.get(label)));
+    $('quickActions').hidden=false;
+    store.set(picksKey,JSON.stringify({labels:picks,open:true}));
   }
-  $('shuffleActions').onclick = rotateActions;
+  function closePicks(){
+    const labels=[...$('quickPicks').children].map(node=>node.textContent.trim());
+    if (labels.length) store.set(picksKey,JSON.stringify({labels,open:false}));
+  }
+  async function refreshPicks(){
+    const ticket=++rotation;
+    $('quickActions').hidden=true;
+    const timeout=new AbortController();
+    const timer=setTimeout(()=>timeout.abort(),2200);
+    let ranking;
+    try {
+      const data=await request('/api/quick-suggestions',undefined,{signal:timeout.signal});
+      if (data.account===document.body.dataset.account && data.kitchen===document.body.dataset.kitchen &&
+          Array.isArray(data.labels)) ranking=data;
+    } catch { /* Keep new chats usable on a slow or interrupted connection. */ }
+    finally { clearTimeout(timer); }
+    if (ticket===rotation && !conversation) showPicks(true,ranking);
+  }
   function rotateGreeting() {
-    rotateActions();
     const heading = $('heroQuote');
     const key = 'arby-last-greeting';
     const last = store.get(key);
@@ -840,6 +869,7 @@
     const previousKey=draftKey();
     conversation=result;
     if (turn.thread==='new') {
+      closePicks();
       window.history.replaceState({},'','/chat?id='+conversation.id);
       store.set(settingsKey(), JSON.stringify(turn.settings));
       if (preserveDraft) {
@@ -940,20 +970,19 @@
     if ($('chatComposer').querySelector('.mic[aria-pressed=true]')) return;
     send(input.value.trim());
   };
+  let voice;
   if (window.ArbyVoice) {
-    window.ArbyVoice({
+    voice=window.ArbyVoice({
       allowSend,
+      onExit:size,
       ask: async text => {
         const reply = await send(text,true);
         if (!reply) throw new Error($('chatStatus').textContent || 'Try again in chat.');
         return reply;
       },
       cancel: () => controller?.abort(),
-      engine: () => external()
-        ? model.selectedOptions[0].textContent+' receives your messages, draft and selected sources. Each turn uses AI.'
-        : 'Built-in matches recipes and understands simple changes. No AI credits used.'
+      engine: () => external() ? model.selectedOptions[0].textContent+' · Each turn uses AI' : 'Built-in · No AI credits used'
     });
-    voiceShortcut.onclick=()=>$('voiceChat').click();
   }
   $('stopChat').onclick=()=>controller?.abort();
   $('useSuggestedQuestion').onclick=useSuggestedQuestion;
@@ -976,6 +1005,7 @@
   };
   $('newChat').onclick=()=>{
     if (busy) return;
+    voice?.end();
     draft();
     conversation=null;
     window.history.pushState({rbThread:true},'','/chat');
@@ -983,6 +1013,8 @@
     useIngredients(store.get(draftKey()+':ingredients')==='yes');
     restoreEngine();
     rotateGreeting();
+    refreshPicks();
+    lastSuggestion=null;
     status();focus(false);render();
     window.scrollTo({top:0,behavior:'instant'});
   };
@@ -1003,10 +1035,10 @@
     control.setAttribute('aria-pressed',String(active));
     control.setAttribute('aria-label',active?'Exit full screen':'Full screen');
     control.title=active?'Exit full screen':'Full screen';
-    control.innerHTML=icon(active?'minimize-2':'maximize-2');
+    control.innerHTML=icon(active?'minimize-2':'maximize-2')+'<span>'+control.title+'</span>';
   }
-  $('focusChat').onclick=()=>focus(!document.body.classList.contains('chat-focus'));
-  document.addEventListener('keydown',event=>{ if (event.key==='Escape' && !document.querySelector('dialog[open]')) focus(false); });
+  $('focusChat').onclick=()=>{hide();focus(!document.body.classList.contains('chat-focus'));};
+  document.addEventListener('keydown',event=>{ if (!event.defaultPrevented && event.key==='Escape' && !document.querySelector('dialog[open]')) focus(false); });
   $('renameChat').onclick=async()=>{
     if(!conversation || busy) return;
     const title=prompt('Name this conversation',conversation.title);
@@ -1043,7 +1075,9 @@
     const query=new URLSearchParams(location.search);
     const prepared=store.get('rb-prompt');
     const pending=pendingTurn();
-    const resume=pending && !prepared && !query.has('prompt') && !query.has('add') &&
+    const fresh=query.get('new')==='1';
+    if (fresh) window.history.replaceState({},'','/chat');
+    const resume=!fresh && pending && !prepared && !query.has('prompt') && !query.has('add') &&
       (!query.has('id') || query.get('id')===pending.thread);
     const target=query.get('id') || (resume && pending.thread!=='new' ? pending.thread : null);
     if(target){
@@ -1060,7 +1094,10 @@
       finally {setBusy(false);}
     }
     restoreEngine();
-    if(!conversation?.messages?.length)rotateGreeting();
+    if(!conversation?.messages?.length){
+      showPicks(fresh);
+      rotateGreeting();
+    }
     if(!prepared && !query.get('prompt') && !input.value && store.get(draftKey()+':ingredients')==='yes') useIngredients(true);
     input.value=(input.value || prepared || query.get('prompt') || store.get(draftKey()) || '').slice(0,60000);
     store.remove('rb-prompt');

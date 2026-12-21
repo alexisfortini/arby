@@ -21,7 +21,7 @@ from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
 from app.core.recipe_choices import is_pdf_recipe, is_saved_recipe
 
-VERSION = '2.5.0'
+VERSION = '2.6.0'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 
@@ -613,6 +613,9 @@ def delete_data():
              flash("Kitchen data reset. Your account, conversations, and model/email settings were kept.", "success")
         else:
             flash("Invalid deletion target.", "error")
+        if target in ('history', 'ideas_prefs', 'all'):
+            from app.core.quick_suggestions import clear_topics
+            clear_topics(agent)
             
     except Exception as e:
         flash("Some items could not be removed. Check your data before trying again.", "error")

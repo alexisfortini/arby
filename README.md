@@ -22,7 +22,7 @@ Open the [beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/) and create 
 
 | Tab | What to try |
 | --- | --- |
-| 💬 Ask | Type, paste, or tap the waveform to talk. Shuffle the ideas above the message box. Use **+** for dictation and imports. |
+| 💬 Ask | Type, paste, or tap the waveform to talk. Each new chat brings fresh ideas based on your tastes and recent requests. Use **+** for dictation and imports. |
 | 📅 Plan | Put two drinks at the same time, move one, then undo. |
 | 📖 [Recipes](docs/screens/recipes.webp) | Import a cookbook PDF, choose recipes to keep and cook from their original steps. |
 | 🛒 Shopping | Build a list from the plan, check off items and open Pantry. |
@@ -46,7 +46,7 @@ Visit [localhost:5005](http://localhost:5005) and register a local test account.
 
 ## 🔑 Connect AI if you want it
 
-From Ask, open **Preferences → Account → Settings → Connections** to add your own key. One key covers that provider’s compatible models. Pick a default under **Assistant settings** or use **Preferences → Assistant** for the current chat.
+Tap your profile → **Settings → Connections** to add your own key. One key covers that provider’s compatible models. Pick a default under **Assistant settings** or tap the model name inside the message box for the current chat.
 
 **[Google Gemini](docs/API_KEYS.md#google-gemini)** · **[OpenAI GPT](docs/API_KEYS.md#openai-gpt)** · **[Anthropic Claude](docs/API_KEYS.md#anthropic-claude)** · **[xAI Grok](docs/API_KEYS.md#xai-grok)**
 

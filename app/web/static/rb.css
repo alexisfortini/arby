@@ -266,7 +266,7 @@ dialog::backdrop{background:rgba(12,24,17,.38);backdrop-filter:blur(4px);-webkit
   html:has(.has-nav:not(.keyboard,.chat-focus)){scroll-padding-bottom:calc(var(--tab-space) + 20px)}
   .has-nav{--bar:var(--tab-space);padding-bottom:var(--bar)}
   .brand img{width:63px;margin-bottom:-4px}
-  .ask-page.has-nav .navbar-in{padding-top:6px;padding-right:max(calc(var(--gutter) - 10px),env(safe-area-inset-right))}
+  .ask-page.has-nav .navbar-in{padding-top:6px}
 
   .desktop-nav{display:none}
   .ios-tab-bar{

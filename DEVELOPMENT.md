@@ -46,7 +46,7 @@ Open [localhost:5005](http://localhost:5005), register a fictional account and s
 
 The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. You can skip it for these checks.
 
-1. Shuffle the ideas above the message box in **Ask** and try one. It opens an editable draft. From Recipes, tap **+** and paste or import a few of your own recipes. In **Ask**, try “What can I cook tonight?” and then “Something else.” The original ingredients and directions should be preserved.
+1. Try an idea above the message box in **Ask**. It opens an editable draft. Start a new chat to change the ideas. From Recipes, tap **+** and paste or import a few of your own recipes. In **Ask**, try “What can I cook tonight?” and then “Something else.” The original ingredients and directions should be preserved.
 2. Ask to plan a lemonade for tomorrow. Switch to Plan and return to Ask while Arby is thinking. Check for one reply. Review the draft before applying, then undo it.
 3. In Ask, tap **Preferences → Food preferences** to set your tastes and share a separate kitchen note. Check **Preferences → Servings**, then return to your draft. Open **Cooking** to cook a saved recipe without adding it to Plan.
 
@@ -57,6 +57,7 @@ The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. 
 | HTTP, account and kitchen boundaries | `app/web/server.py`, `app/web/workspace.py`, `app/web/kitchen.py` |
 | Navigation and screens | `app/web/templates/base.html`, `app/web/static/rb.css`, `screens.css` |
 | Chat, drafts and interruption recovery | `app/web/static/chat.js`, `app/core/assistant_workspace.py` |
+| New chat ideas and live voice | `app/core/quick_suggestions.py`, `app/web/static/live-voice.js` |
 | Cooking and timers | `app/web/templates/cooking.html`, `app/web/static/cook.js`, `tools/cooking-tab-flow.cjs` |
 | Cookbook suggestions | `app/core/recipe_choices.py`, `tools/ask-library-flow.cjs` |
 | Optional model connections | `app/core/model_manager.py`, `app/core/model_catalog.py` |

@@ -42,7 +42,7 @@
   <header class="ios-navbar">
     <div class="navbar-in">
       <a class="brand" href="/" aria-label="Arby home" translate="no"><img src="/static/rb-mark.svg?v={{ asset_version }}" alt="Arby" width="88" height="36" fetchpriority="high"></a>
-      {% if show_nav %}
+      {% if show_nav and not workspace %}
       <nav class="desktop-nav" aria-label="Kitchen">
         {% for href, label, symbol, current in tabs %}
         <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}><span class="nav-symbol">{{ icon(symbol) }}</span><span>{{ label }}</span></a>
@@ -51,16 +51,11 @@
       {% endif %}
       <div class="right-tools">
         {% if show_nav and current_user.is_authenticated %}
-        {% if workspace %}
-        <button class="home-preferences" type="button" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences">
-          {{ icon('sliders-horizontal') }}<span>Preferences</span>
-        </button>
-        <button type="button" aria-label="Chat history" title="Chat history" class="round quiet" data-history>{{ icon('history') }}</button>
-        {% elif path not in ('/ideas','/calendar','/pantry','/plan/grocery','/library','/cooking','/plan/cook') and not path.startswith('/library/cook/') %}<button type="button" class="round quiet" aria-label="Quick add" aria-haspopup="dialog" aria-controls="quickMenu" title="Quick add" data-open="quickMenu">{{ icon('plus') }}</button>{% endif %}
         {% if not workspace %}
+        {% if path not in ('/ideas','/calendar','/pantry','/plan/grocery','/library','/cooking','/plan/cook') and not path.startswith('/library/cook/') %}<button type="button" class="round quiet" aria-label="Quick add" aria-haspopup="dialog" aria-controls="quickMenu" title="Quick add" data-open="quickMenu">{{ icon('plus') }}</button>{% endif %}
         {% if trial_mode %}<a href="/register" class="small-save">Save kitchen</a>{% endif %}
-        <button class="avatar round" type="button" data-open="accountSheet" aria-haspopup="dialog" aria-controls="accountSheet" title="Your kitchen">{{ icon('user-round') if trial_mode else current_user.name[:1]|upper }}<span class="sr-only"> Your kitchen and settings</span></button>
         {% endif %}
+        <button class="avatar round" type="button" data-open="accountSheet" aria-haspopup="dialog" aria-controls="accountSheet" title="Your kitchen">{{ icon('user-round') if trial_mode else current_user.name[:1]|upper }}<span class="sr-only"> Your kitchen and settings</span></button>
         {% else %}
         <button type="button" aria-label="Dark mode" aria-pressed="false" data-theme-toggle class="round quiet">{{ icon('moon') }}{{ icon('sun') }}</button>
         {% if path == '/login' %}<a class="button small black" href="{{ url_for('register', next=request.args.get('next', '/')) }}">Sign up</a>
@@ -117,8 +112,7 @@
       <div class="ios-grouped-list">
         <button type="button" class="menu-item" data-open="homeServings" aria-haspopup="dialog">{{ icon('users') }}<span>Servings</span><small id="servingsLabel">{{ '%g'|format(prefs.get('default_servings', 2)|float) }}</small></button>
         <button type="button" class="menu-item" data-open="foodPreferences" aria-haspopup="dialog">{{ icon('heart') }}<span>Food preferences</span>{{ icon('chevron-right') }}</button>
-        <button type="button" class="menu-item" data-open="chatSettings" aria-haspopup="dialog" aria-controls="chatSettings">{{ icon('sliders-horizontal') }}<span>Assistant</span><small id="engineLabel">{{ (models|selectattr('id','equalto',default_model)|map(attribute='name')|first)|default('Built-in') }}</small></button>
-        <button type="button" class="menu-item" data-open="accountSheet" aria-haspopup="dialog">{{ icon('user-round') }}<span>Account</span>{{ icon('chevron-right') }}</button>
+        {{ setting('/settings?tab=data', 'Kitchen defaults', 'sliders-horizontal') }}
       </div>
     {% endcall %}
     {% call sheet('homeServings','Servings') %}

@@ -15,6 +15,7 @@ from app.core.document_store import WriteConflict
 from app.core.cookbook_manager import Recipe
 from app.core.model_manager import MAX_INPUT_BYTES
 from app.core.plan_commands import copy_for_plan
+from app.core.quick_suggestions import remember_topics
 from app.core.recipe_choices import asks_for_other_choices, choice_card, is_recipe_discovery, is_saved_recipe, recipe_choices
 from app.core.model_context import (for_provider, draft_for_provider, carry_sources, choose_sources,
                                     style, instructions_for_provider)
@@ -254,7 +255,7 @@ class AssistantWorkspace:
             return {'status': 'done', 'conversation': self.get(turn['thread'])}
         return {'status': turn['status']}
 
-    def _finish_turn(self, request_id, conversation, message, assistant, title):
+    def _finish_turn(self, request_id, conversation, message, assistant, title, selection):
         with file_lock(self.path):
             turns = self._turns()
             turn = turns.get(request_id)
@@ -276,6 +277,7 @@ class AssistantWorkspace:
             write_json(self.path, [conversation, *rows])
             turn['status'] = 'done'
             write_json(self.turns_path, turns)
+            remember_topics(self.agent, conversation['id'], message, selection)
             return conversation
 
     def chat(self, conversation_id, message, model_id=None, selection=None, proposal_edit=None, request_id=None):
@@ -325,7 +327,7 @@ class AssistantWorkspace:
             assistant, title = self._respond(conversation, message, model_id, selection, proposal_edit)
             for attempt in range(3):
                 try:
-                    return self._finish_turn(request_id, conversation, message, assistant, title)
+                    return self._finish_turn(request_id, conversation, message, assistant, title, selection)
                 except WriteConflict:
                     if attempt == 2:
                         raise

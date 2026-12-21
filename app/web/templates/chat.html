@@ -14,16 +14,24 @@
       <div class="thread-head">
         <button class="round quiet" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
         <h2 id="conversationTitle">New chat</h2>
-        <button class="round quiet" type="button" id="focusChat" aria-label="Full screen" aria-pressed="false" title="Full screen">{{ icon('maximize-2') }}</button>
+        <button class="round quiet" type="button" aria-label="Chat history" data-history aria-haspopup="dialog">{{ icon('history') }}</button>
+        <button class="round quiet" type="button" aria-label="Preferences" data-open="homePreferences" aria-haspopup="dialog">{{ icon('sliders-horizontal') }}</button>
         <button class="round quiet" type="button" data-open="chatMenu" aria-label="Conversation options">{{ icon('ellipsis') }}</button>
       </div>
       <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
     </div>
+    <div class="ask-tools">
+      <button class="home-preferences" type="button" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences">
+        {{ icon('sliders-horizontal') }}<span>Preferences</span>
+      </button>
+      <button class="home-history" type="button" aria-label="Chat history" data-history aria-haspopup="dialog" aria-controls="historySheet">
+        {{ icon('history') }}<span>History</span>
+      </button>
+    </div>
     <div id="quickActions" role="group" aria-label="Quick actions" hidden>
       <div id="quickPicks" aria-live="polite" aria-atomic="true"></div>
-      <button type="button" class="round quiet" id="shuffleActions" title="Shuffle quick actions" aria-label="Shuffle quick actions" aria-controls="quickPicks">{{ icon('shuffle') }}</button>
     </div>
-    <template id="quickChoices">
+    <template id="quickChoices" data-personal-count="{{ quick_personal_count|default(0) }}">
       {% for symbol, label, content in quick_prompts %}
         <button type="button" data-prompt="{{ content }}">{{ icon(symbol) }}<span>{{ label }}</span></button>
       {% endfor %}
@@ -45,13 +53,28 @@
         </div>
         <div class="composer-row">
           <button type="button" data-open="quickMenu" aria-haspopup="dialog" aria-controls="quickMenu" class="round ghost" title="Add a recipe, meal or photo" aria-label="Add a recipe, meal or photo">{{ icon('plus') }}</button>
-          <span class="composer-space"></span>
+          <button type="button" class="model-button" data-open="chatSettings" aria-haspopup="dialog" aria-controls="chatSettings" title="Assistant and kitchen sources">
+            <span class="sr-only">Model </span><span id="engineLabel">{{ (models|selectattr('id','equalto',default_model)|map(attribute='name')|first)|default('Built-in') }}</span>{{ icon('chevron-down') }}
+          </button>
           <button type="button" class="round ghost mic" data-dictate="chatInput" aria-label="Stop dictating" aria-pressed="false">{{ icon('square') }}</button>
-          <button type="button" class="round voice-launch" id="voiceChat" title="Live voice chat" aria-label="Live voice chat" aria-haspopup="dialog">{{ icon('audio-lines') }}</button>
+          <button type="button" class="round voice-launch" id="voiceChat" title="Live voice chat" aria-label="Live voice chat" aria-controls="voiceRoom" aria-expanded="false">{{ icon('audio-lines') }}</button>
           <button type="button" class="round black" id="stopChat" aria-label="Stop waiting" hidden>{{ icon('square') }}</button>
           <button type="submit" class="round primary" id="sendChat" aria-label="Send message" title="Send message">{{ icon('arrow-up') }}</button>
         </div>
       </form>
+      <section id="voiceRoom" class="voice-room" aria-label="Live voice chat" data-phase="idle" hidden>
+        <div class="voice-display">
+          <div class="voice-wave" aria-hidden="true">{% for height in [16,31,52,35,68,94,53,80,100,68,42,73,48,34,20] %}<i style="--wave-height:{{ height }}%"></i>{% endfor %}</div>
+          <p id="voiceStatus" role="status"></p>
+          <p id="voiceHeard" dir="auto" hidden></p>
+        </div>
+        <div class="voice-bar">
+          <button type="button" id="voiceSound" class="round ghost" aria-label="Mute replies" aria-pressed="false">{{ icon('volume-2') }}</button>
+          <button type="button" id="voiceToggle" class="button soft">Pause</button>
+          <button type="button" id="voiceEnd" class="round" aria-label="End voice chat">{{ icon('x') }}</button>
+        </div>
+        <p id="voiceEngine" class="caption"></p>
+      </section>
     </div>
     {% if not current_user.is_authenticated or trial_mode %}
       <p class="guest-note"><a href="/register" class="inline-link">Create an account</a> to keep your work.</p>
@@ -59,12 +82,12 @@
   </div>
 </section>
 {% call sheet('historySheet', 'Your chats') %}
-  <a class="button primary" href="/chat">{{ icon('plus') }} New chat</a>
+  <a class="button primary" href="/chat?new=1">{{ icon('plus') }} New chat</a>
   <nav id="conversationList" class="ios-grouped-list" aria-label="Saved chats"></nav>
 {% endcall %}
 {% call sheet('chatMenu', 'Conversation') %}
   <div class="ios-grouped-list">
-    <button type="button" class="menu-item" data-open="chatSettings" aria-haspopup="dialog">{{ icon('sliders-horizontal') }}<span>Assistant</span>{{ icon('chevron-right') }}</button>
+    <button class="menu-item" type="button" id="focusChat" aria-pressed="false">{{ icon('maximize-2') }}<span>Full screen</span></button>
     <button type="button" class="menu-item" id="renameChat">{{ icon('pen-line') }} Rename</button>
     <label class="menu-item check"><input type="checkbox" id="advancedChat"><span>Edit draft JSON</span></label>
     <button type="button" class="menu-item" id="exportChat">{{ icon('download') }} Export conversation</button>
@@ -109,29 +132,13 @@
     <a class="text-action center small" href="/settings?tab={{ 'models' if models else 'connections' }}">{{ 'Assistant settings' if models else 'Connect an AI provider' }} {{ icon('chevron-right') }}</a>
   </div>
 {% endcall %}
-{% call sheet('voiceSheet','Live voice chat') %}
-  <div class="voice-room stack" id="voiceRoom" data-phase="ready">
-    <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="stack tight">
-      <p id="voiceStatus" role="status">Start when you’re ready.</p>
-      <p id="voiceHeard" hidden></p>
-      <p id="voiceReply" hidden></p>
-    </div>
-    <p id="voiceHelp" class="muted">Your browser may share audio and replies with its speech service. Pause to send a message. Say “stop listening” to end.</p>
-    <p id="voiceEngine" class="caption"></p>
-    <div class="voice-controls">
-      <button type="button" id="voiceToggle" class="button primary">Start listening</button>
-      <button type="button" id="voiceEnd" class="button soft" data-close>Back to chat</button>
-    </div>
-  </div>
-{% endcall %}
 {% include 'receipt.html' %}
 {% endblock %}
 {% block ask_tools %}
   <details class="fold" id="chatSuggestions">
     <summary>Suggestions {{ icon('chevron-down') }}</summary>
     <div class="ios-grouped-list">
-      {% for symbol, label, content in [('shuffle','Surprise me','Surprise me with a recipe I can make today.'),('carrot','Use what I have','What can I make with what I have?'),('calendar-days','Plan a few days','Plan three dinners starting today.'),('glass-water','Make a drink','Suggest a refreshing drink for one.')] %}
+      {% for symbol, label, content in [('utensils','Surprise me','Surprise me with a recipe I can make today.'),('carrot','Use what I have','What can I make with what I have?'),('calendar-days','Plan a few days','Plan three dinners starting today.'),('glass-water','Make a drink','Suggest a refreshing drink for one.')] %}
         <button class="menu-item" type="button" data-prompt="{{ content }}" {% if symbol == 'carrot' %}data-ingredients{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span>{{ icon('arrow-up-right') }}</button>
       {% endfor %}
     </div>

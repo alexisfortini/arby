@@ -1,21 +1,6 @@
 /* Synthetic browser speech. No microphone, voice service or model keys required. */
 require('./flow.cjs')('Style, voice turns, private drafts and saved preferences',async({assert,page,q,visit,nav,button,shot})=>{
-  await page.addInitScript(()=>{
-    window.voiceTest = {started:0,stopped:0,played:[],canceled:0};
-    const state=window.voiceTest;
-    Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class {
-      start(){state.started++;state.active=this;this.onstart()}
-      stop(){this.onend()}
-      abort(){state.stopped++;this.onerror({error:'aborted'});this.onend()}
-    }})
-    Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:class {
-      constructor(text){this.text=text}
-    }})
-    Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
-      speak(u){state.played.push(u);state.speaking=u},
-      cancel(){state.canceled++;state.speaking?.onend();state.speaking=null}
-    }})
-  })
+  const say=await require('./mock-speech.cjs')(page)
   await visit('/settings?tab=models')
   await q('#assistantTone').selectOption('coach')
   assert.match(await q('#styleSample').textContent(),/starch/)
@@ -40,21 +25,52 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
     assert.equal(await q('#voiceChat').isVisible(),false)
     await q('#chatComposer [data-open=quickMenu]').click()
     await q('#quickMenu [data-voice-chat]').click()
-    await q('#voiceSheet[open]').waitFor()
+    await q('#voiceRoom').waitFor()
+    assert.equal(await q('dialog[open]').count(),0)
   }
+  const phase=value=>q('#voiceRoom:not([hidden])[data-phase="'+value+'"]').waitFor()
   assert.ok(await q('#voiceChat').isVisible())
+  await q('#voiceChat').click()
+  await phase('listening')
+  assert.equal(await page.evaluate(()=>voiceTest.started),1)
+  assert.equal(await q('dialog[open]').count(),0)
+  assert.equal(await q('#chatComposer').isVisible(),false)
+  const viewport=page.viewportSize()
+  for (const size of [{width:568,height:320},{width:320,height:568}]) {
+    await page.setViewportSize(size)
+    await shot('voice-'+size.width)
+    assert.equal(await q('#chatComposer').isVisible(),false)
+    const end=await q('#voiceEnd').boundingBox()
+    assert.ok(end.x+end.width<=size.width && end.y+end.height<=size.height)
+  }
+  await page.setViewportSize(viewport)
+  await button('Pause').click()
+  await phase('paused')
+  await button('Resume').click()
+  await phase('listening')
+  await q('#voiceSound').click()
+  assert.equal(await q('#voiceSound').getAttribute('aria-pressed'),'true')
+  await q('#voiceSound').click()
+  await page.evaluate(()=>{
+    const part=[{transcript:'do not send this partial'}]
+    part.isFinal=false
+    voiceTest.active.onresult({results:[part]})
+    voiceTest.stale=voiceTest.active
+  })
+  assert.equal(await q('#voiceHeard').innerText(),'do not send this partial')
+  await q('#voiceEnd').click()
+  await page.evaluate(()=>voiceTest.stale.onend())
+  assert.equal(await q('#chatMessages article').count(),0)
+  await q('#voiceChat').click()
+  await phase('listening')
+  await q('.ios-navbar .avatar').click()
+  await q('#voiceRoom').waitFor({state:'hidden'})
+  await q('#accountSheet [data-close]').click()
   await q('#chatInput').fill('Unsent typed idea')
   await voiceWithDraft()
   await shot('live-voice')
-  assert.equal(await page.evaluate(()=>voiceTest.started),0)
-  const phase=value=>q('#voiceSheet[open] [data-phase="'+value+'"]').waitFor()
-  const say=text=>page.evaluate(text=>{
-    const row=[{transcript:text}]
-    row.isFinal=true
-    voiceTest.active.onresult({results:[row]})
-  },text)
-  await q('#voiceToggle').click()
   await phase('listening')
+  await say('Plan three')
   await say('Plan three dinners')
   await phase('speaking')
   assert.ok(await page.evaluate(()=>voiceTest.speaking.text.length>0))
@@ -62,12 +78,32 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   await button('Interrupt').click()
   await phase('listening')
   assert.equal(await page.evaluate(()=>voiceTest.canceled),1)
+  // Simulate a long model answer while leaving the server's real draft intact.
+  const long='Here is the next step. Stir the sauce slowly over medium heat, then fold in the pasta. '.repeat(4).trim()
+  await page.evaluate(content=>{
+    const send=window.fetch
+    window.fetch=async(path,options)=>{
+      const response=await send(path,options)
+      if(!String(path).endsWith('/messages')) return response
+      window.fetch=send
+      const json=await response.json()
+      json.messages.at(-1).content=content
+      return new Response(JSON.stringify(json),{headers:response.headers})
+    }
+  },long)
   await say('Skip the second one')
   await phase('speaking')
-  await page.evaluate(()=>voiceTest.speaking.onend())
+  const chunks=await page.evaluate(()=>{
+    const started=voiceTest.started
+    voiceTest.finishReply()
+    if (started!==voiceTest.started) throw Error('Mic restarted during playback')
+    return voiceTest.played.slice(1).map(voice=>voice.text)
+  })
+  assert.ok(chunks.length>1 && chunks.every(part=>part.length<=145))
+  assert.ok(chunks.join(' ').startsWith(long))
   await phase('listening')
   await say('stop listening')
-  await q('#voiceSheet').waitFor({state:'hidden'})
+  await q('#voiceRoom').waitFor({state:'hidden'})
   assert.equal(await q('#chatInput').inputValue(),'Unsent typed idea')
   assert.equal(await q('.chat-message[data-role=user]').count(),2)
   assert.ok(!(await q('#chatMessages').innerText()).includes('Unsent typed idea'))
@@ -87,7 +123,6 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   await scale.click()
   await scale.waitFor({state:'hidden'})
   await voiceWithDraft()
-  await q('#voiceToggle').click()
   await phase('listening')
   await page.evaluate(()=>voiceTest.active.onerror({error:'not-allowed'}))
   await phase('paused')
@@ -109,8 +144,7 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   await q('#voiceChat').waitFor()
   assert.equal(await q('#stopChat').isVisible(),false)
   // Simulated option to check the transfer UI. No credential and no AI call.
-  await button('Preferences').click()
-  await q('#homePreferences [data-open=chatSettings]').click()
+  await q('#chatComposer [data-open=chatSettings]').click()
   await q('#chatModel').evaluate(menu => menu.add(new Option('Another provider','test-connection')))
   await q('#chatModel').selectOption('test-connection')
   assert.equal(await q('[data-context]:checked').count(),1)
@@ -135,10 +169,16 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   await q('#threadTransfer').waitFor()
   assert.ok(!await q('[data-context=pantry]').isVisible())
   await shot('assistant-sources-compact')
-  assert.ok(!await q('#voiceSheet').isVisible())
+  assert.ok(!await q('#voiceRoom').isVisible())
   await q('#freshThread').click()
   assert.equal(await q('#chatModel').inputValue(),'test-connection')
   assert.equal(await q('.chat-message').count(),0)
   await visit('/settings?tab=data')
   assert.equal(await q('#foodPreferences').inputValue(),'I like garlic on toast.')
+  await visit('/?noSpeech=1')
+  await q('#voiceChat').click()
+  await phase('unavailable')
+  assert.equal(await q('dialog[open]').count(),0)
+  await button('Type instead').click()
+  assert.equal(await q('#chatInput').evaluate(e=>e===document.activeElement),true)
 })

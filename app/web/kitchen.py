@@ -13,6 +13,7 @@ from flask_login import current_user, login_required
 from app.core.capture import pantry_items, pantry_item
 from app.core.cookbook_manager import Recipe
 from app.core.inspiration import starter
+from app.core.quick_suggestions import QUICK_PROMPTS, ranked_prompts
 from app.core.storage import read_json, write_json
 
 
@@ -52,42 +53,23 @@ CHEF_GREETINGS = (
     ('Your kitchen,', 'your rules.'),
 )
 
-QUICK_PROMPTS = (
-    ('timer', 'Dinner in 20', 'Give me three dinner ideas I can make in 20 minutes.'),
-    ('refrigerator', 'Use leftovers', 'What can I make with these leftovers? '),
-    ('cooking-pot', 'One pot', 'Suggest three dinners I can make in one pot.'),
-    ('shuffle', 'Surprise me', 'Surprise me with a recipe I can make today.'),
-    ('book-heart', 'My recipes', 'What can I make from my saved recipes?'),
-    ('timer', '15 minutes', 'What can I make in 15 minutes?'),
-    ('egg', 'Breakfast', 'What can I make for breakfast?'),
-    ('sandwich', 'Quick lunch', 'What can I make for lunch in 20 minutes?'),
-    ('soup', 'Dinner ideas', 'What should I make for dinner tonight?'),
-    ('utensils', 'Dinner for 2', 'Suggest a dinner for two.'),
-    ('leaf', 'Meatless', 'Suggest a vegetarian dinner.'),
-    ('cookie', 'Snack ideas', 'Suggest a quick snack to share.'),
-    ('cake-slice', 'Dessert', 'What can I make for dessert?'),
-    ('calendar-days', 'Plan dinners', 'Plan three dinners starting today.'),
-    ('calendar-range', 'Plan lunches', 'Plan five lunches starting tomorrow.'),
-    ('glass-water', 'Cool drink', 'Suggest a refreshing drink for one.'),
-    ('coffee', 'Coffee break', 'Suggest an iced coffee drink for one.'),
-    ('milk', 'Smoothie', 'Suggest a fruit smoothie for breakfast.'),
-    ('citrus', 'Mocktail', 'Suggest a citrus mocktail for two.'),
-)
-
 
 def home(agent=None):
     current_day = today()
     models, engine, next_meal, has_pantry = [], 'builtin', None, False
+    prompts, personal_count = QUICK_PROMPTS, 0
     if agent:
         models = engine_options(agent.model_manager)
         engine = agent.model_manager.choose()
         upcoming = agent.calendar_manager.get_upcoming_meals(current_day, days_ahead=1)
         next_meal = next((meal for meal in upcoming if not meal['completed']), None)
-        context = read_json(agent.pref_file, {}).get('data_context', {})
+        prefs = read_json(agent.pref_file, {})
+        prompts, personal_count = ranked_prompts(agent, prefs)
+        context = prefs.get('data_context', {})
         if context.get('use_inventory', True):
             has_pantry = any(row.get('quantity', 1) for row in agent.inventory_manager.load_inventory())
     return render_template('chat.html', models=models, default_model=engine, has_pantry=has_pantry,
-                           greetings=CHEF_GREETINGS, quick_prompts=QUICK_PROMPTS,
+                           greetings=CHEF_GREETINGS, quick_prompts=prompts, quick_personal_count=personal_count,
                            next_meal=next_meal, today_iso=current_day.isoformat())
 
 

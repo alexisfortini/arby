@@ -5,35 +5,41 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
   for (const [width,height] of [[320,568],[393,667],[390,844],[568,320],[1366,768]]){
     await page.setViewportSize({width,height})
     const box=await page.evaluate(()=>{
-      const rect=s=>document.querySelector(s).getBoundingClientRect()
+      const rect=s=>[...document.querySelectorAll(s)].find(el=>el.getClientRects().length)?.getBoundingClientRect()
       const field=rect('#chatInput'), composer=rect('#chatComposer'), bar=rect('.ios-tab-bar')
       const voice=rect('#voiceChat'), add=rect('#chatComposer [data-open=quickMenu]'), picks=rect('#quickActions')
+      const prefs=rect('.home-preferences'), history=rect('[data-history]'), model=rect('#chatComposer [data-open=chatSettings]')
+      const header=[...document.querySelectorAll('.ios-navbar a,.ios-navbar button')].filter(el=>el.getClientRects().length)
       return {width:composer.width,height:composer.height,field:field.height,
-        fits:[voice,add].every(r=>r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
-        aboveTabBar:composer.bottom<=(bar.height?bar.top:innerHeight)+1,
+        simpleHeader:header.length===2 && header[0].matches('.brand') && header[1].matches('.avatar[data-open=accountSheet]'),
+        fits:[voice,add,prefs,history,model].every(r=>r && r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
+        prefsAbove:prefs?.bottom<=picks.top+1 && prefs.top>=0,
+        aboveTabBar:composer.bottom<=(bar?.height?bar.top:innerHeight)+1,
         actionsAbove:picks.bottom<=composer.top+1 && picks.top>=0 && picks.height>0,
         writable:document.elementFromPoint(field.left+10,field.bottom-10)?.id==='chatInput'}
     })
-    assert.ok(box.fits && box.aboveTabBar && box.writable && box.actionsAbove,JSON.stringify({width,...box}))
+    assert.ok(box.simpleHeader && box.fits && box.prefsAbove && box.aboveTabBar && box.writable && box.actionsAbove,JSON.stringify({width,...box}))
     if(height>500){
       assert.ok(box.width>=Math.min(620,width-52),JSON.stringify(box))
       assert.ok(box.height>=108 && box.height<=height*.32 && box.field>=42,JSON.stringify(box))
     }
     if(width===390)await shot('home-composer')
-    await button('Preferences').click()
-    const model=q('#homePreferences [data-open=chatSettings]')
-    await model.waitFor()
-    const fits=await model.evaluate(async row=>{
-      await Promise.all(row.closest('dialog').getAnimations().map(anim=>anim.finished))
+    const model=q('#chatComposer [data-open=chatSettings]')
+    const fits=await model.evaluate(row=>{
       const label=row.querySelector('#engineLabel'),saved=label.textContent
       label.textContent='Gemini 4 Hydrogen Preview Extended Name'
       const box=row.getBoundingClientRect()
-      const ok=box.width>=44 && box.left>=0 && box.right<=innerWidth+1 && row.scrollWidth<=row.clientWidth+1
+      const controls=row.closest('#chatComposer')
+      const add=controls.querySelector('[data-open=quickMenu]').getBoundingClientRect()
+      const voice=controls.querySelector('#voiceChat').getBoundingClientRect()
+      const ok=label.getBoundingClientRect().width>0 && box.width>=44 && box.left>=add.right-1 &&
+        box.right<=voice.left+1 && voice.right<=innerWidth+1 && row.scrollWidth<=row.clientWidth+1
       label.textContent=saved
       return ok
     })
-    assert.ok(fits,'Assistant row overflow at '+width+'px')
-    await q('#homePreferences').getByRole('button',{name:'Close',exact:true}).click()
+    assert.ok(fits,'Composer model picker overflow at '+width+'px')
+    await model.click()
+    await q('#chatSettings').getByRole('button',{name:'Close',exact:true}).click()
   }
   await page.setViewportSize({width:390,height:844})
   const input=q('#chatInput')

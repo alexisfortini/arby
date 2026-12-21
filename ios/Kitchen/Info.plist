@@ -47,7 +47,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dictate a recipe or ask Arby a cooking question when you tap the microphone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Turn a spoken recipe, list or question into editable text when you request dictation.</string>
+	<string>Dictation turns speech into editable text. Live voice sends your words to the chat after a pause.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose an image to attach to a recipe or send for an optional scan.</string>
 </dict>

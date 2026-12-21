@@ -10,6 +10,7 @@
 }
 .ask-page .arby-content{padding-block:0;--size:760px}
 .ask-page .ios-navbar{background:var(--bg)}
+.ask-page .avatar.round{background:var(--apricot)}
 .ask-page .ios-tab-bar{border-color:var(--ask-rule)}
 .chat-flow{width:100%;margin-inline:auto}
 .ask-page:not(.chatting) :is(.arby-content,#chatWorkspace,.chat-flow){
@@ -48,7 +49,14 @@
 .composer-suggestion kbd{font:inherit;font-weight:560;border:var(--hair);border-radius:7px;padding:1px 6px}
 #chatWorkspace:not(.editing) #collapseComposer{display:none}
 .composer-row{display:flex;align-items:center;gap:8px}
-.composer-space{flex:1}
+.model-button{
+  display:flex;align-items:center;gap:5px;min-height:44px;min-width:0;margin-right:auto;padding-inline:5px;
+  color:var(--muted);font:500 .9rem/1.25 var(--ui);letter-spacing:-.015em;border-radius:12px
+}
+#engineLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-button svg{width:14px;height:14px}
+@media(hover:hover){.model-button:hover{color:var(--text)}}
+@media(max-width:365px){.model-button{font-size:.8125rem;gap:3px;padding-inline:1px}}
 .composer-row .round[data-open]{background:color-mix(in srgb,var(--text) 7%,transparent)}
 .composer-row :is(.voice-launch,.primary){color:#1c120f;background:var(--ask-action)}
 .composer-row .round svg{width:23px;height:23px}
@@ -66,16 +74,31 @@
   border-radius:14px;font:500 clamp(.8125rem,3.6vw,.94rem)/1.2 var(--ui);text-align:center;text-wrap:balance
 }
 #quickPicks svg{height:17px;width:17px;color:var(--tomato-ink)}
-#shuffleActions{color:var(--muted);margin-right:-10px}
-#shuffleActions svg{height:18px;width:18px}
+.ask-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}
+.ask-tools button{
+  display:flex;align-items:center;gap:7px;padding:0 3px;min-height:44px;
+  font:500 .9rem/1.15 var(--ui);color:var(--muted);letter-spacing:-.015em
+}
+.ask-tools .home-preferences{color:var(--text)}
+.ask-tools svg{width:17px;height:17px}
+@media(min-width:901px){
+  .ask-page.has-nav:not(.chat-focus){--bar:72px;padding-bottom:var(--bar)}
+  .ask-page:not(.chat-focus) .ios-tab-bar{
+    display:flex;position:fixed;z-index:35;inset:auto 0 0;align-items:center;justify-content:center;
+    gap:16px;height:var(--bar);border-top:1px solid var(--ask-rule);background:var(--bg)
+  }
+  .ask-page .ios-tab-bar a{display:flex;align-items:center;gap:7px;min-height:44px;padding-inline:14px;color:var(--muted);font:500 .94rem var(--ui)}
+  .ask-page .ios-tab-bar a:is([aria-current],:hover){color:var(--tomato-ink)}
+}
 @media(hover:hover){
-  #quickPicks button:hover,#shuffleActions:hover,.composer-suggestion:hover{background:var(--ask-field);color:var(--tomato-ink)}
+  .ask-tools button:hover{color:var(--tomato-ink)}
+  #quickPicks button:hover,.composer-suggestion:hover{background:var(--ask-field);color:var(--tomato-ink)}
   .composer-row :is(.voice-launch,.primary,[data-open]):hover{filter:brightness(.92)}
 }
 @media(max-width:900px){
   .ask-page{--gutter:clamp(18px,5.5vw,25px)}
   .ask-page:not(.chatting) .chat-flow{padding-bottom:18px}
-  .ask-intro{padding-block:18px 34px}
+  .ask-intro{padding-block:16px 22px}
 }
 @media(max-width:620px){
   #quickPicks>:nth-child(n+3){display:none}
@@ -92,7 +115,7 @@
 #chatSuggestions{margin-top:10px}
 #chatSuggestions summary{min-height:44px}
 #chatStatus:not(:empty){padding:10px 4px}
-.chatting .ask-intro,.chatting #quickActions,.chatting .guest-note,.editing :is(.ask-intro,#quickActions,.guest-note){display:none}
+:is(.chatting,.editing) :is(.ask-intro,.ask-tools,#quickActions,.guest-note){display:none}
 .ask-page #toastContainer{position:absolute;bottom:calc(100% + 6px);top:auto;padding:0}
 .ask-page #toastContainer .rb-toast{max-width:min(100%,500px);overflow-wrap:anywhere}
 .ask-page:not(.chatting) .editing #toastContainer{position:static}
@@ -271,8 +294,9 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .ask-page:not(.chatting) #chatWorkspace:not(.editing) .composer{flex-direction:row;align-items:center}
   .ask-page:not(.chatting) #chatWorkspace:not(.editing) textarea{height:44px;margin:0}
   #quickActions{margin-bottom:4px}
-  .ask-intro h1{font-size:1.12rem}
-  #quoteCredit{font-size:.8rem}
+  .ask-tools{margin:0}
+  .ask-intro{display:none}
+  .ask-page:not(.chatting) .chat-flow{justify-content:center}
 }
 .ask-page.keyboard:not(.chatting){min-height:var(--viewport,100dvh)}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing .chat-flow{padding-block:12px}
@@ -293,35 +317,69 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .chatting .composer-dock{padding:5px 0}
   .chatting .composer{flex-direction:row;gap:9px;align-items:center;padding:5px 9px}
   .chatting .composer textarea#chatInput{min-height:42px;padding-top:9px;margin:0;flex:1;min-width:0}
-  .chatting .composer-space{display:none}
+  .chatting .model-button{font-size:.8125rem}
   .chatting .composer-row{gap:4px;flex-shrink:0;max-width:55%}
   .chatting .ingredient-prompt:not([hidden]){margin:0;max-width:26%}
 }
 .chatting.keyboard .composer textarea#chatInput{max-height:min(26vh,calc(var(--viewport,100dvh) * .33))}
 
-.voice-room{text-align:center;overflow-wrap:anywhere}
-.voice-room .stack{gap:8px}
-.voice-room #voiceStatus{font:550 clamp(1.35rem,5.4vw,1.75rem)/1.2 var(--display);text-wrap:balance;letter-spacing:-.03em}
-.voice-room #voiceHelp,.voice-room #voiceReply{font-size:.97rem;line-height:1.5;text-wrap:pretty}
-.voice-room #voiceHeard,.voice-room #voiceReply{overflow:auto;max-height:17vh}
-.voice-room #voiceHeard{color:var(--muted);font-size:.95rem}
-.voice-room #voiceEngine:empty{display:none}
-.voice-controls{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
-.voice-controls button{flex:1 0 auto}
-.voice-wave{display:flex;align-items:center;justify-content:center;gap:5px;margin:4px auto;width:92px;height:92px;border-radius:50%;color:var(--pine);background:var(--tint)}
-.voice-wave i{display:block;height:17px;width:5px;background:currentColor;border-radius:10px}
-.voice-wave i:nth-child(2){height:33px;animation-delay:-.36s}
-.voice-wave i:nth-child(3){height:48px;animation-delay:-.18s}
-.voice-wave i:nth-child(4){height:27px;animation-delay:-.42s}
-.voice-wave i:nth-child(5){animation-delay:-.25s}
-[data-phase=listening] .voice-wave{color:var(--tomato-ink);background:var(--apricot)}
-@media(prefers-reduced-motion:no-preference){
-  [data-phase=waiting] .voice-wave{animation:voice-wait 1s ease-in-out infinite alternate}
-  :is([data-phase=listening],[data-phase=speaking]) .voice-wave i{animation-name:voice-pulse;animation-duration:.56s;animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate}
+/* Voice replaces the composer in place. Keep transcripts and kitchen actions in the thread. */
+.voicing :is(.ask-intro,.ask-tools,#quickActions,.guest-note,#chatComposer,#chatStatus){display:none}
+.ask-page:not(.chatting) .voicing :is(.composer-dock,.voice-room,.voice-display){
+  display:flex;flex:1;flex-direction:column;justify-content:center
 }
-@keyframes voice-pulse{to{transform:scaleY(.38)}}
-@keyframes voice-wait{to{transform:scale(.9)}}
+.voice-room{text-align:center;font-family:var(--ui);overflow-wrap:anywhere}
+.voice-display{padding:12px 0 24px}
+.voice-wave{
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  height:clamp(68px,12svh,114px);margin:0 auto 28px;color:var(--ask-action)
+}
+.voice-wave i{width:6px;height:var(--wave-height);background:currentColor;border-radius:8px;transform:scaleY(.36)}
+.voice-wave i:nth-child(3n){animation-delay:-.24s}
+.voice-wave i:nth-child(4n+1){animation-delay:-.42s}
+.voice-wave i:nth-child(5n){animation-delay:-.64s}
+[data-phase=paused] .voice-wave,[data-phase=unavailable] .voice-wave{color:var(--muted)}
+[data-phase=waiting] .voice-wave i{transform:scaleY(.2)}
+#voiceStatus{font:600 clamp(1.375rem,6vw,1.8rem)/1.22 var(--ui);letter-spacing:-.035em;text-wrap:balance}
+#voiceHeard{font-size:1.1rem;line-height:1.4;margin:14px auto 0;color:var(--muted);max-width:40ch;max-height:20svh;overflow:auto}
+#voiceEngine{margin-top:12px;font:400 .8rem/1.35 var(--ui);text-wrap:balance}
+.voice-bar{display:flex;align-items:center;gap:16px;justify-content:center}
+.voice-bar .round{width:52px;height:52px}
+#voiceEnd{background:#b8322c;color:white}
+#voiceToggle{min-height:52px;font:600 1rem var(--ui);min-width:min(42%,172px);background:var(--ask-field)}
+#voiceToggle svg{width:18px;height:18px}
+#voiceSound[aria-pressed=true]{color:var(--tomato-ink);background:var(--apricot)}
+.chatting .voicing .voice-room{background:var(--ask-field);border-radius:22px;padding:12px 14px}
+.chatting .voice-display{display:flex;align-items:center;justify-content:center;gap:10px;padding:0 0 10px;flex-wrap:wrap}
+.chatting #voiceStatus{font:550 1rem/1.3 var(--ui);letter-spacing:-.012em}
+.chatting #voiceHeard{width:100%;margin:0;max-height:3.9em;font-size:.95rem}
+.chatting .voice-wave{height:24px;gap:2px;margin:0}
+.chatting .voice-wave i{width:2px}
+.chatting .voice-bar .round,.chatting #voiceToggle{min-height:44px;height:44px}
+.chatting .voice-bar .round{width:44px}
+.chatting :is(#voiceToggle,#voiceSound){background:var(--wash)}
+.chatting #voiceEngine{margin-top:7px}
+@media(prefers-reduced-motion:no-preference){
+  :is([data-phase=listening],[data-phase=speaking]) .voice-wave i{
+    animation-name:voice-pulse;animation-duration:.9s;animation-iteration-count:infinite;animation-direction:alternate
+  }
+  [data-phase=speaking] .voice-wave i{animation-duration:.38s}
+  [data-phase=waiting] .voice-wave{animation:voice-wait .8s ease-in-out infinite alternate}
+}
+@keyframes voice-pulse{0%{transform:scaleY(.2)}55%{transform:scaleY(.74)}75%{transform:scaleY(.43)}100%{transform:scaleY(1)}}
+@keyframes voice-wait{to{opacity:.42}}
 @media(max-height:520px){
   .voice-wave{display:none}
-  #voiceRoom{gap:12px}
+  .voice-display{padding:6px 0 10px}
+  #voiceStatus{font-size:1.05rem}
+  #voiceHeard{max-height:2.5em;font-size:.9rem;margin-top:5px}
+  #voiceEngine{margin-top:6px}
+  .chatting #voiceEngine{display:none}
+  .chatting .voice-display{padding:0}
+  .chatting .voicing .voice-room{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:6px}
+  .chatting .voice-bar{flex-shrink:0;gap:6px}
+}
+@media(max-width:360px){
+  .voice-bar{gap:8px}
+  #voiceToggle{padding-inline:12px}
 }

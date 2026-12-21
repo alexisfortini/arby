@@ -24,7 +24,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   await shot('ask-home');
   const picks=q('#quickPicks > *:visible');
   const prompt=q('#quickPicks [data-prompt]').first();
-  const shuffle=button('Shuffle quick actions');
+  assert.equal(await q('#shuffleActions, #quickActions [data-lucide=shuffle]').count(),0);
   const field=q('#chatInput');
   const collapse=async()=>{
     const close=q('#collapseComposer');
@@ -36,6 +36,18 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   let previous=await picks.allTextContents();
   assert.ok(previous.length>=2);
   assert.equal(await q('#quickPicks > :not([data-prompt])').count(),0);
+  // Only a deliberate new chat should replace these suggestions.
+  for(let i=0;i<6;i++){
+    await button('Chat history').click();
+    await q('#historySheet').getByRole('link',{name:'New chat',exact:true}).click();
+    await q('#historySheet').waitFor({state:'hidden'});
+    await q('#quickActions').waitFor();
+    const current=await picks.allTextContents();
+    assert.ok(current.length>=2 && current.every(label=>!previous.includes(label)));
+    assert.equal(new Set(current).size,current.length);
+    assert.equal(await field.inputValue(),'');
+    previous=current;
+  }
   const firstPrompt=await prompt.getAttribute('data-prompt');
   await prompt.click();
   assert.equal(await field.inputValue(),firstPrompt);
@@ -44,26 +56,22 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   const draft='I already have two lemons.';
   await field.fill(draft);
   await collapse();
-  for(let i=0;i<6;i++){
-    await shuffle.click();
-    const current=await picks.allTextContents();
-    assert.ok(current.every(label=>!previous.includes(label)));
-    assert.equal(await field.inputValue(),draft);
-    previous=current;
-  }
+  assert.deepEqual(await picks.allTextContents(),previous);
+  assert.equal(await field.inputValue(),draft);
   await prompt.click();
   await collapse();
-  await shuffle.click();
-  await prompt.click();
-  assert.equal(await field.inputValue(),await prompt.getAttribute('data-prompt')+'\n'+draft);
+  const alternate=picks.nth(1);
+  const combined=await alternate.getAttribute('data-prompt')+'\n'+draft;
+  await alternate.click();
+  assert.equal(await field.inputValue(),combined);
   assert.equal(sends,0);
   await collapse();
   previous=await picks.allTextContents();
-  await visit('/');
+  await page.reload();
   await q('#quickActions').waitFor();
   const refreshed=await picks.allTextContents();
-  assert.ok(refreshed.length>=2 && refreshed.every(label=>!previous.includes(label)));
-  assert.ok((await field.inputValue()).endsWith(draft));
+  assert.deepEqual(refreshed,previous);
+  assert.equal(await field.inputValue(),combined);
   await q('#chatInput').fill('What can I make tonight?');
   await button('Send message').click();
   const shortlist = q('.saved-options');
@@ -87,4 +95,30 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   await nav(() => chosen.press('Enter'));
   assert.match(page.url(), /\/library\/view\//);
   assert.match(await q('main').innerText(), /Boil the noodles/);
+
+  // A completed turn should inform the next chat without exposing raw messages.
+  await visit('/');
+  await q('#chatWorkspace[data-ready=true]').waitFor();
+  assert.equal(await q('#chatModel').inputValue(),'builtin');
+  const ideas=[];
+  for (const fruit of ['strawberry','mango']) {
+    await field.fill('Make me a '+fruit+' smoothie');
+    await button('Send message').click();
+    await q('.chat-message[data-role=assistant]').waitFor();
+    assert.ok(await q('.thread-head [data-history]').isVisible());
+    assert.ok(await q('#chatComposer #engineLabel').isVisible());
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/quick-suggestions'),
+      q('#newChat').click()
+    ]);
+    const ranked=await response.json();
+    assert.equal(ranked.labels[0],'Smoothie');
+    assert.ok(ranked.personal_count>=1);
+    assert.doesNotMatch(JSON.stringify(ranked),/Make me a (strawberry|mango) smoothie/i);
+    await q('#quickActions').waitFor();
+    assert.equal(await q('.chat-message').count(),0);
+    ideas.push(...await picks.allTextContents());
+  }
+  // An idea that was just visible may be skipped for one rotation.
+  assert.ok(ideas.includes('Smoothie'),JSON.stringify(ideas));
 });
