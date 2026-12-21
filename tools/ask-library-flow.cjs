@@ -18,6 +18,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   });
   assert.ok(await withinViewport('#chatComposer'), 'The composer must fit within the available width');
   assert.ok(await q('#heroQuote').isVisible());
+  assert.ok(await q('.chef-citrus').isVisible());
   assert.equal(await q('main .saved-option, .ask-library').count(), 0);
   assert.equal(await q('main img').count(), 0);
   await shot('ask-home');
@@ -25,14 +26,24 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   const prompt=q('#quickPicks [data-prompt]').first();
   const shuffle=button('Shuffle quick actions');
   const field=q('#chatInput');
+  const collapse=async()=>{
+    const close=q('#collapseComposer');
+    if(await close.isVisible())await close.click();
+    await q('#quickActions').waitFor();
+  };
   let sends=0;
   page.on('request',r=>{if(r.method()==='POST' && r.url().endsWith('/messages'))sends++});
   let previous=await picks.allTextContents();
   assert.ok(previous.length>=2);
+  assert.equal(await q('#quickPicks > :not([data-prompt])').count(),0);
+  const firstPrompt=await prompt.getAttribute('data-prompt');
   await prompt.click();
-  assert.equal(await field.inputValue(),await prompt.getAttribute('data-prompt'));
+  assert.equal(await field.inputValue(),firstPrompt);
+  assert.ok(await q('#sendChat').isVisible());
+  assert.equal(await q('#voiceChat').isVisible(),false);
   const draft='I already have two lemons.';
   await field.fill(draft);
+  await collapse();
   for(let i=0;i<6;i++){
     await shuffle.click();
     const current=await picks.allTextContents();
@@ -41,13 +52,17 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
     previous=current;
   }
   await prompt.click();
+  await collapse();
   await shuffle.click();
   await prompt.click();
   assert.equal(await field.inputValue(),await prompt.getAttribute('data-prompt')+'\n'+draft);
   assert.equal(sends,0);
+  await collapse();
   previous=await picks.allTextContents();
   await visit('/');
-  assert.ok((await picks.allTextContents()).every(label=>!previous.includes(label)));
+  await q('#quickActions').waitFor();
+  const refreshed=await picks.allTextContents();
+  assert.ok(refreshed.length>=2 && refreshed.every(label=>!previous.includes(label)));
   assert.ok((await field.inputValue()).endsWith(draft));
   await q('#chatInput').fill('What can I make tonight?');
   await button('Send message').click();

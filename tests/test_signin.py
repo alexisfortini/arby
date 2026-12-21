@@ -99,9 +99,35 @@ class SignInTests(unittest.TestCase):
         self.assertNotIn(b'href="/ideas" aria-label="Preferences"', response.data)
         self.assertIn(b'aria-label="Quick actions"', response.data)
         self.assertIn(b'id="chatComposer"', response.data)
+        self.assertIn(b'class="chef-citrus"', response.data)
+        self.assertNotIn(b'id="resumeChat"', response.data)
+        self.assertNotIn(b'class="model-button"', response.data)
+        self.assertFalse(any('conversations' in path for path in self.loads))
         self.assertNotIn(b'Hello, Chef.', response.data)
         self.assertLessEqual(sum(self.loads.values()), 15, dict(self.loads))
         self.assertEqual(self.loads['users/session-fixture/model_config.json'], 1)
+
+    def test_home_servings_only_patches_the_two_personal_defaults(self):
+        self.login()
+        path = 'users/session-fixture/preferences.json'
+        before = {'long_term_preferences': 'Ginger', 'household_size': 3,
+                  'data_context': {'use_inventory': False}}
+        self.docs[path] = (1, json.dumps(before))
+        self.client.get('/', base_url='https://localhost')
+        with self.client.session_transaction() as saved:
+            token = saved['csrf_token']
+
+        def save(payload):
+            return self.client.post('/settings/kitchen', json=payload,
+                                    headers={'X-CSRF-Token': token}, base_url='https://localhost')
+
+        changes = {'default_servings': 1.25, 'scale_suggestions': True}
+        for invalid in ({'default_servings': True}, {'default_servings': 0}, {'default_servings': 101},
+                        {'default_servings': 1.3}, {'scale_suggestions': 'no'}, {'household_size': 9}):
+            self.assertEqual(save({**changes, **invalid}).status_code, 400)
+        self.assertEqual(json.loads(self.docs[path][1]), before)
+        self.assertEqual(save(changes).get_json(), changes)
+        self.assertEqual(json.loads(self.docs[path][1]), {**before, **changes})
 
     def test_remember_and_session_cookies_expire_in_90_days(self):
         self.login()

@@ -24,8 +24,10 @@
     {% endif %}
   {% endfor %}
   <div class="ios-grouped-list">
+    {% if not workspace %}
     {{ setting('/settings?tab=data', 'Servings & kitchen sources', 'sliders-horizontal') }}
     {{ setting('/settings?tab=models', 'Assistant', 'sparkles') }}
+    {% endif %}
     {{ setting('/pantry', 'Pantry', 'carrot') }}
   </div>
 </div>

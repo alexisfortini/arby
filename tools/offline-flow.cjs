@@ -2,18 +2,44 @@
 require('./flow.cjs')('Speech permission, temporary drafts and offline privacy',async({assert,page,q,visit,button,context,shot})=>{
   assert.equal(await q('[data-phone]:not([hidden])').count(),0)
   await page.evaluate(async()=>{
+    let count=0
     window.SpeechRecognition=class {
-      start(){this.onstart();this.onresult({results:[[{transcript:'Add a lemonade tomorrow at noon'}]]});this.onend()}
+      start(){
+        this.onstart()
+        if(++count===1){
+          this.onresult({results:[[{transcript:'Add a lemonade tomorrow at noon'}]]})
+          this.onend()
+        }
+      }
       abort(){this.onend()} stop(){this.onend()}
     }
   })
-  await button('Dictate a message').click()
+  const dictate=async()=>{
+    await q('#chatComposer [data-open=quickMenu]').click()
+    await q('#quickMenu').getByRole('button',{name:'Dictate a message'}).click()
+  }
+  await dictate()
   await q('#dictationPrivacy[open]').waitFor()
   await shot('speech')
   assert.equal(await q('#chatInput').inputValue(),'')
   await button('Start dictation').click()
   assert.equal(await q('#chatInput').inputValue(),'Add a lemonade tomorrow at noon')
+  assert.equal(await q('#quickMenu').isVisible(),false)
+  assert.equal(await q('#voiceChat').isVisible(),false)
   assert.equal(await q('.proposal').count(),0)
+  // With consent already granted, closing the menu must not stop a new recording.
+  await page.evaluate(()=>{
+    window.menuClosed=new Promise(resolve=>document.querySelector('#quickMenu').addEventListener('close',()=>resolve(),{once:true}))
+  })
+  await dictate()
+  await q('#quickMenu').waitFor({state:'hidden'})
+  await page.evaluate(()=>window.menuClosed)
+  const stop=q('#chatComposer [data-dictate=chatInput]')
+  await stop.waitFor()
+  assert.equal(await stop.getAttribute('aria-pressed'),'true')
+  await stop.click()
+  await stop.waitFor({state:'hidden'})
+  assert.equal(await q('#chatInput').inputValue(),'Add a lemonade tomorrow at noon')
   await button('Send message').click()
   await button('Add to plan').click()
   await button('Undo').waitFor()

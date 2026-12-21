@@ -109,7 +109,6 @@
     $('engineLabel').textContent = label;
     $('threadTransfer').hidden = !transferring();
     $('threadLabel').textContent = 'Share recent messages and the current draft with '+model.selectedOptions[0].textContent+'.';
-    $('engineLabel').parentNode.setAttribute('aria-label','Assistant settings · '+label);
     const provider=destination()?.dataset.provider || 'Your provider';
     $('engineInfo').textContent = external() ?
       provider+' receives your message, recent chat, draft, style and selected sources.' :
@@ -152,23 +151,45 @@
     updateEngine();
   };
   $('chatSettings').addEventListener('close',()=>$('chooseChatSources').open=false);
+  const desktopHint=matchMedia('(pointer:fine) and (min-width:800px)');
+  const dictation=document.querySelector('#quickMenu [data-dictate="chatInput"]');
+  const voiceShortcut=document.querySelector('#quickMenu [data-voice-chat]');
+  function primaryAction(){
+    const hasText=!!input.value.trim();
+    $('sendChat').hidden=busy || !hasText;
+    $('voiceChat').hidden=busy || hasText || !window.ArbyVoice;
+    $('stopChat').hidden=!busy || !controller;
+    voiceShortcut.hidden=!window.ArbyVoice || !hasText;
+  }
   function size(){
     // Only the compact follow-up field needs to grow with its content.
     if (document.body.classList.contains('chatting')) {
       input.style.height = 'auto';
       input.style.height = input.scrollHeight+'px';
     } else input.style.removeProperty('height');
-    $('useSuggestedQuestion').hidden = !canUseSuggestedQuestion();
-    if (ingredientsBox.hidden) input.placeholder = conversation?.messages?.length ? 'Ask a follow-up…' : originalPlaceholder;
+    primaryAction();
+    $('useSuggestedQuestion').hidden = !desktopHint.matches || !canUseSuggestedQuestion();
+    if (ingredientsBox.hidden) input.placeholder = conversation?.messages?.length ? 'Ask a follow-up…' :
+      desktopHint.matches ? input.dataset.suggestion : originalPlaceholder;
   }
   const originalPlaceholder=input.placeholder;
   const ingredientsBox=$('fromIngredients');
+  desktopHint.addEventListener('change',size);
+  input.addEventListener('focus',()=>{
+    if (!busy && $('chatLive').hidden) root.classList.add('editing');
+  });
+  function collapseEditor(){
+    root.classList.remove('editing');
+    if (document.activeElement===input) input.blur();
+    root.querySelector('[data-open="quickMenu"]').focus({preventScroll:true});
+  }
+  $('collapseComposer').onclick=collapseEditor;
   function canUseSuggestedQuestion(){
     return !busy && ingredientsBox.hidden && !input.value && !conversation?.messages?.length;
   }
   function useSuggestedQuestion(){
     if (!canUseSuggestedQuestion()) return false;
-    input.value = originalPlaceholder;
+    input.value = input.dataset.suggestion;
     draft();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
@@ -592,14 +613,14 @@
           if (!Array.isArray(chosen) || !chosen.length || chosen.some(a=>typeof a?.tool!=='string')) { status('Select something to save, or dismiss this draft.',true); return; }
           if (chosen.some(a => /^(delete|remove)_/.test(a.tool)) && !confirm('Remove the selected items from your kitchen?')) return;
         }
-        busy=true;status();
+        setBusy(true);status();
         try {
           await submit(node, async()=>{
             conversation=await request(`/api/conversations/${conversation.id}/proposals/${proposal.id}`,{decision,actions:chosen});
             render();
             if (decision==='dismiss') showToast('Draft dismissed.');
           },decision==='apply'?'Saving…':'Dismissing…');
-        } finally {busy=false;}
+        } finally {setBusy(false);}
       }
       const verb = actions.every(a=>a.tool==='remember_fact') ? 'Save preference' :
         actions.every(a=>a.tool==='add_meal'&&a.payload.log) ? 'Log as done' :
@@ -635,15 +656,10 @@
     const items=conversation?.messages || [];
     const active=!!items.length || !!queued;
     $('chatLive').hidden=!active;
+    if (active) root.classList.remove('editing');
     document.body.classList.toggle('chatting',active);
     if (queued) $('toastContainer').querySelector('.rb-toast:not(:has(a,button))')?.remove();
     $('conversationTitle').textContent=conversation?.title || 'New chat';
-    if (conversation?.id && items.length) {
-      const resume=$('resumeChat');
-      resume.href='/chat?id='+encodeURIComponent(conversation.id);
-      resume.querySelector('.resume-title').textContent=conversation.title;
-      resume.hidden=false;
-    }
     messages.replaceChildren();
     for (const msg of [...items,...(queued?[{role:'user',content:queued}]:[])]) {
       const article = el('article','chat-message');
@@ -688,8 +704,10 @@
     }
   }
   async function history(){
+    const list=$('conversationList');
+    list.replaceChildren(el('p','menu-item muted','Loading chats…'));
     const rows=await request('/api/conversations');
-    const list=$('conversationList'); list.replaceChildren();
+    list.replaceChildren();
     rows.forEach(row=>{
       const item=el('a','menu-item',row.title);item.href='/chat?id='+encodeURIComponent(row.id);
       if (row.id===conversation?.id) item.setAttribute('aria-current','page');
@@ -699,17 +717,16 @@
   }
   const quickChoices = [...$('quickChoices').content.children];
   const recentKey = 'arby-recent-quick-actions';
-  let recent = store.get(recentKey, '').split('|');
+  let recent = store.get(recentKey, '').split('|').filter(Boolean).slice(-9);
   function rotateActions() {
-    // Include both an editable idea and a kitchen tool even on narrow phones.
-    const picks = [true, false, true].map(isPrompt => {
-      const group = quickChoices.filter(node => node.hasAttribute('data-prompt') === isPrompt);
-      const fresh = group.filter(node => !recent.includes(node.textContent));
-      const options = fresh.length ? fresh : group;
-      const pick = options[Math.floor(Math.random() * options.length)];
-      recent = [...recent, pick.textContent].slice(-6);
-      return pick;
-    });
+    // Start with two everyday cooking decisions, then sample without replacement.
+    const options=quickChoices.filter(node=>!recent.includes(node.textContent));
+    const picks=[];
+    while (picks.length<3 && options.length) {
+      const index=recent.length ? Math.floor(Math.random()*options.length) : 0;
+      picks.push(options.splice(index,1)[0]);
+    }
+    recent=[...recent,...picks.map(node=>node.textContent)].slice(-9);
     $('quickPicks').replaceChildren(...picks);
     $('quickActions').hidden = false;
     store.set(recentKey, recent.join('|'));
@@ -723,7 +740,7 @@
     if (heading.textContent === last) {
       const choices = JSON.parse(heading.dataset.greetings).filter(([lead, accent]) => lead + ' ' + accent !== last);
       const [lead, accent, author = ''] = choices[Math.floor(Math.random() * choices.length)];
-      heading.replaceChildren(lead + ' ', el('em', '', accent));
+      heading.replaceChildren(lead + ' ', el('span', '', accent));
       $('quoteCredit').textContent = author;
       $('quoteCredit').hidden = !author;
     }
@@ -775,10 +792,11 @@
     }
   });
   function setBusy(on) {
-    busy=on; input.readOnly=on; $('sendChat').hidden=on; $('stopChat').hidden=!on;
-    $('voiceChat').disabled=on;
-    $('engineLabel').parentNode.disabled=on;
-    $('chatComposer').querySelector('[data-dictate]').disabled=on;
+    busy=on; input.readOnly=on;
+    primaryAction();
+    voiceShortcut.disabled=on;
+    dictation.disabled=on;
+    for (const button of document.querySelectorAll('[data-open="chatSettings"]')) button.disabled=on;
     $('newChat').disabled=on; $('chatComposer').setAttribute('aria-busy',String(on));
   }
   function pendingTurn() {
@@ -919,6 +937,7 @@
   }
   $('chatComposer').onsubmit=event=>{
     event.preventDefault();
+    if ($('chatComposer').querySelector('.mic[aria-pressed=true]')) return;
     send(input.value.trim());
   };
   if (window.ArbyVoice) {
@@ -934,11 +953,16 @@
         ? model.selectedOptions[0].textContent+' receives your messages, draft and selected sources. Each turn uses AI.'
         : 'Built-in matches recipes and understands simple changes. No AI credits used.'
     });
-  } else $('voiceChat').hidden = true;
+    voiceShortcut.onclick=()=>$('voiceChat').click();
+  }
   $('stopChat').onclick=()=>controller?.abort();
   $('useSuggestedQuestion').onclick=useSuggestedQuestion;
   input.oninput=draft;
   input.onkeydown=event=>{
+    if(event.key==='Escape' && root.classList.contains('editing')){
+      collapseEditor();
+      return;
+    }
     if (event.key==='Tab' && !event.repeat && !event.isComposing &&
         !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
         useSuggestedQuestion()) {

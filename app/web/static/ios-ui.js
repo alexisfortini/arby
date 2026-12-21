@@ -170,6 +170,11 @@
     const field = document.getElementById(target);
     if (!field) return;
     if (activeSpeech) { activeSpeech.stop(); return; }
+    if (button.closest('#quickMenu')) {
+      hide();
+      // The menu goes away. Keep Stop available next to the live transcript.
+      button = $('#chatComposer [data-dictate]');
+    }
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     field.focus();
     if (!Speech || !window.isSecureContext) {
@@ -190,6 +195,7 @@
     }
     const recognition = new Speech();
     activeSpeech = recognition;
+    speechOwner = field.closest('dialog');
     const from = field.selectionStart ?? field.value.length;
     const to = field.selectionEnd ?? from;
     const left = field.value.slice(0,from), right = field.value.slice(to);
@@ -198,7 +204,9 @@
     recognition.lang = navigator.language || 'en-US';
     const old = button.getAttribute('aria-label');
     function finish(){
+      if (activeSpeech !== recognition) return;
       activeSpeech = null;
+      speechOwner = null;
       button.setAttribute('aria-pressed','false');
       button.setAttribute('aria-label',old);
       button.innerHTML = icon('mic');
@@ -223,9 +231,9 @@
     try { recognition.start(); }
     catch { finish(); showToast('Use the microphone on your keyboard to dictate.','info'); }
   }
-  let activeSpeech, speechAllowed=false;
+  let activeSpeech, speechOwner, speechAllowed=false;
   document.addEventListener('visibilitychange', () => { if (document.hidden) activeSpeech?.abort(); });
-  document.addEventListener('close', e => { if(e.target.id!=='dictationPrivacy') activeSpeech?.stop(); }, true);
+  document.addEventListener('close', e => { if(e.target===speechOwner) activeSpeech?.stop(); }, true);
   document.addEventListener('submit', e => {
     if (e.target.dataset.confirm && !confirm(e.target.dataset.confirm)) {
       e.preventDefault(); e.stopImmediatePropagation();

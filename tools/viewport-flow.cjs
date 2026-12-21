@@ -1,30 +1,50 @@
 /* Short phones, landscape and a simulated iOS visual viewport. No hardware claims. */
 require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',async({assert,page,q,button,shot,visit})=>{
+  await q('#chatWorkspace[data-ready=true]').waitFor()
   await page.evaluate(()=>document.fonts.ready)
-  for (const [width,height] of [[320,568],[390,844],[568,320],[1366,768]]){
+  for (const [width,height] of [[320,568],[393,667],[390,844],[568,320],[1366,768]]){
     await page.setViewportSize({width,height})
     const box=await page.evaluate(()=>{
       const rect=s=>document.querySelector(s).getBoundingClientRect()
-      const label=document.querySelector('#engineLabel'),saved=label.textContent
-      label.textContent='Gemini 4 Hydrogen Preview Extended Name'
-      const fits=rect('.model-button').width>=44 && rect('#sendChat').right<=innerWidth
-      label.textContent=saved
       const field=rect('#chatInput'), composer=rect('#chatComposer'), bar=rect('.ios-tab-bar')
-      return {width:composer.width,height:composer.height,field:field.height,fits,
-        aboveTabBar:rect('#quickActions').bottom<=(bar.height?bar.top:innerHeight)+1,
-        writable:document.elementFromPoint(field.right-10,field.bottom-10)?.id==='chatInput'}
+      const voice=rect('#voiceChat'), add=rect('#chatComposer [data-open=quickMenu]'), picks=rect('#quickActions')
+      return {width:composer.width,height:composer.height,field:field.height,
+        fits:[voice,add].every(r=>r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
+        aboveTabBar:composer.bottom<=(bar.height?bar.top:innerHeight)+1,
+        actionsAbove:picks.bottom<=composer.top+1 && picks.top>=0 && picks.height>0,
+        writable:document.elementFromPoint(field.left+10,field.bottom-10)?.id==='chatInput'}
     })
-    assert.ok(box.fits && box.aboveTabBar && box.writable,JSON.stringify({width,...box}))
+    assert.ok(box.fits && box.aboveTabBar && box.writable && box.actionsAbove,JSON.stringify({width,...box}))
     if(height>500){
-      assert.ok(box.width>=Math.min(900,width*.89),JSON.stringify(box))
-      assert.ok(box.height>=height*.35 && box.field>=height*.20,JSON.stringify(box))
+      assert.ok(box.width>=Math.min(620,width-52),JSON.stringify(box))
+      assert.ok(box.height>=108 && box.height<=height*.32 && box.field>=42,JSON.stringify(box))
     }
     if(width===390)await shot('home-composer')
+    await button('Preferences').click()
+    const model=q('#homePreferences [data-open=chatSettings]')
+    await model.waitFor()
+    const fits=await model.evaluate(async row=>{
+      await Promise.all(row.closest('dialog').getAnimations().map(anim=>anim.finished))
+      const label=row.querySelector('#engineLabel'),saved=label.textContent
+      label.textContent='Gemini 4 Hydrogen Preview Extended Name'
+      const box=row.getBoundingClientRect()
+      const ok=box.width>=44 && box.left>=0 && box.right<=innerWidth+1 && row.scrollWidth<=row.clientWidth+1
+      label.textContent=saved
+      return ok
+    })
+    assert.ok(fits,'Assistant row overflow at '+width+'px')
+    await q('#homePreferences').getByRole('button',{name:'Close',exact:true}).click()
   }
   await page.setViewportSize({width:390,height:844})
   const input=q('#chatInput')
   await input.press('Tab')
-  assert.equal(await input.inputValue(),await input.getAttribute('placeholder'))
+  assert.equal(await input.inputValue(),await input.getAttribute('data-suggestion'))
+  assert.ok(await q('#sendChat').isVisible())
+  assert.equal(await q('#voiceChat').isVisible(),false)
+  assert.equal(await q('#quickActions').isVisible(),false)
+  await q('#collapseComposer').click()
+  await q('#quickActions').waitFor()
+  assert.equal(await input.inputValue(),await input.getAttribute('data-suggestion'))
   await input.fill('1 cup chopped tomatoes\n'.repeat(80))
   const visible=await page.evaluate(()=>{
     const vp=visualViewport
@@ -40,7 +60,9 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
   })
   assert.ok(visible.actionsHidden && visible.scrolls && visible.height>300 && visible.bottom<=420,JSON.stringify(visible))
   await input.fill('')
-  await input.blur()
+  await q('#collapseComposer').click()
+  assert.ok(await q('#voiceChat').isVisible())
+  assert.equal(await q('#sendChat').isVisible(),false)
   // Reach the bottom immediately when the response appears, before the next frame.
   // A delayed app scroll must never move a reader back to the beginning.
   if(process.env.RB_SLOW==='1') {

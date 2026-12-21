@@ -4,7 +4,7 @@
 {% set public_home = false %}
 {% set show_nav = (current_user.is_authenticated or public_home) and not path.startswith('/admin') and path not in ('/login','/register','/forgot-password','/reset-password') %}
 {% set tabs = [
-  ('/', 'Ask Arby', 'sparkles', workspace or path == '/ideas'),
+  ('/', 'Ask Arby', 'message-circle', workspace or path == '/ideas'),
   ('/calendar', 'Plan', 'calendar-days', path.startswith('/calendar') or path in ('/plan/view','/history')),
   ('/library', 'Recipes', 'book-open', path.startswith(('/library','/inspiration')) and not path.startswith('/library/cook/')),
   ('/plan/grocery', 'Shopping', 'shopping-basket', path in ('/plan/grocery', '/pantry')),
@@ -52,13 +52,15 @@
       <div class="right-tools">
         {% if show_nav and current_user.is_authenticated %}
         {% if workspace %}
-        <button class="home-preferences" type="button" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences" title="Food preferences">
-          {{ icon('heart') }}<span>Preferences</span>
+        <button class="home-preferences" type="button" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences">
+          {{ icon('sliders-horizontal') }}<span>Preferences</span>
         </button>
         <button type="button" aria-label="Chat history" title="Chat history" class="round quiet" data-history>{{ icon('history') }}</button>
         {% elif path not in ('/ideas','/calendar','/pantry','/plan/grocery','/library','/cooking','/plan/cook') and not path.startswith('/library/cook/') %}<button type="button" class="round quiet" aria-label="Quick add" aria-haspopup="dialog" aria-controls="quickMenu" title="Quick add" data-open="quickMenu">{{ icon('plus') }}</button>{% endif %}
+        {% if not workspace %}
         {% if trial_mode %}<a href="/register" class="small-save">Save kitchen</a>{% endif %}
         <button class="avatar round" type="button" data-open="accountSheet" aria-haspopup="dialog" aria-controls="accountSheet" title="Your kitchen">{{ icon('user-round') if trial_mode else current_user.name[:1]|upper }}<span class="sr-only"> Your kitchen and settings</span></button>
+        {% endif %}
         {% else %}
         <button type="button" aria-label="Dark mode" aria-pressed="false" data-theme-toggle class="round quiet">{{ icon('moon') }}{{ icon('sun') }}</button>
         {% if path == '/login' %}<a class="button small black" href="{{ url_for('register', next=request.args.get('next', '/')) }}">Sign up</a>
@@ -112,6 +114,23 @@
   </nav>
   {% if workspace %}
     {% call sheet('homePreferences','Preferences') %}
+      <div class="ios-grouped-list">
+        <button type="button" class="menu-item" data-open="homeServings" aria-haspopup="dialog">{{ icon('users') }}<span>Servings</span><small id="servingsLabel">{{ '%g'|format(prefs.get('default_servings', 2)|float) }}</small></button>
+        <button type="button" class="menu-item" data-open="foodPreferences" aria-haspopup="dialog">{{ icon('heart') }}<span>Food preferences</span>{{ icon('chevron-right') }}</button>
+        <button type="button" class="menu-item" data-open="chatSettings" aria-haspopup="dialog" aria-controls="chatSettings">{{ icon('sliders-horizontal') }}<span>Assistant</span><small id="engineLabel">{{ (models|selectattr('id','equalto',default_model)|map(attribute='name')|first)|default('Built-in') }}</small></button>
+        <button type="button" class="menu-item" data-open="accountSheet" aria-haspopup="dialog">{{ icon('user-round') }}<span>Account</span>{{ icon('chevron-right') }}</button>
+      </div>
+    {% endcall %}
+    {% call sheet('homeServings','Servings') %}
+      <form id="servingForm" class="form-stack">
+        <label>Default servings<input type="number" name="default_servings" min="0.25" max="100" step="0.25" required inputmode="decimal" value="{{ prefs.get('default_servings', 2) }}"></label>
+        <label class="check"><input type="checkbox" name="scale_suggestions" {% if prefs.get('scale_suggestions') %}checked{% endif %}>Scale suggestions to this amount</label>
+        <p class="status" role="status"></p>
+        <button class="button primary" type="submit">Save</button>
+        <a class="text-action center small" href="/settings?tab=data">All kitchen defaults {{ icon('chevron-right') }}</a>
+      </form>
+    {% endcall %}
+    {% call sheet('foodPreferences','Food & ideas') %}
       <div id="foodProfile">
         {% set long_term_preferences = prefs.get('long_term_preferences', '') %}
         {% include 'preference_notes.html' %}
@@ -142,6 +161,15 @@
   {% endcall %}
   {% call sheet('quickMenu', 'Add anything') %}
     <div class="ios-grouped-list">
+      {% if workspace %}
+      <button type="button" class="menu-item" data-dictate="chatInput">{{ icon('mic') }}<span>Dictate a message</span></button>
+      <button type="button" class="menu-item" data-voice-chat>{{ icon('audio-lines') }}<span>Live voice chat</span></button>
+      {% if next_meal %}
+      <a href="/plan/cook?date={{ next_meal.date }}&key={{ next_meal.meal_type|urlencode }}" class="menu-item next-meal">
+        {{ icon('cooking-pot') }}<span>Cook {{ next_meal.name }}<small>{{ 'Today' if next_meal.date == today_iso else 'Tomorrow' }}{% if next_meal.time %} · <time data-clock="{{ next_meal.time }}">{{ next_meal.time }}</time>{% endif %}</small></span>{{ icon('chevron-right') }}
+      </a>
+      {% endif %}
+      {% endif %}
       <button type="button" class="menu-item" data-add-entry>{{ icon('calendar-plus') }}<span>Meal, snack or drink</span>{{ icon('chevron-right') }}</button>
       {{ setting('/library/import-review?kind=text', 'Paste a recipe', 'clipboard-paste') }}
       {{ setting('/calendar?paste=1', 'Paste a plan', 'calendar-days') }}

@@ -1,6 +1,23 @@
 (() => {
   'use strict';
-  const { $, $$, request, submit, addEntry, store } = window.RB;
+  const { $, $$, request, submit, addEntry, store, show } = window.RB;
+  const servings=$('#servingForm');
+  if(servings){
+    const amount=servings.elements.default_servings, scale=servings.elements.scale_suggestions;
+    $('#homeServings').addEventListener('close',()=>servings.reset());
+    servings.onsubmit=event=>{
+      event.preventDefault();
+      submit(event.submitter,async()=>{
+        const saved=await request('/settings/kitchen',{
+          default_servings:amount.valueAsNumber,scale_suggestions:scale.checked
+        });
+        amount.defaultValue=String(saved.default_servings);
+        scale.defaultChecked=saved.scale_suggestions;
+        $('#servingsLabel').textContent=amount.defaultValue;
+        if($('#homeServings').open)show('homePreferences');
+      },'Saving…',$('.status',servings));
+    };
+  }
   const input=$('#historySearch');
   if(input) input.oninput=()=>{
     const text=input.value.trim().toLowerCase();

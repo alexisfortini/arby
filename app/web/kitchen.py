@@ -53,7 +53,10 @@ CHEF_GREETINGS = (
 )
 
 QUICK_PROMPTS = (
-    ('sparkles', 'Surprise me', 'Surprise me with a recipe I can make today.'),
+    ('timer', 'Dinner in 20', 'Give me three dinner ideas I can make in 20 minutes.'),
+    ('refrigerator', 'Use leftovers', 'What can I make with these leftovers? '),
+    ('cooking-pot', 'One pot', 'Suggest three dinners I can make in one pot.'),
+    ('shuffle', 'Surprise me', 'Surprise me with a recipe I can make today.'),
     ('book-heart', 'My recipes', 'What can I make from my saved recipes?'),
     ('timer', '15 minutes', 'What can I make in 15 minutes?'),
     ('egg', 'Breakfast', 'What can I make for breakfast?'),

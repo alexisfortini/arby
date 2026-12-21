@@ -46,9 +46,9 @@ Open [localhost:5005](http://localhost:5005), register a fictional account and s
 
 The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. You can skip it for these checks.
 
-1. Shuffle the quick actions under Ask and try one. From Recipes, tap **+** and paste or import a few of your own recipes. In **Ask**, try “What can I cook tonight?” and then “Something else.” The original ingredients and directions should be preserved.
+1. Shuffle the ideas above the message box in **Ask** and try one. It opens an editable draft. From Recipes, tap **+** and paste or import a few of your own recipes. In **Ask**, try “What can I cook tonight?” and then “Something else.” The original ingredients and directions should be preserved.
 2. Ask to plan a lemonade for tomorrow. Switch to Plan and return to Ask while Arby is thinking. Check for one reply. Review the draft before applying, then undo it.
-3. In Ask, tap **Preferences** to set your tastes and share a separate kitchen note. Close the sheet and check your draft. Open **Cooking** to cook a saved recipe without adding it to Plan.
+3. In Ask, tap **Preferences → Food preferences** to set your tastes and share a separate kitchen note. Check **Preferences → Servings**, then return to your draft. Open **Cooking** to cook a saved recipe without adding it to Plan.
 
 ## Find your way around
 

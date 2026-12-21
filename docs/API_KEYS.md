@@ -28,7 +28,7 @@ Use a dedicated key named `Arby test`. Create it under your own account, copy it
 
 ## Connect and test
 
-1. Sign in to [Arby beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/settings?tab=connections) or [your local app](http://localhost:5005/settings?tab=connections). Each has separate accounts and keys. Tap your profile → **Settings → Connections**.
+1. Sign in to [Arby beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/settings?tab=connections) or [your local app](http://localhost:5005/settings?tab=connections). Each has separate accounts and keys. From Ask, open **Preferences → Account → Settings → Connections**.
 2. Open **Personal AI limits → Adjust limits**. For a first run, try two requests today, one for the test and one for a chat. Tap **Save limits**. The daily and monthly limits count requests across all your personal keys. The cost of each request can vary. Tests and failed attempts count. Use **Pause AI** to stop new personal requests.
 3. Return to **Connections**, select your provider and paste the key in **API key**. Review kitchen sharing, confirm permission and tap **Connect**. Enter your Arby password if asked. Arby discovers models automatically.
 4. Open **Models → Available models**, expand one model and choose **Test connection**. Confirm one potentially billable request. Look for **Connected** and check usage at the provider.

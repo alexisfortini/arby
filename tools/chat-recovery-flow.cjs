@@ -22,6 +22,8 @@ require('./flow.cjs')('Resume replies after navigation and lost responses',async
   await q('#chatInput').fill('Add a fruit bowl tomorrow at 10 am');
   await button('Send message').click();
   await page.waitForFunction(()=>window.turnAccepted);
+  assert.ok(await q('#stopChat').isVisible());
+  assert.equal(await q('#sendChat, #voiceChat').filter({visible:true}).count(),0);
   await visit('/library');
   await visit('/');
   await ready();
@@ -30,6 +32,8 @@ require('./flow.cjs')('Resume replies after navigation and lost responses',async
   assert.equal(await q('.chat-message[data-role=assistant]').count(),1);
   assert.match(await q('#chatMessages').innerText(),/fruit bowl/i);
   assert.equal(await q('#chatInput').inputValue(),'');
+  assert.ok(await q('#voiceChat').isVisible());
+  assert.equal(await q('#stopChat, #sendChat').filter({visible:true}).count(),0);
   assert.equal(sends,1);
 
   // A connection can also disappear after a follow-up was saved. Simulate

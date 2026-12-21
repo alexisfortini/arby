@@ -63,10 +63,6 @@ def register_workspace(app, get_agent):
             prefs = read_json(agent.pref_file, {})
             result['external_sources'] = saved_sources(agent, prefs)
             result['local_sources'] = saved_sources(agent, prefs, builtin=True)
-            if request.path in ('/', '/chat', '/welcome') and not request.args.get('id'):
-                latest = next((c for c in AssistantWorkspace(agent).conversations() if c.get('messages')), None)
-                if latest:
-                    result['resume_chat'] = {'id': latest['id'], 'title': latest['title']}
         return result
 
     @app.context_processor
@@ -169,6 +165,20 @@ def register_workspace(app, get_agent):
     @login_required
     def kitchen_settings():
         agent = get_agent()
+        if request.is_json:
+            # The compact Home sheet only edits these two personal defaults.
+            values = request.get_json()
+            if (not isinstance(values, dict) or set(values) != {'default_servings', 'scale_suggestions'}
+                    or type(values['scale_suggestions']) is not bool
+                    or type(values['default_servings']) not in (int, float)
+                    or not 0.25 <= values['default_servings'] <= 100
+                    or values['default_servings'] % 0.25):
+                raise ValueError('Choose 0.25–100 servings in quarter steps.')
+            with file_lock(agent.pref_file):
+                prefs = read_json(agent.pref_file, {})
+                prefs.update(values)
+                write_json(agent.pref_file, prefs)
+            return jsonify(values)
         household = int(request.form.get('household_size') or 2)
         servings = float(request.form.get('default_servings') or 2)
         preferences = request.form.get('long_term_preferences', '').strip()
