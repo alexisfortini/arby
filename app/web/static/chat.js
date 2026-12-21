@@ -750,7 +750,27 @@
     finally { clearTimeout(timer); }
     if (ticket===rotation && !conversation) showPicks(true,ranking);
   }
+  // Keep a shuffled set across visits. The only saved values are illustration
+  // IDs, independent of the user's chats, account and suggestion history.
+  const produce = root.querySelector('.chef-produce');
+  const drawings = [...produce.querySelectorAll('defs > g[id]')].map(group=>group.id);
+  const artKey = 'arby-produce';
+  let seen = [];
+  function rotateDrawing() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(artKey));
+      if (Array.isArray(saved)) seen = saved.filter(id=>drawings.includes(id));
+    } catch { /* Keep rotating within this page when storage is unavailable. */ }
+    const last = seen.at(-1);
+    if (drawings.every(id=>seen.includes(id))) seen = [];
+    const pool = drawings.filter(id=>id!==last && !seen.includes(id));
+    const next = last ? pool[Math.floor(Math.random()*pool.length)] : drawings[0];
+    produce.querySelector('use').setAttribute('href','#'+next);
+    seen.push(next);
+    try { localStorage.setItem(artKey,JSON.stringify(seen)); } catch {}
+  }
   function rotateGreeting() {
+    rotateDrawing();
     const heading = $('heroQuote');
     const key = 'arby-last-greeting';
     const last = store.get(key);

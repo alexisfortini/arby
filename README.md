@@ -7,7 +7,8 @@
   <a href="https://rb2-preview---arby-7om57xrfla-uc.a.run.app/">📱 Try the beta</a> ·
   <a href="DEVELOPMENT.md">🛠️ Developer setup</a> ·
   <a href="docs/API_KEYS.md">🔑 API keys</a> ·
-  <a href="ios/README.md">🍎 iPhone project</a>
+  <a href="ios/README.md">🍎 iPhone project</a> ·
+  <a href="ios/README.md#first-testflight-build">✈️ TestFlight plan</a>
 </p>
 
 <p align="center">
@@ -22,7 +23,7 @@ Open the [beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/) and create 
 
 | Tab | What to try |
 | --- | --- |
-| 💬 Ask | Type, paste, or tap the waveform to talk. Each new chat brings fresh ideas based on your tastes and recent requests. Use **+** for dictation and imports. |
+| 💬 Ask | Type, paste, or tap the waveform to talk. Each new chat brings a [kitchen illustration](docs/screens/produce.png) and ideas based on your tastes and recent requests. Use **+** for dictation and imports. |
 | 📅 Plan | Put two drinks at the same time, move one, then undo. |
 | 📖 [Recipes](docs/screens/recipes.webp) | Import a cookbook PDF, choose recipes to keep and cook from their original steps. |
 | 🛒 Shopping | Build a list from the plan, check off items and open Pantry. |

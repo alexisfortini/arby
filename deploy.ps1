@@ -2,7 +2,7 @@
 param(
     [string]$Project = 'gen-lang-client-0397594216',
     [string]$Region = 'us-central1',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.6.1',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.6.2',
     [switch]$StageOnly,
     [switch]$IsolatedBeta,
     [switch]$MigrationWindow
@@ -36,7 +36,8 @@ $upload = @(Invoke-ArbyCloud -Arguments @('meta','list-files-for-upload','.') | 
 if ($upload | Where-Object {$_ -notmatch '^(\.dockerignore|Dockerfile|requirements\.txt|app/(core|web)/.+\.(py|html|css|js|mjs|webp|svg|json|woff2|txt|png)|app/web/static/vendor/print/eng\.traineddata\.gz)$' -or $_ -match '(^|/)(state|\.env|\.git|\.venv|docs|tests|__pycache__)(/|$)'}) {
     throw 'Unexpected upload contents. Recheck .gcloudignore.'
 }
-foreach ($required in @('app/web/static/rb-mark.svg','app/web/static/model-catalog.js','app/core/model_catalog.py','app/core/recipe_choices.py','app/core/quick_suggestions.py','app/web/static/organize.js','app/core/allowance.py','app/web/membership.py','app/web/static/plan-sources.js','app/web/static/live-voice.js','app/web/static/cook-voice.js','app/web/static/cook.css','app/web/cookbook_import.py','app/core/plan_commands.py','app/web/static/timer.js','app/core/plan_capture.py','app/web/static/vendor/print/worker.min.js','app/web/static/vendor/print/core.wasm.js','app/web/static/vendor/print/eng.traineddata.gz','app/web/static/vendor/print/reader.mjs','Dockerfile','requirements.txt','app/web/server.py','app/web/static/vendor/icons.js','app/web/static/vendor/pdf.worker.mjs','app/core/paths.py','app/web/templates/chat.html')) {
+foreach ($required in @('app/web/static/rb-mark.svg','app/web/static/model-catalog.js','app/core/model_catalog.py','app/core/recipe_choices.py','app/core/quick_suggestions.py','app/web/static/organize.js','app/core/allowance.py','app/web/membership.py','app/web/static/plan-sources.js','app/web/static/live-voice.js','app/web/static/cook-voice.js','app/web/static/cook.css','app/web/cookbook_import.py','app/core/plan_commands.py','app/web/static/timer.js','app/core/plan_capture.py','app/web/static/vendor/print/worker.min.js','app/web/static/vendor/print/core.wasm.js','app/web/static/vendor/print/eng.traineddata.gz','app/web/static/vendor/print/reader.mjs','Dockerfile','requirements.txt','app/web/server.py','app/web/static/vendor/icons.js','app/web/static/vendor/pdf.worker.mjs','app/core/paths.py','app/web/templates/chat.html',
+    'app/web/templates/chef_produce.html','app/web/templates/produce/fruit.html','app/web/templates/produce/vegetables.html')) {
     if ($upload -notcontains $required) { throw "Upload is missing $required" }
 }
 

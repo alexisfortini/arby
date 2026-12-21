@@ -17,6 +17,7 @@ $env:RB_AUDIT=if ($Audit) {'1'} else {'0'}
 $env:RB_CATALOG=if ($Catalog) {'1'} else {'0'}
 $failures=@()
 $journeys=@('journeys','kitchen-flow','receipt-flow','assistant-flow','ask-library-flow','chat-recovery-flow','voice-flow','saved-plan-flow','paste-plan-flow','range-flow','recipe-flow','ideas-flow','pdf-flow','cookbook-flow','print-flow','cook-flow','cooking-tab-flow','account-flow','sharing-flow','offline-flow','phone-flow','organize-flow','viewport-flow','long-flow')
+$journeys+='produce-flow'
 if ($Browser -eq 'chrome') { $journeys+='passkey-flow' }
 foreach ($journey in $journeys) {
     # Preserve the normal registration limits, even in our disposable test databases.

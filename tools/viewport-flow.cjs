@@ -23,6 +23,25 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
     if(height>500){
       assert.ok(box.width>=Math.min(620,width-52),JSON.stringify(box))
       assert.ok(box.height>=108 && box.height<=height*.32 && box.field>=42,JSON.stringify(box))
+      // A longer two-part quote and attribution must still clear the tab bar.
+      const clipped=await page.evaluate(()=>{
+        const title=document.querySelector('#heroQuote'), credit=document.querySelector('#quoteCredit')
+        const original=[...title.childNodes], author=credit.textContent, hidden=credit.hidden
+        const tab=document.querySelector('.ios-tab-bar').getBoundingClientRect()
+        const tooTall=JSON.parse(title.dataset.greetings).filter(([lead,end,name=''])=>{
+          const accent=document.createElement('span')
+          accent.textContent=end
+          title.replaceChildren(lead+' ',accent)
+          credit.textContent=name
+          credit.hidden=!name
+          return document.querySelector('#chatComposer').getBoundingClientRect().bottom>(tab.height?tab.top:innerHeight)+1
+        })
+        title.replaceChildren(...original)
+        credit.textContent=author
+        credit.hidden=hidden
+        return tooTall
+      })
+      assert.deepEqual(clipped,[],JSON.stringify({width,height,clipped}))
     }
     if(width===390)await shot('home-composer')
     const model=q('#chatComposer [data-open=chatSettings]')

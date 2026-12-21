@@ -18,7 +18,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   });
   assert.ok(await withinViewport('#chatComposer'), 'The composer must fit within the available width');
   assert.ok(await q('#heroQuote').isVisible());
-  assert.ok(await q('.chef-citrus').isVisible());
+  assert.ok(await q('.chef-produce').isVisible());
   assert.equal(await q('main .saved-option, .ask-library').count(), 0);
   assert.equal(await q('main img').count(), 0);
   await shot('ask-home');
@@ -109,6 +109,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(await q('#chatModel').inputValue(),'builtin');
   const ideas=[];
   for (const fruit of ['strawberry','mango']) {
+    const drawing=await q('.chef-produce use').getAttribute('href');
     await field.fill('Make me a '+fruit+' smoothie');
     await button('Send message').click();
     await q('.chat-message[data-role=assistant]').waitFor();
@@ -126,6 +127,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
     assert.doesNotMatch(JSON.stringify(ranked),/Make me a (strawberry|mango) smoothie/i);
     await q('#quickActions').waitFor();
     assert.equal(await q('.chat-message').count(),0);
+    assert.notEqual(await q('.chef-produce use').getAttribute('href'),drawing);
     ideas.push(...await picks.allTextContents());
   }
   // An idea that was just visible may be skipped for one rotation.

@@ -21,7 +21,10 @@
   display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;
   padding:22px 0 38px;text-align:center
 }
-.chef-citrus{display:block;width:clamp(84px,29%,121px);height:auto;color:var(--ask-art);margin-bottom:16px}
+.chef-produce{display:block;width:clamp(84px,29%,121px);height:auto;color:var(--ask-art);margin-bottom:16px}
+@media(scripting:enabled){
+  #chatWorkspace:not([data-ready]) .chef-produce{visibility:hidden}
+}
 .ask-intro h1{
   max-width:21ch;font:600 clamp(1.65rem,8.15vw,2.625rem)/1.1 var(--ui);
   letter-spacing:-.048em;text-wrap:balance
@@ -275,16 +278,18 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .chatting .composer-dock{padding-bottom:10px}
   .chatting .composer{padding:10px 12px}
 }
-@media(max-height:590px){
-  .ask-intro{padding-block:10px 18px}
-  .chef-citrus{width:72px;margin-bottom:10px}
+@media(max-height:640px){
+  .ask-intro{padding-block:6px 10px}
+  .chef-produce{width:68px;margin-bottom:8px}
   .ask-intro h1{font-size:clamp(1.45rem,7vw,1.8rem)}
   #quoteCredit{margin-top:4px}
+  .ask-page:not(.chatting) #chatWorkspace:not(.editing) .composer{padding-block:12px 9px}
+  .ask-page:not(.chatting) #chatWorkspace:not(.editing) #chatInput{min-height:44px;height:46px}
 }
 @media(max-height:480px){
   .ask-page:not(.chatting) .chat-flow{padding-bottom:9px}
   .ask-intro{padding-block:6px 10px}
-  .chef-citrus{display:none}
+  .chef-produce{display:none}
   .ask-intro h1{font-size:1.32rem;max-width:none}
   .ask-intro h1 span{display:inline}
   .ask-page:not(.chatting) .composer{padding-block:9px}

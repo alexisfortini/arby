@@ -6,7 +6,7 @@
   <div class="chat-flow">
     <header class="ask-intro">
       {% set greeting = greetings|random %}
-      {% include 'chef_citrus.html' %}
+      {% include 'chef_produce.html' %}
       <h1 id="heroQuote" class="ios-large-title" data-greetings='{{ greetings|tojson }}'>{{ greeting[0] }} <span>{{ greeting[1] }}</span></h1>
       <p id="quoteCredit" {% if not greeting[2] %}hidden{% endif %}>{{ greeting[2]|default('') }}</p>
     </header>
