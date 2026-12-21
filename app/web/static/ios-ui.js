@@ -65,6 +65,29 @@
     dialog.showModal();
     dialog.scrollTop = 0;
     $('.sheet-content',dialog)?.scrollTo(0,0);
+    if (id==='historySheet') loadChatHistory(dialog);
+  }
+  // Load private titles only on demand, without navigating away from a draft.
+  async function loadChatHistory(dialog) {
+    const list = $('#conversationList',dialog);
+    const status = document.createElement('p');
+    status.className = 'menu-item muted';
+    status.textContent = 'Loading chats…';
+    list.replaceChildren(status);
+    try {
+      const rows = await request('/api/conversations');
+      if (!dialog.open || !status.isConnected) return;
+      if (!rows.length) { status.textContent = 'Your chats will appear here.'; return; }
+      const current = $('#chatWorkspace') && new URLSearchParams(location.search).get('id');
+      list.replaceChildren(...rows.map(row => {
+        const item = document.createElement('a');
+        item.className = 'menu-item';
+        item.textContent = row.title;
+        item.href = '/chat?id=' + encodeURIComponent(row.id);
+        if (row.id===current) item.setAttribute('aria-current','page');
+        return item;
+      }));
+    } catch (error) { status.textContent = error.message; }
   }
   function hide() { $('dialog[open]')?.close(); }
   for (const dialog of $$('dialog.ios-sheet')) {

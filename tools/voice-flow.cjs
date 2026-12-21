@@ -131,6 +131,7 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   const path=page.url()
   await visit('/')
   assert.equal(await q('#resumeChat').isVisible(),false)
+  await q('.ios-navbar .avatar').click()
   await button('Chat history').click()
   await nav(()=>q('#historySheet #conversationList a').first().click())
   assert.equal(page.url(),path)

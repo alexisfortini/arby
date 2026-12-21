@@ -8,17 +8,18 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
       const rect=s=>[...document.querySelectorAll(s)].find(el=>el.getClientRects().length)?.getBoundingClientRect()
       const field=rect('#chatInput'), composer=rect('#chatComposer'), bar=rect('.ios-tab-bar')
       const voice=rect('#voiceChat'), add=rect('#chatComposer [data-open=quickMenu]'), picks=rect('#quickActions')
-      const prefs=rect('.home-preferences'), history=rect('[data-history]'), model=rect('#chatComposer [data-open=chatSettings]')
+      const prefs=rect('.home-preferences'), model=rect('#chatComposer [data-open=chatSettings]')
       const header=[...document.querySelectorAll('.ios-navbar a,.ios-navbar button')].filter(el=>el.getClientRects().length)
       return {width:composer.width,height:composer.height,field:field.height,
         simpleHeader:header.length===2 && header[0].matches('.brand') && header[1].matches('.avatar[data-open=accountSheet]'),
-        fits:[voice,add,prefs,history,model].every(r=>r && r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
+        fits:[voice,add,prefs,model].every(r=>r && r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
+        centered:Math.abs(prefs.left+prefs.width/2-(picks.left+picks.width/2))<1 && !rect('[data-open=historySheet]'),
         prefsAbove:prefs?.bottom<=picks.top+1 && prefs.top>=0,
         aboveTabBar:composer.bottom<=(bar?.height?bar.top:innerHeight)+1,
         actionsAbove:picks.bottom<=composer.top+1 && picks.top>=0 && picks.height>0,
         writable:document.elementFromPoint(field.left+10,field.bottom-10)?.id==='chatInput'}
     })
-    assert.ok(box.simpleHeader && box.fits && box.prefsAbove && box.aboveTabBar && box.writable && box.actionsAbove,JSON.stringify({width,...box}))
+    assert.ok(box.simpleHeader && box.fits && box.prefsAbove && box.centered && box.aboveTabBar && box.writable && box.actionsAbove,JSON.stringify({width,...box}))
     if(height>500){
       assert.ok(box.width>=Math.min(620,width-52),JSON.stringify(box))
       assert.ok(box.height>=108 && box.height<=height*.32 && box.field>=42,JSON.stringify(box))

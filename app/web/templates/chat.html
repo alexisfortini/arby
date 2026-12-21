@@ -14,7 +14,7 @@
       <div class="thread-head">
         <button class="round quiet" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
         <h2 id="conversationTitle">New chat</h2>
-        <button class="round quiet" type="button" aria-label="Chat history" data-history aria-haspopup="dialog">{{ icon('history') }}</button>
+        <button class="round quiet" type="button" aria-label="Chat history" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet">{{ icon('history') }}</button>
         <button class="round quiet" type="button" aria-label="Preferences" data-open="homePreferences" aria-haspopup="dialog">{{ icon('sliders-horizontal') }}</button>
         <button class="round quiet" type="button" data-open="chatMenu" aria-label="Conversation options">{{ icon('ellipsis') }}</button>
       </div>
@@ -23,9 +23,6 @@
     <div class="ask-tools">
       <button class="home-preferences" type="button" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences">
         {{ icon('sliders-horizontal') }}<span>Preferences</span>
-      </button>
-      <button class="home-history" type="button" aria-label="Chat history" data-history aria-haspopup="dialog" aria-controls="historySheet">
-        {{ icon('history') }}<span>History</span>
       </button>
     </div>
     <div id="quickActions" role="group" aria-label="Quick actions" hidden>
@@ -81,10 +78,6 @@
     {% endif %}
   </div>
 </section>
-{% call sheet('historySheet', 'Your chats') %}
-  <a class="button primary" href="/chat?new=1">{{ icon('plus') }} New chat</a>
-  <nav id="conversationList" class="ios-grouped-list" aria-label="Saved chats"></nav>
-{% endcall %}
 {% call sheet('chatMenu', 'Conversation') %}
   <div class="ios-grouped-list">
     <button class="menu-item" type="button" id="focusChat" aria-pressed="false">{{ icon('maximize-2') }}<span>Full screen</span></button>

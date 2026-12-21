@@ -105,12 +105,6 @@ img{display:block;max-width:100%;height:auto}
 [aria-current] .nav-symbol [data-lucide=message-circle]{fill:currentColor}
 .right-tools{gap:8px;justify-content:flex-end}
 .ask-page .right-tools{gap:10px}
-.home-preferences{
-  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
-  font:500 min(.875rem,4.5vw)/1.15 var(--ui);letter-spacing:-.025em
-}
-.home-preferences [data-lucide]{width:17px;height:17px}
-.home-preferences:active{color:var(--tomato-ink)}
 #homePreferences{background:var(--bg)}
 #homePreferences .sheet-top{background:transparent}
 .ios-navbar .right-tools .avatar{min-height:44px;width:44px;height:44px;background:var(--apricot);color:var(--tomato-ink)}
@@ -240,7 +234,7 @@ dialog::backdrop{background:rgba(12,24,17,.38);backdrop-filter:blur(4px);-webkit
 @keyframes sheet-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(hover:hover){
   .menu-item:hover,.quiet:hover,.ghost:hover,.soft:hover,.workspace-button:hover,.outline-btn:hover{background:var(--dim);color:var(--text)}
-  .home-preferences:hover,.desktop-nav a:hover,.ios-tab-bar a:hover{color:var(--tomato-ink)}
+  .desktop-nav a:hover,.ios-tab-bar a:hover{color:var(--tomato-ink)}
   .settings-overview .profile-card:hover{background:var(--raised);border-color:var(--faint)}
   .primary:hover,.workspace-send:hover{background:#ab3d05}
   .black:hover,.green:hover{opacity:.88}

@@ -132,6 +132,10 @@
     {% endcall %}
     <script src="/static/notes.js?v={{ asset_version }}" defer></script>
   {% endif %}
+  {% call sheet('historySheet', 'Chat history') %}
+    <a class="button primary" href="/chat?new=1">{{ icon('plus') }} New chat</a>
+    <nav id="conversationList" class="ios-grouped-list" aria-label="Saved chats" aria-live="polite"></nav>
+  {% endcall %}
   {% call sheet('accountSheet','Your kitchen') %}
     {% if current_user.is_authenticated and not trial_mode %}
     <div class="identity"><span class="avatar round">{{ current_user.name[:1]|upper }}</span><div><strong>{{ current_user.name }}</strong><small>{{ current_user.email }}</small></div></div>
@@ -140,6 +144,7 @@
     <div class="actions"><a class="button primary" href="/register">Save my kitchen</a><a href="/login" class="button soft">Sign in</a></div>
     {% endif %}
     <div class="ios-grouped-list">
+      <button class="menu-item" type="button" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet">{{ icon('message-circle') }}<span>Chat history</span>{{ icon('chevron-right') }}</button>
       {{ setting('/settings', 'Settings', 'settings-2') }}
       {{ setting('/settings/pro','Arby Pro','sparkles') }}
       {{ setting('/pantry', 'Pantry', 'carrot') }}

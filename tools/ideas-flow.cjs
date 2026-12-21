@@ -6,7 +6,10 @@ require('./flow.cjs')('Lightweight home, recipe discovery, bookmark and plan',as
   assert.equal(await q('.ios-tab-bar a').last().getAttribute('href'),'/cooking')
   await q('#chatInput').fill('What can I do with leftover pasta?')
   await q('.ios-navbar .avatar[data-open=accountSheet]').click()
-  await q('#accountSheet').getByRole('button',{name:'Close',exact:true}).click()
+  await q('#accountSheet .ios-grouped-list > :first-child').filter({hasText:'Chat history'}).click()
+  await q('#conversationList').getByText('Your chats will appear here.').waitFor()
+  assert.equal(await q('dialog[open]').count(),1)
+  await q('#historySheet').getByRole('button',{name:'Close',exact:true}).click()
   await q('#collapseComposer').click()
   assert.equal(await q('#chatInput').inputValue(),'What can I do with leftover pasta?')
   const openFoodPreferences=async()=>{

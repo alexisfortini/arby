@@ -38,6 +38,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(await q('#quickPicks > :not([data-prompt])').count(),0);
   // Only a deliberate new chat should replace these suggestions.
   for(let i=0;i<6;i++){
+    await q('.ios-navbar .avatar').click();
     await button('Chat history').click();
     await q('#historySheet').getByRole('link',{name:'New chat',exact:true}).click();
     await q('#historySheet').waitFor({state:'hidden'});
@@ -95,6 +96,12 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   await nav(() => chosen.press('Enter'));
   assert.match(page.url(), /\/library\/view\//);
   assert.match(await q('main').innerText(), /Boil the noodles/);
+  const recipePage=page.url();
+  await q('.ios-navbar .avatar').click();
+  await button('Chat history').click();
+  await q('#historySheet #conversationList a').first().waitFor();
+  await q('#historySheet [data-close]').click();
+  assert.equal(page.url(),recipePage);
 
   // A completed turn should inform the next chat without exposing raw messages.
   await visit('/');
@@ -105,7 +112,9 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
     await field.fill('Make me a '+fruit+' smoothie');
     await button('Send message').click();
     await q('.chat-message[data-role=assistant]').waitFor();
-    assert.ok(await q('.thread-head [data-history]').isVisible());
+    await q('.thread-head [data-open=historySheet]').click();
+    await q('#conversationList [aria-current=page]').waitFor();
+    await q('#historySheet [data-close]').click();
     assert.ok(await q('#chatComposer #engineLabel').isVisible());
     const [response]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/api/quick-suggestions'),

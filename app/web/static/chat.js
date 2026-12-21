@@ -703,18 +703,6 @@
       if(clipped>0 && clipped<90) window.scrollBy(0,clipped);
     }
   }
-  async function history(){
-    const list=$('conversationList');
-    list.replaceChildren(el('p','menu-item muted','Loading chats…'));
-    const rows=await request('/api/conversations');
-    list.replaceChildren();
-    rows.forEach(row=>{
-      const item=el('a','menu-item',row.title);item.href='/chat?id='+encodeURIComponent(row.id);
-      if (row.id===conversation?.id) item.setAttribute('aria-current','page');
-      list.append(item);
-    });
-    if (!rows.length) list.append(el('p','menu-item muted','Your chats will appear here.'));
-  }
   // Cache only the IDs of curated prompts in this tab, never typed content.
   const cards = new Map([...$('quickChoices').content.children].map(node=>[node.textContent.trim(),node]));
   const picksKey = 'arby-ideas:'+userScope();
@@ -777,10 +765,6 @@
   }
   let lastSuggestion;
   document.addEventListener('click',e=>{
-    if(e.target.closest('[data-history]')) {
-      show('historySheet');
-      history().catch(error=>{$('conversationList').textContent=error.message;});
-    }
     const prompt = e.target.closest('[data-prompt]');
     if(prompt && !busy) {
       hide();

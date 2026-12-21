@@ -74,12 +74,12 @@
   border-radius:14px;font:500 clamp(.8125rem,3.6vw,.94rem)/1.2 var(--ui);text-align:center;text-wrap:balance
 }
 #quickPicks svg{height:17px;width:17px;color:var(--tomato-ink)}
-.ask-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}
+.ask-tools{display:flex;justify-content:center;margin-bottom:5px}
 .ask-tools button{
-  display:flex;align-items:center;gap:7px;padding:0 3px;min-height:44px;
-  font:500 .9rem/1.15 var(--ui);color:var(--muted);letter-spacing:-.015em
+  display:flex;align-items:center;gap:7px;padding:0 14px;min-height:44px;border-radius:14px;
+  font:500 .9rem/1.15 var(--ui);color:var(--text);letter-spacing:-.015em
 }
-.ask-tools .home-preferences{color:var(--text)}
+.ask-tools button:active{color:var(--tomato-ink);background:var(--ask-field)}
 .ask-tools svg{width:17px;height:17px}
 @media(min-width:901px){
   .ask-page.has-nav:not(.chat-focus){--bar:72px;padding-bottom:var(--bar)}
