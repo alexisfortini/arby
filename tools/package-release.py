@@ -32,7 +32,7 @@ DEVELOPER = (
     'arby', 'run_arby.sh', 'start-rb.ps1', 'verify_app.py', 'requirements.txt',
     'package.json', 'package-lock.json', 'app', 'ios', 'tests',
     'tools/assets.cjs', 'tools/tailwind.cjs', 'tools/utilities.css', 'tools/check-ios.cjs',
-    'tools/check_ios_files.py', 'tools/flow.cjs', 'tools/journeys.cjs', 'tools/mobile-check.cjs',
+    'tools/check_ios_files.py', 'tools/flow.cjs', 'tools/mock-speech.cjs', 'tools/mobile-check.cjs',
     'tools/qa-server.ps1', 'tools/qa-layout.ps1', 'tools/qa-flows.ps1',
 )
 
@@ -163,6 +163,39 @@ def developer_source(source, commit):
     return result.getvalue()
 
 
+def qa_entrypoints(root):
+    """Read the local browser suite, including conditionally appended flows."""
+    launcher = (root/'tools/qa-flows.ps1').read_text(encoding='utf-8')
+    journeys = re.search(r"(?m)^\$journeys\s*=\s*@\(([^)]+)\)", launcher)
+    check(journeys, 'Review the browser tests for the developer package.')
+    names = re.findall(r"'([a-z-]+)'", journeys[1])
+    names += re.findall(r"\$journeys\s*\+=\s*'([a-z-]+)'", launcher)
+    check(names and not {'owner-flow', 'review-flow', 'beta-flow'}.intersection(names),
+          'Expected local flows only.')
+    return tuple(f'tools/{name}.cjs' for name in dict.fromkeys(names))
+
+
+def check_qa_imports(root):
+    """Resolve literal relative CommonJS imports using only extracted files."""
+    root = root.resolve()
+    pending = [root/name for name in (*qa_entrypoints(root), 'tools/mobile-check.cjs')]
+    seen = set()
+    relative_require = re.compile(r"""\brequire\s*\(\s*(['"])(\.{1,2}/[^'"]+)\1\s*\)""")
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        check(path.is_file(), f'Missing QA entrypoint {path.relative_to(root)}.')
+        seen.add(path)
+        for _, specifier in relative_require.findall(path.read_text(encoding='utf-8')):
+            imported = (path.parent/specifier).resolve()
+            check(imported.is_relative_to(root) and imported.is_file(),
+                  f'{path.relative_to(root)} imports {specifier}, which is missing from the developer ZIP.')
+            if imported.suffix in {'.js', '.cjs'}:
+                pending.append(imported)
+    print(f'Checked {len(seen)} QA scripts and their local imports in the extracted ZIP.', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--developer', action='store_true')
@@ -170,11 +203,7 @@ def main():
     check(GIT, 'Install Git to create a release archive.')
     scopes = SCOPES
     if developer:
-        flows = re.search(r"\$journeys=@\(([^)]+)\)", (ROOT/'tools/qa-flows.ps1').read_text(encoding='utf-8'))
-        check(flows, 'Review the browser tests for the developer package.')
-        tests = re.findall(r"'([a-z-]+-flow)'", flows[1]) + ['passkey-flow']
-        check(not {'owner-flow', 'review-flow', 'beta-flow'}.intersection(tests), 'Expected local flows only.')
-        scopes = DEVELOPER + tuple('tools/'+name+'.cjs' for name in tests)
+        scopes = DEVELOPER + qa_entrypoints(ROOT)
     status = subprocess.check_output([GIT, '-c','safe.directory='+ROOT.as_posix(),
         'status','--porcelain','--untracked-files=all','--',*scopes], cwd=ROOT)
     check(not status, 'Commit preview changes before packaging.')
@@ -200,6 +229,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix='rb-check-') as folder:
             full.extractall(folder)
             unpacked = Path(folder)/'RB-Kitchen'
+            if developer:
+                check_qa_imports(unpacked)
             commands = [['verify_app.py'], ['tools/check_ios_files.py'], ['-m','unittest','discover','-s','tests']]
             if not developer:
                 commands.insert(1, ['tools/check-launch.py'])
