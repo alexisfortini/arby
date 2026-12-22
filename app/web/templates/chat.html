@@ -14,16 +14,9 @@
       <div class="thread-head">
         <button class="round quiet" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
         <h2 id="conversationTitle">New chat</h2>
-        <button class="round quiet" type="button" aria-label="Chat history" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet">{{ icon('history') }}</button>
-        <button class="round quiet" type="button" aria-label="Preferences" data-open="homePreferences" aria-haspopup="dialog">{{ icon('sliders-horizontal') }}</button>
         <button class="round quiet" type="button" data-open="chatMenu" aria-label="Conversation options">{{ icon('ellipsis') }}</button>
       </div>
       <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
-    </div>
-    <div class="ask-tools">
-      <button class="home-preferences" type="button" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences">
-        {{ icon('sliders-horizontal') }}<span>Preferences</span>
-      </button>
     </div>
     <div id="quickActions" role="group" aria-label="Quick actions" hidden>
       <div id="quickPicks" aria-live="polite" aria-atomic="true"></div>
@@ -35,6 +28,16 @@
     </template>
     <div class="composer-dock">
       <div id="chatStatus" class="status" role="status" aria-live="polite"></div>
+      <div class="model-transfer" id="chatTransfer" role="group" aria-label="Share with this model" hidden>
+        <div class="model-transfer-head">
+          <p id="threadLabel"></p>
+          <button type="button" id="cancelTransfer" class="round quiet" aria-label="Close sharing options">{{ icon('x') }}</button>
+        </div>
+        <div class="actions">
+          <button type="button" class="button soft" id="freshThread">New chat</button>
+          <button type="button" class="button primary" id="allowThread">Share and continue</button>
+        </div>
+      </div>
       <form id="chatComposer" class="composer" method="post">
         <div id="fromIngredients" class="ingredient-prompt" hidden>
           {{ icon('carrot') }} <span>Use these ingredients</span>
@@ -46,13 +49,22 @@
           <button type="button" class="composer-suggestion" id="useSuggestedQuestion" title="Use suggested question" hidden>
             <span class="sr-only">Use suggested question</span><kbd>Tab</kbd>
           </button>
-          <button type="button" class="round quiet" id="collapseComposer" aria-label="Collapse editor">{{ icon('minimize-2') }}</button>
+          <button type="button" class="round quiet" id="expandComposer" aria-label="Expand editor" title="Expand editor" aria-controls="chatInput" aria-expanded="false" hidden>{{ icon('maximize-2') }}</button>
         </div>
         <div class="composer-row">
           <button type="button" data-open="quickMenu" aria-haspopup="dialog" aria-controls="quickMenu" class="round ghost" title="Add a recipe, meal or photo" aria-label="Add a recipe, meal or photo">{{ icon('plus') }}</button>
-          <button type="button" class="model-button" data-open="chatSettings" aria-haspopup="dialog" aria-controls="chatSettings" title="Assistant and kitchen sources">
-            <span class="sr-only">Model </span><span id="engineLabel">{{ (models|selectattr('id','equalto',default_model)|map(attribute='name')|first)|default('Built-in') }}</span>{{ icon('chevron-down') }}
-          </button>
+          <label class="model-picker" title="Choose model">
+            <span aria-hidden="true" id="engineLabel">{{ (models|selectattr('id','equalto',default_model)|map(attribute='name')|first)|default('Built-in') }}</span>{{ icon('chevron-down') }}
+            <select id="chatModel" name="chat_model" aria-label="Model">
+              <option value="builtin" {% if default_model=='builtin' %}selected{% endif %}>Built-in</option>
+              {% for model in models %}
+              <option value="{{ model.id }}" {% if model.id == default_model %}selected{% endif %}
+                      data-recipient="{{ model.recipient|default('') }}" data-private-model="{{ 1 if model.is_custom or model.included else 0 }}"
+                      data-provider="{{ {'google':'Google','openai':'OpenAI','anthropic':'Anthropic','xai':'xAI'}.get(model.provider, 'Your provider') }}">{{ model.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="button" class="round quiet home-preferences" data-open="homePreferences" aria-haspopup="dialog" aria-controls="homePreferences" aria-label="Preferences" title="Preferences">{{ icon('sliders-horizontal') }}</button>
           <button type="button" class="round ghost mic" data-dictate="chatInput" aria-label="Stop dictating" aria-pressed="false">{{ icon('square') }}</button>
           <button type="button" class="round voice-launch" id="voiceChat" title="Live voice chat" aria-label="Live voice chat" aria-controls="voiceRoom" aria-expanded="false">{{ icon('audio-lines') }}</button>
           <button type="button" class="round black" id="stopChat" aria-label="Stop waiting" hidden>{{ icon('square') }}</button>
@@ -88,22 +100,9 @@
     <button type="button" class="menu-item danger" id="deleteChat">{{ icon('trash-2') }} Delete conversation</button>
   </div>
 {% endcall %}
-{% call sheet('chatSettings', 'Assistant') %}
+{% call sheet('chatSources', 'Kitchen sources') %}
   <div class="form-stack assistant-options">
-    <label for="chatModel">Model
-    <select id="chatModel" name="chat_model">
-      <option value="builtin" {% if default_model=='builtin' %}selected{% endif %}>Built-in · no AI provider</option>
-      {% for model in models %}
-      <option value="{{ model.id }}" {% if model.id == default_model %}selected{% endif %}
-              data-recipient="{{ model.recipient|default('') }}" data-private-model="{{ 1 if model.is_custom or model.included else 0 }}"
-              data-provider="{{ {'google':'Google','openai':'OpenAI','anthropic':'Anthropic','xai':'xAI'}.get(model.provider, 'Your provider') }}">{{ model.name }}</option>
-      {% endfor %}
-    </select></label>
     <p class="caption" id="engineInfo">Built-in keeps your kitchen details in Arby.</p>
-    <div id="threadTransfer" class="notice" hidden>
-      <label class="check"><input type="checkbox" id="allowThread"><span id="threadLabel"></span></label>
-      <button type="button" class="text-action" id="freshThread">Use this model in a new chat {{ icon('arrow-right') }}</button>
-    </div>
     <div class="assistant-sources">
       <label class="check source-toggle">
         <span><span id="chatSourcesLabel">Kitchen sources</span><small id="sourceCount">Off</small></span>
@@ -122,7 +121,6 @@
       </details>
     </div>
     <button class="button primary" type="button" data-close>Done</button>
-    <a class="text-action center small" href="/settings?tab={{ 'models' if models else 'connections' }}">{{ 'Assistant settings' if models else 'Connect an AI provider' }} {{ icon('chevron-right') }}</a>
   </div>
 {% endcall %}
 {% include 'receipt.html' %}

@@ -7,7 +7,7 @@ import os
 import re
 import time
 import uuid
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone, date, timedelta
 from typing import Literal
 from pydantic import BaseModel, Field
 from app.core.storage import read_json, write_json, file_lock
@@ -15,7 +15,7 @@ from app.core.document_store import WriteConflict
 from app.core.cookbook_manager import Recipe
 from app.core.model_manager import MAX_INPUT_BYTES
 from app.core.plan_commands import copy_for_plan
-from app.core.quick_suggestions import remember_topics
+from app.core.quick_suggestions import clean_ideas, remember_topics, should_request_ideas
 from app.core.recipe_choices import asks_for_other_choices, choice_card, is_recipe_discovery, is_saved_recipe, recipe_choices
 from app.core.model_context import (for_provider, draft_for_provider, carry_sources, choose_sources,
                                     style, instructions_for_provider)
@@ -39,6 +39,11 @@ class WireOperation(Operation):
 class WireReply(BaseModel):
     reply: str
     actions: list[WireOperation] = Field(default_factory=list, max_length=200)
+
+
+class WireReplyWithIdeas(WireReply):
+    next_chat_ideas: list[str] = Field(default_factory=list)
+
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
@@ -75,6 +80,24 @@ class AssistantWorkspace:
 
     def conversations(self):
         return read_json(self.path, [])
+
+    def recent(self):
+        """Resume a recently answered chat, regardless of the device it was on."""
+        now = datetime.now(timezone.utc)
+        latest = now - timedelta(hours=6)
+        selected = None
+        for row in self.conversations():
+            messages = row.get('messages', [])
+            try:
+                answered_at = datetime.fromisoformat(messages[-1]['created_at'])
+            except (IndexError, KeyError, TypeError, ValueError):
+                continue
+            if answered_at.tzinfo is None or messages[-1].get('role') != 'assistant':
+                continue
+            if latest < answered_at <= now:
+                latest = answered_at
+                selected = row
+        return selected
 
     def get(self, conversation_id):
         item = next((c for c in self.conversations() if c['id'] == conversation_id), None)
@@ -200,7 +223,7 @@ class AssistantWorkspace:
             if copy:
                 return copy, [], ''
         if not local['library']:
-            return 'Turn on Saved recipes in Assistant to find options from your library.', [], message
+            return 'Turn on Saved recipes under Preferences → Kitchen sources to find options from your library.', [], message
         library = self.agent.cookbook_manager.load_recipes()
         if not any(is_saved_recipe(row) for row in library):
             # Leave the existing explicit starter prompts available in an empty
@@ -266,9 +289,10 @@ class AssistantWorkspace:
             else:
                 # Preserve a rename or a reviewed proposal while Arby was working.
                 conversation = self.get(conversation['id'])
+            visible_reply = {k: v for k, v in assistant.items() if k != 'next_chat_ideas'}
             conversation['messages'].extend([
                 {'id': str(uuid.uuid4()), 'role': 'user', 'content': message, 'created_at': stamp()},
-                assistant,
+                visible_reply,
             ])
             if conversation['title'] == 'New conversation':
                 conversation['title'] = ' '.join((title or message).split())[:65]
@@ -277,7 +301,7 @@ class AssistantWorkspace:
             write_json(self.path, [conversation, *rows])
             turn['status'] = 'done'
             write_json(self.turns_path, turns)
-            remember_topics(self.agent, conversation['id'], message, selection)
+            remember_topics(self.agent, conversation['id'], message, selection, assistant.get('next_chat_ideas'))
             return conversation
 
     def chat(self, conversation_id, message, model_id=None, selection=None, proposal_edit=None, request_id=None):
@@ -425,6 +449,7 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
         if prior.get('status') == 'pending':
             history[-1]['draft'] = draft_for_provider(prior['actions'])
         memory = re.fullmatch(r'(?:please\s+)?(?:remember|save as a preference)(?:\s+that|:)?\s+(.+)', message, re.I)
+        next_ideas = []
         if memory:
             result = {'reply': 'Save this to your personal food preferences?',
                       'actions': [{'tool': 'remember_fact', 'summary': 'Remember for next time',
@@ -433,6 +458,15 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
             result = personalize(quick_reply(message, context, messages), prefs.get('assistant_tone'))
         else:
             context = for_provider(context, message)
+            offer_ideas = should_request_ideas(self.agent, prefs, sources, conversation['id'])
+            if offer_ideas:
+                instructions += (
+                    '\nIn next_chat_ideas, suggest four distinct, standalone cooking prompts for a future chat. '
+                    'Use the current request and any supplied tastes or ingredients. Write each in the user’s '
+                    'language, in under 34 characters, such as "Plan chickpea lunches". Vary the goals. '
+                    'Avoid quoting the user, names of people, private details, dietary or medical disclosures, '
+                    'dates, links, or promises about what is in stock. Return [] if there is no useful idea.'
+                )
             # Trim broad sources first. Never silently cut the current request.
             def prompt():
                 return json.dumps({'context': context, 'conversation': history, 'request': message,
@@ -455,13 +489,16 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
             if oversized():
                 raise ValueError('This request is long. Import the recipe as text or start a fresh chat.')
             try:
-                result = self.agent.model_manager.generate(model_id=model_id, system_instruction=instructions,
-                                                            user_prompt=prompt(), schema=WireReply)
+                result = self.agent.model_manager.generate(
+                    model_id=model_id, system_instruction=instructions, user_prompt=prompt(),
+                    schema=WireReplyWithIdeas if offer_ideas else WireReply)
             except ValueError as error:
                 if type(error) is ValueError:
                     raise ValueError(f'{destination.get("name", "The selected model")}: {error}') from None
                 raise
             try:
+                if offer_ideas and isinstance(result, dict):
+                    next_ideas = clean_ideas(result.get('next_chat_ideas'))
                 result = WireReply.model_validate(result).model_dump()
             except ValueError:
                 raise ValueError('The model returned an unsupported change. Try a shorter request or use Built-in.') from None
@@ -490,6 +527,8 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
         for action in actions:
             self.validate_action(action)
         assistant = {'id': str(uuid.uuid4()), 'role': 'assistant', 'content': result.reply, 'created_at': stamp(), 'model': model_id}
+        if next_ideas:
+            assistant['next_chat_ideas'] = next_ideas
         if recipient:
             assistant['recipient'] = recipient
         if actions:

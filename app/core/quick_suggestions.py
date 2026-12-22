@@ -1,4 +1,4 @@
-"""Rank fixed Ask shortcuts locally. Never use a transcript as a shortcut."""
+"""Keep short Ask suggestions in a private account and kitchen index."""
 import os
 import re
 import time
@@ -38,6 +38,30 @@ _TOPICS = {label: re.compile(r'\b(?:' + pattern + r')\b', re.I) for _, label, _,
 _NEGATIVE = re.compile(r"\b(?:avoid|no|never|without|dislike|hate|allergic|don['’]t|can['’]t)\b", re.I)
 _LIMIT = 24
 _WINDOW = 30 * 86400
+_IDEA_WINDOW = 7 * 86400
+_IDEA_LIMIT = 4
+
+
+def clean_ideas(values):
+    """Treat model suggestions as short, plain text prompts."""
+    if not isinstance(values, list):
+        return []
+    result = []
+    seen = set()
+    for value in values[:12]:
+        if not isinstance(value, str):
+            continue
+        label = ' '.join(value.split()).strip()
+        if not 4 <= len(label) <= 34 or not re.fullmatch(r"[\w][\w\s&?,'’.\-–]*", label):
+            continue
+        key = label.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(label)
+        if len(result) == _IDEA_LIMIT:
+            break
+    return result
 
 
 def _topics(text, *, note=False):
@@ -74,12 +98,23 @@ def _recent(agent):
             and all(isinstance(t, str) and t in _TOPICS for t in row['topics'])]
 
 
-def remember_topics(agent, thread, message, selection):
+def should_request_ideas(agent, prefs, sources, thread):
+    """Ask for one small batch alongside an existing reply per conversation."""
+    if not sources['history'] or not saved_sources(agent, prefs, builtin=True)['history']:
+        return False
+    recent = _recent(agent)
+    return recent is not None and not any(
+        row['thread'] == thread and row.get('ideas') for row in recent
+    )
+
+
+def remember_topics(agent, thread, message, selection, ideas=None):
     """Called once inside the existing successful turn commit, never on page load."""
     if selection.get('history', selection.get('use_history', True)) is not True:
         return
     topics = _topics(message)
-    if not topics:
+    ideas = clean_ideas(ideas)
+    if not topics and not ideas:
         return
     try:
         if not saved_sources(agent, read_json(agent.pref_file, {}), builtin=True)['history']:
@@ -87,6 +122,8 @@ def remember_topics(agent, thread, message, selection):
         recent = _recent(agent)
         if recent is not None:
             row = {'thread': thread, 'at': int(time.time()), 'topics': topics}
+            if ideas:
+                row['ideas'] = ideas
             write_json(_path(agent), [row, *recent[:_LIMIT - 1]])
     except Exception:
         # This derived ranking is optional. Never retry or lose a paid response for it.
@@ -106,15 +143,16 @@ def forget_topics(agent, thread):
         clear_topics(agent)
 
 
-def ranked_prompts(agent, prefs):
+def ranked_prompts(agent, prefs, *, include_ideas=False):
     """A fixed menu ordered by recurring topics, recency and saved tastes."""
     enabled = saved_sources(agent, prefs, builtin=True)
     scores = Counter()
     if enabled['preferences']:
         for label in _topics(prefs.get('long_term_preferences', ''), note=True):
             scores[label] += 2
-    if enabled['history']:
-        for pos, row in enumerate(_recent(agent) or []):
+    recent = (_recent(agent) or []) if enabled['history'] else []
+    if recent:
+        for pos, row in enumerate(recent):
             for label in row['topics']:
                 scores[label] += 1 + 1 / (1 + pos)
     # Prefer a specific request to a generic meal mentioned in the same sentence.
@@ -122,4 +160,9 @@ def ranked_prompts(agent, prefs):
         if generic in scores:
             scores[generic] *= .85
     ranked = sorted(QUICK_PROMPTS, key=lambda idea: scores[idea[1]], reverse=True)
+    if include_ideas:
+        cutoff = time.time() - _IDEA_WINDOW
+        ideas = dict.fromkeys(idea for row in recent if row['at'] > cutoff
+                              for idea in clean_ideas(row.get('ideas')))
+        return ranked, len(scores), list(ideas)[:12]
     return ranked, len(scores)

@@ -71,6 +71,7 @@
   const userScope = () => document.body.dataset.account+':'+document.body.dataset.kitchen;
   const settingsKey = () => 'arby-chat-choices-v2:'+userScope()+':'+(conversation?.id || 'new');
   const turnKey = () => 'arby-chat-turn:'+userScope();
+  const freshChatKey = () => 'arby-started-fresh:'+userScope();
   const checks = [...document.querySelectorAll('[data-context]')];
   const sourceOptions = () => Object.fromEntries(checks.map(c => [c.dataset.context,c.checked]));
   const external = () => model.value !== 'builtin';
@@ -84,11 +85,18 @@
     return last.model !== model.value ||
       (last.recipient ? last.recipient!==recipient() : destination()?.dataset.privateModel==='1');
   };
-  function allowSend() {
-    if (!transferring() || $('allowThread').checked) return true;
-    show('chatSettings');
-    $('allowThread').focus();
+  let approvedTransfer, afterTransfer;
+  const transferKey = () => JSON.stringify([lastReply()?.id, model.value, recipient()]);
+  function allowSend(continueSending) {
+    if (!transferring() || approvedTransfer===transferKey()) return true;
+    afterTransfer = continueSending;
+    $('chatTransfer').hidden=false;
+    $('freshThread').focus();
     return false;
+  }
+  function closeTransfer() {
+    $('chatTransfer').hidden=true;
+    afterTransfer=null;
   }
   let currentMode, choices;
   function summarizeSources(){
@@ -107,8 +115,7 @@
     }
     const label = model.value === 'builtin' ? 'Built-in' : destination().textContent;
     $('engineLabel').textContent = label;
-    $('threadTransfer').hidden = !transferring();
-    $('threadLabel').textContent = 'Share recent messages and the current draft with '+model.selectedOptions[0].textContent+'.';
+    $('threadLabel').textContent = 'Share recent messages and the current draft with '+label+' to continue this conversation.';
     const provider=destination()?.dataset.provider || 'Your provider';
     $('engineInfo').textContent = external() ?
       provider+' receives your message, recent chat, draft, style and selected sources.' :
@@ -122,7 +129,7 @@
     return {model:model.value, sources:choices, defaults:defaultSources('ai'), recipient:recipient()};
   }
   function restoreEngine(){
-    $('allowThread').checked=false;
+    approvedTransfer=null;
     model.value = [...model.options].some(o=>o.value===root.dataset.default) ? root.dataset.default : 'builtin';
     currentMode = null;
     choices = {local:defaultSources('local'),ai:defaultSources('ai')};
@@ -145,12 +152,24 @@
     }
     updateEngine(false);
   }
-  $('chatSettings').onchange = event => {
-    if (event.target===model) $('allowThread').checked=false;
+  model.onchange = () => {
+    approvedTransfer=null;
+    closeTransfer();
+    updateEngine();
+  };
+  $('chatSources').onchange = event => {
     if (event.target===sourceToggle) for(const check of checks) check.checked=sourceToggle.checked;
     updateEngine();
   };
-  $('chatSettings').addEventListener('close',()=>$('chooseChatSources').open=false);
+  $('chatSources').addEventListener('close',()=>$('chooseChatSources').open=false);
+  $('allowThread').onclick=()=>{
+    if (!transferring()) {closeTransfer();return;}
+    approvedTransfer=transferKey();
+    const next=afterTransfer;
+    closeTransfer();
+    next?.();
+  };
+  $('cancelTransfer').onclick=()=>{closeTransfer();model.focus({preventScroll:true});};
   const desktopHint=matchMedia('(pointer:fine) and (min-width:800px)');
   const dictation=document.querySelector('#quickMenu [data-dictate="chatInput"]');
   const voiceShortcut=document.querySelector('#quickMenu [data-voice-chat]');
@@ -162,11 +181,19 @@
     voiceShortcut.hidden=!window.ArbyVoice || !hasText;
   }
   function size(){
-    // Only the compact follow-up field needs to grow with its content.
-    if (document.body.classList.contains('chatting')) {
-      input.style.height = 'auto';
+    const expanded=root.classList.contains('editing');
+    input.style.removeProperty('height');
+    if (!expanded && input.value && input.scrollHeight > input.clientHeight) {
       input.style.height = input.scrollHeight+'px';
-    } else input.style.removeProperty('height');
+    }
+    const expand=$('expandComposer');
+    expand.hidden=busy || (!expanded && input.scrollHeight<=input.clientHeight+1 && input.value.length<100);
+    if (expand.getAttribute('aria-expanded')!==String(expanded)) {
+      expand.setAttribute('aria-expanded',String(expanded));
+      expand.setAttribute('aria-label',expanded?'Collapse editor':'Expand editor');
+      expand.title=expand.getAttribute('aria-label');
+      expand.innerHTML=icon(expanded?'minimize-2':'maximize-2');
+    }
     primaryAction();
     $('useSuggestedQuestion').hidden = !desktopHint.matches || !canUseSuggestedQuestion();
     if (ingredientsBox.hidden) input.placeholder = conversation?.messages?.length ? 'Ask a follow-up…' :
@@ -175,15 +202,18 @@
   const originalPlaceholder=input.placeholder;
   const ingredientsBox=$('fromIngredients');
   desktopHint.addEventListener('change',size);
-  input.addEventListener('focus',()=>{
-    if (!busy && $('chatLive').hidden) root.classList.add('editing');
-  });
   function collapseEditor(){
     root.classList.remove('editing');
-    if (document.activeElement===input) input.blur();
-    root.querySelector('[data-open="quickMenu"]').focus({preventScroll:true});
+    size();
   }
-  $('collapseComposer').onclick=collapseEditor;
+  $('expandComposer').onclick=()=>{
+    if (root.classList.contains('editing')) collapseEditor();
+    else {
+      root.classList.add('editing');
+      size();
+      input.focus({preventScroll:true});
+    }
+  };
   function canUseSuggestedQuestion(){
     return !busy && ingredientsBox.hidden && !input.value && !conversation?.messages?.length;
   }
@@ -703,13 +733,23 @@
       if(clipped>0 && clipped<90) window.scrollBy(0,clipped);
     }
   }
-  // Cache only the IDs of curated prompts in this tab, never typed content.
-  const cards = new Map([...$('quickChoices').content.children].map(node=>[node.textContent.trim(),node]));
+  const curatedCards = new Map([...$('quickChoices').content.children].map(node=>[node.textContent.trim(),node]));
   const picksKey = 'arby-ideas:'+userScope();
   let rotation=0;
   function showPicks(fresh, ranking){
-    const fallback=[...cards.keys()];
-    const labels=ranking?.labels || fallback;
+    const cards=new Map(curatedCards);
+    const ideas=[];
+    for (const label of (ranking?.ideas || []).slice(0,12)) {
+      if (typeof label!=='string' || label.length>34 || cards.has(label)) continue;
+      const card=el('button');
+      card.type='button';
+      card.dataset.prompt=label;
+      card.innerHTML=icon('sparkles');
+      card.append(el('span','',label));
+      cards.set(label,card);
+      ideas.push(label);
+    }
+    const labels=ranking?.labels || [...curatedCards.keys()];
     const count=ranking?.personal_count ?? Number($('quickChoices').dataset.personalCount);
     let previous=[];
     try {
@@ -721,7 +761,8 @@
     if (fresh || picks.length!==3) {
       const pool=labels.filter(label=>cards.has(label) && !previous.includes(label));
       const relevant=labels.slice(0,count).find(label=>pool.includes(label));
-      picks=relevant?[relevant]:[];
+      picks=ideas.filter(label=>!previous.includes(label)).slice(0,3);
+      if (relevant && picks.length<3) picks.push(relevant);
       if (relevant) pool.splice(pool.indexOf(relevant),1);
       while (pool.length && picks.length<3) {
         const index=previous.length ? Math.floor(Math.random()*pool.length) : 0;
@@ -736,18 +777,20 @@
     const labels=[...$('quickPicks').children].map(node=>node.textContent.trim());
     if (labels.length) store.set(picksKey,JSON.stringify({labels,open:false}));
   }
+  async function loadPicks(resume){
+    const timeout=new AbortController();
+    const timer=setTimeout(()=>timeout.abort(),resume?1100:1800);
+    try {
+      const data=await request('/api/quick-suggestions'+(resume?'?resume=1':''),undefined,{signal:timeout.signal});
+      if (data.account===document.body.dataset.account && data.kitchen===document.body.dataset.kitchen &&
+          Array.isArray(data.labels)) return data;
+    } catch { /* Keep new chats usable on a slow or interrupted connection. */ }
+    finally { clearTimeout(timer); }
+  }
   async function refreshPicks(){
     const ticket=++rotation;
     $('quickActions').hidden=true;
-    const timeout=new AbortController();
-    const timer=setTimeout(()=>timeout.abort(),2200);
-    let ranking;
-    try {
-      const data=await request('/api/quick-suggestions',undefined,{signal:timeout.signal});
-      if (data.account===document.body.dataset.account && data.kitchen===document.body.dataset.kitchen &&
-          Array.isArray(data.labels)) ranking=data;
-    } catch { /* Keep new chats usable on a slow or interrupted connection. */ }
-    finally { clearTimeout(timer); }
+    const ranking=await loadPicks(false);
     if (ticket===rotation && !conversation) showPicks(true,ranking);
   }
   // Keep a shuffled set across visits. The only saved values are illustration
@@ -829,7 +872,7 @@
     primaryAction();
     voiceShortcut.disabled=on;
     dictation.disabled=on;
-    for (const button of document.querySelectorAll('[data-open="chatSettings"]')) button.disabled=on;
+    model.disabled=on;
     $('newChat').disabled=on; $('chatComposer').setAttribute('aria-busy',String(on));
   }
   function pendingTurn() {
@@ -872,6 +915,7 @@
   function showReply(turn, result, preserveDraft=turn.live) {
     const previousKey=draftKey();
     conversation=result;
+    store.remove(freshChatKey());
     if (turn.thread==='new') {
       closePicks();
       window.history.replaceState({},'','/chat?id='+conversation.id);
@@ -912,7 +956,7 @@
     } finally {controller=null;setBusy(false);size();}
   }
   async function send(typed, live=false) {
-    if(busy || !typed || !allowSend()) return;
+    if(busy || !typed || !allowSend(live?()=>send(typed,true):()=>$('chatComposer').requestSubmit())) return;
     const previous=pendingTurn();
     if(!live && previous?.typed===typed && previous.thread===(conversation?.id || 'new')) {
       return resumeTurn(previous);
@@ -946,7 +990,7 @@
       const payload={
         request_id:id,message:text,model_id:model.value,proposal_edit,context:{...sourceOptions(),today:localDateISO(),
           providerOptIn:external(),expectedModel:model.value,expectedRecipient:recipient(),live,
-          shareThread:transferring() && $('allowThread').checked ? lastReply().id : null}
+          shareThread:transferring() && approvedTransfer===transferKey() ? lastReply().id : null}
       };
       // keepalive lets the browser finish uploading a normal message during
       // navigation. Large pasted recipes exceed the browser's 64 KiB quota.
@@ -977,7 +1021,7 @@
   let voice;
   if (window.ArbyVoice) {
     voice=window.ArbyVoice({
-      allowSend,
+      allowSend:()=>allowSend(()=>$('voiceChat').click()),
       onExit:size,
       ask: async text => {
         const reply = await send(text,true);
@@ -993,6 +1037,7 @@
   input.oninput=draft;
   input.onkeydown=event=>{
     if(event.key==='Escape' && root.classList.contains('editing')){
+      event.preventDefault();
       collapseEditor();
       return;
     }
@@ -1009,13 +1054,16 @@
   };
   $('newChat').onclick=()=>{
     if (busy) return;
+    closeTransfer();
     voice?.end();
     draft();
     conversation=null;
+    store.set(freshChatKey(),String(Date.now()));
     window.history.pushState({rbThread:true},'','/chat');
     input.value=store.get(draftKey()) || '';
     useIngredients(store.get(draftKey()+':ingredients')==='yes');
     restoreEngine();
+    collapseEditor();
     rotateGreeting();
     refreshPicks();
     lastSuggestion=null;
@@ -1024,10 +1072,16 @@
   };
   $('freshThread').onclick=()=>{
     const target=model.value;
-    hide();
+    const carry=input.value;
+    const asIngredients=!ingredientsBox.hidden;
     $('newChat').click();
     model.value=target;
     updateEngine(false);
+    if (carry && !input.value) {
+      input.value=carry;
+      useIngredients(asIngredients);
+      draft();
+    }
     input.focus();
   };
   window.addEventListener('popstate',()=>{
@@ -1080,14 +1134,22 @@
     const prepared=store.get('rb-prompt');
     const pending=pendingTurn();
     const fresh=query.get('new')==='1';
-    if (fresh) window.history.replaceState({},'','/chat');
+    if (fresh) {
+      window.history.replaceState({},'','/chat');
+      store.set(freshChatKey(),String(Date.now()));
+    }
+    const freshAt=Number(store.get(freshChatKey(),0)) || 0;
+    restoreEngine();
     const resume=!fresh && pending && !prepared && !query.has('prompt') && !query.has('add') &&
+      (query.has('id') || pending.started>=freshAt) &&
       (!query.has('id') || query.get('id')===pending.thread);
     const target=query.get('id') || (resume && pending.thread!=='new' ? pending.thread : null);
+    let ranking;
     if(target){
       setBusy(true);status('Opening your chat…');
       try {
         conversation=await request('/api/conversations/'+encodeURIComponent(target));
+        store.remove(freshChatKey());
         if(!query.has('id')) window.history.replaceState({},'','/chat?id='+conversation.id);
         status();
       }
@@ -1096,10 +1158,22 @@
         status(e.message,true);
       }
       finally {setBusy(false);}
+    } else if (!resume) {
+      const recentFreshChoice=Date.now()-freshAt<6*60*60*1000;
+      const home=location.pathname==='/' || location.pathname==='/welcome';
+      const canResume=home && !fresh && !recentFreshChoice && !prepared &&
+        !query.has('prompt') && !query.has('add') && !store.get(draftKey());
+      const initialModel=model.value;
+      ranking=await loadPicks(canResume);
+      if (canResume && ranking?.conversation?.messages?.length && !input.value &&
+          document.activeElement!==input && model.value===initialModel && !document.querySelector('dialog[open]')) {
+        conversation=ranking.conversation;
+        window.history.replaceState({},'','/chat?id='+encodeURIComponent(conversation.id));
+      }
     }
-    restoreEngine();
+    if (conversation) restoreEngine();
     if(!conversation?.messages?.length){
-      showPicks(fresh);
+      showPicks(fresh,ranking);
       rotateGreeting();
     }
     if(!prepared && !query.get('prompt') && !input.value && store.get(draftKey()+':ingredients')==='yes') useIngredients(true);

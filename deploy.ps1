@@ -2,7 +2,7 @@
 param(
     [string]$Project = 'gen-lang-client-0397594216',
     [string]$Region = 'us-central1',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.6.2',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.7.0',
     [switch]$StageOnly,
     [switch]$IsolatedBeta,
     [switch]$MigrationWindow

@@ -42,7 +42,7 @@
   <header class="ios-navbar">
     <div class="navbar-in">
       <a class="brand" href="/" aria-label="Arby home" translate="no"><img src="/static/rb-mark.svg?v={{ asset_version }}" alt="Arby" width="88" height="36" fetchpriority="high"></a>
-      {% if show_nav and not workspace %}
+      {% if show_nav %}
       <nav class="desktop-nav" aria-label="Kitchen">
         {% for href, label, symbol, current in tabs %}
         <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}><span class="nav-symbol">{{ icon(symbol) }}</span><span>{{ label }}</span></a>
@@ -51,7 +51,9 @@
       {% endif %}
       <div class="right-tools">
         {% if show_nav and current_user.is_authenticated %}
-        {% if not workspace %}
+        {% if workspace %}
+        <button type="button" class="round quiet" id="askHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Chat history" title="Chat history">{{ icon('history') }}</button>
+        {% else %}
         {% if path not in ('/ideas','/calendar','/pantry','/plan/grocery','/library','/cooking','/plan/cook') and not path.startswith('/library/cook/') %}<button type="button" class="round quiet" aria-label="Quick add" aria-haspopup="dialog" aria-controls="quickMenu" title="Quick add" data-open="quickMenu">{{ icon('plus') }}</button>{% endif %}
         {% if trial_mode %}<a href="/register" class="small-save">Save kitchen</a>{% endif %}
         {% endif %}
@@ -112,6 +114,7 @@
       <div class="ios-grouped-list">
         <button type="button" class="menu-item" data-open="homeServings" aria-haspopup="dialog">{{ icon('users') }}<span>Servings</span><small id="servingsLabel">{{ '%g'|format(prefs.get('default_servings', 2)|float) }}</small></button>
         <button type="button" class="menu-item" data-open="foodPreferences" aria-haspopup="dialog">{{ icon('heart') }}<span>Food preferences</span>{{ icon('chevron-right') }}</button>
+        <button type="button" class="menu-item" data-open="chatSources" aria-haspopup="dialog" aria-controls="chatSources">{{ icon('layers') }}<span>Kitchen sources</span>{{ icon('chevron-right') }}</button>
         {{ setting('/settings?tab=data', 'Kitchen defaults', 'sliders-horizontal') }}
       </div>
     {% endcall %}

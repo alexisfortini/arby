@@ -1,10 +1,11 @@
-"""Local Ask ranking uses private shortcuts, never model calls or transcripts."""
+"""Test the private Ask history and shortcut index."""
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from app.core import quick_suggestions, storage
-from app.core.assistant_workspace import AssistantWorkspace
+from app.core.assistant_workspace import AssistantWorkspace, WireReply, WireReplyWithIdeas
 from app.core.households import Households
 from app.core.model_manager import ModelManager
 
@@ -24,6 +25,46 @@ class QuickSuggestionsTests(KitchenTestCase):
     def ask(self, text, context=None, client=None):
         return self.api('/api/conversations/new/messages',
                         {'message': text, 'model_id': 'builtin', 'context': context or {}}, client)
+
+    def test_ai_ideas_are_collected_once_with_an_existing_reply(self):
+        self.register()
+        self.post('/settings/kitchen', form={'includes_ai_sources': 'yes', 'ai_use_history': 'on'})
+        prompt = {'message': 'Make a chickpea lunch', 'model_id': 'test', 'context': {'history': True}}
+        reply = {'reply': 'Try roast chickpeas.', 'actions': [],
+                 'next_chat_ideas': ['Plan crunchy chickpea lunches', 'Make citrus iced tea',
+                                     'Make citrus iced tea', 'https://outside.example']}
+        with patch.object(ModelManager, 'choose', return_value='test'), \
+                patch.object(ModelManager, 'generate', return_value=reply) as provider:
+            first = self.api('/api/conversations/new/messages', prompt)
+            self.assertIs(provider.call_args.kwargs['schema'], WireReplyWithIdeas)
+            self.assertNotIn('next_chat_ideas', first['messages'][-1])
+            self.assertEqual(self.suggestions()['ideas'], reply['next_chat_ideas'][:2])
+            provider.assert_called_once()
+            self.api(f"/api/conversations/{first['id']}/messages", prompt)
+            self.assertIs(provider.call_args.kwargs['schema'], WireReply)
+            self.assertEqual(provider.call_count, 2)
+        self.post('/settings/kitchen', form={'includes_sources': '1'})
+        self.assertEqual(self.suggestions()['ideas'], [])
+        self.post('/settings/kitchen', form={'includes_sources': '1', 'use_history': 'on'})
+        self.assertEqual(self.suggestions()['ideas'], [])
+
+    def test_pick_up_recent_chat_and_open_fresh_after_six_hours(self):
+        owner = self.register()
+        now = datetime.now(timezone.utc)
+        chat = self.ask('Add iced tea for tomorrow')
+        path = self.state / 'users' / owner / 'conversations.json'
+        reply = self.post('/api/conversations', {})
+        self.assertEqual(reply.status_code, 201)
+        blank = reply.get_json()
+        self.assertEqual(self.get('/api/quick-suggestions?resume=1').get_json()['conversation']['id'], chat['id'])
+        self.assertNotIn('conversation', self.suggestions())
+        rows = storage.read_json(path, [])
+        self.assertEqual(rows[0]['id'], blank['id'])
+        rows[1]['messages'][-1]['created_at'] = (now - timedelta(hours=6, seconds=1)).isoformat()
+        rows[1]['updated_at'] = now.isoformat()
+        storage.write_json(path, rows)
+        self.assertIsNone(self.get('/api/quick-suggestions?resume=1').get_json()['conversation'])
+        self.assertEqual(len(self.get('/api/conversations').get_json()), 2)
 
     def test_only_successful_turns_rank_curated_prompts_without_chats_on_home(self):
         self.assertEqual(self.get('/api/quick-suggestions').status_code, 401)

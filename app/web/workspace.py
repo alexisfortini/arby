@@ -254,9 +254,12 @@ def register_workspace(app, get_agent):
     @login_required
     def quick_suggestions():
         agent = get_agent()
-        prompts, count = ranked_prompts(agent, read_json(agent.pref_file, {}))
-        return jsonify(labels=[label for _, label, _ in prompts], personal_count=count,
-                       account=current_user.id, kitchen=kitchen_scope(agent))
+        prompts, count, ideas = ranked_prompts(agent, read_json(agent.pref_file, {}), include_ideas=True)
+        payload = dict(labels=[label for _, label, _ in prompts], personal_count=count,
+                       ideas=ideas, account=current_user.id, kitchen=kitchen_scope(agent))
+        if request.args.get('resume') == '1':
+            payload['conversation'] = AssistantWorkspace(agent).recent()
+        return jsonify(payload)
 
     @bp.route('/api/conversations', methods=['GET', 'POST'])
     @login_required

@@ -1,4 +1,4 @@
-# Arby 2.6.2 for iPhone
+# Arby 2.7.0 for iPhone
 
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 

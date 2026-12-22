@@ -10,7 +10,7 @@ require('./flow.cjs')('Lightweight home, recipe discovery, bookmark and plan',as
   await q('#conversationList').getByText('Your chats will appear here.').waitFor()
   assert.equal(await q('dialog[open]').count(),1)
   await q('#historySheet').getByRole('button',{name:'Close',exact:true}).click()
-  await q('#collapseComposer').click()
+  assert.ok(await q('#quickActions').isVisible())
   assert.equal(await q('#chatInput').inputValue(),'What can I do with leftover pasta?')
   const openFoodPreferences=async()=>{
     await button('Preferences').click()

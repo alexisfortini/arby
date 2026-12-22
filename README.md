@@ -23,7 +23,7 @@ Open the [beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/) and create 
 
 | Tab | What to try |
 | --- | --- |
-| 💬 Ask | Type, paste, or tap the waveform to talk. Each new chat brings a [kitchen illustration](docs/screens/produce.png) and ideas based on your tastes and recent requests. Use **+** for dictation and imports. |
+| 💬 Ask | Type, paste, or tap the waveform to talk. Recent chats pick up where you left off for six hours. Open History to start fresh with a [kitchen illustration](docs/screens/produce.png) and new ideas. |
 | 📅 Plan | Put two drinks at the same time, move one, then undo. |
 | 📖 [Recipes](docs/screens/recipes.webp) | Import a cookbook PDF, choose recipes to keep and cook from their original steps. |
 | 🛒 Shopping | Build a list from the plan, check off items and open Pantry. |

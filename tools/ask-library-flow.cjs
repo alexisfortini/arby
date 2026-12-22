@@ -26,11 +26,6 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   const prompt=q('#quickPicks [data-prompt]').first();
   assert.equal(await q('#shuffleActions, #quickActions [data-lucide=shuffle]').count(),0);
   const field=q('#chatInput');
-  const collapse=async()=>{
-    const close=q('#collapseComposer');
-    if(await close.isVisible())await close.click();
-    await q('#quickActions').waitFor();
-  };
   let sends=0;
   page.on('request',r=>{if(r.method()==='POST' && r.url().endsWith('/messages'))sends++});
   let previous=await picks.allTextContents();
@@ -38,8 +33,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(await q('#quickPicks > :not([data-prompt])').count(),0);
   // Only a deliberate new chat should replace these suggestions.
   for(let i=0;i<6;i++){
-    await q('.ios-navbar .avatar').click();
-    await button('Chat history').click();
+    await q('#askHistory').click();
     await q('#historySheet').getByRole('link',{name:'New chat',exact:true}).click();
     await q('#historySheet').waitFor({state:'hidden'});
     await q('#quickActions').waitFor();
@@ -56,17 +50,15 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(await q('#voiceChat').isVisible(),false);
   const draft='I already have two lemons.';
   await field.fill(draft);
-  await collapse();
+  assert.ok(await q('#quickActions').isVisible());
   assert.deepEqual(await picks.allTextContents(),previous);
   assert.equal(await field.inputValue(),draft);
   await prompt.click();
-  await collapse();
   const alternate=picks.nth(1);
   const combined=await alternate.getAttribute('data-prompt')+'\n'+draft;
   await alternate.click();
   assert.equal(await field.inputValue(),combined);
   assert.equal(sends,0);
-  await collapse();
   previous=await picks.allTextContents();
   await page.reload();
   await q('#quickActions').waitFor();
@@ -104,7 +96,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(page.url(),recipePage);
 
   // A completed turn should inform the next chat without exposing raw messages.
-  await visit('/');
+  await visit('/chat?new=1');
   await q('#chatWorkspace[data-ready=true]').waitFor();
   assert.equal(await q('#chatModel').inputValue(),'builtin');
   const ideas=[];
@@ -113,7 +105,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
     await field.fill('Make me a '+fruit+' smoothie');
     await button('Send message').click();
     await q('.chat-message[data-role=assistant]').waitFor();
-    await q('.thread-head [data-open=historySheet]').click();
+    await q('#askHistory').click();
     await q('#conversationList [aria-current=page]').waitFor();
     await q('#historySheet [data-close]').click();
     assert.ok(await q('#chatComposer #engineLabel').isVisible());
@@ -132,4 +124,22 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   }
   // An idea that was just visible may be skipped for one rotation.
   assert.ok(ideas.includes('Smoothie'),JSON.stringify(ideas));
+  // Use a mocked suggestion payload to check the user interface without a provider key.
+  await page.addInitScript(()=>{
+    const fetchRequest=window.fetch;
+    window.fetch=async(url,options)=>{
+      const response=await fetchRequest(url,options);
+      if (String(url)!=='/api/quick-suggestions' || !response.ok) return response;
+      const preferences=await response.json();
+      preferences.ideas=['Prep pesto grain bowls','Make ginger lemonade','Plan crispy chickpea wraps'];
+      return new Response(JSON.stringify(preferences),{headers:response.headers});
+    };
+  });
+  await visit('/chat?new=1');
+  const uniqueIdea=q('#quickPicks').getByRole('button',{name:'Make ginger lemonade',exact:true});
+  await uniqueIdea.waitFor();
+  const previousSends=sends;
+  await uniqueIdea.click();
+  assert.match(await field.inputValue(),/Make ginger lemonade/);
+  assert.equal(sends,previousSends);
 });

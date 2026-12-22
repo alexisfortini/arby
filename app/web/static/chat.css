@@ -1,4 +1,4 @@
-/* The resting editor sits by the thumb. Only the active draft fills the canvas. */
+/* Keep the composer in place while typing. Expand it only on request. */
 .ask-page{
   --bg:#fffefa;--text:#201e1a;--muted:#686762;--tomato-ink:#b64715;
   --ask-field:#f3f2ee;--ask-action:#f86d36;--ask-art:#c9551b;--ask-rule:#e6e4df;
@@ -39,28 +39,40 @@
 .composer:focus-within{box-shadow:0 0 0 1.5px var(--tomato-ink)}
 .composer-input{display:flex;align-items:flex-start;flex:1;min-width:0;gap:4px;padding-inline:7px 5px}
 .composer #chatInput{
-  flex:1;resize:none;min-height:58px;padding:0;border:0;border-radius:0;background:none;
+  flex:1;resize:none;min-height:58px;max-height:min(23svh,154px);padding:0;border:0;border-radius:0;background:none;
   font:400 clamp(1rem,4.55vw,1.125rem)/1.42 var(--ui);letter-spacing:-.023em;
   caret-color:var(--tomato-ink);overflow-y:auto;overscroll-behavior:contain
 }
 .composer #chatInput::placeholder{color:var(--muted)}
 .composer textarea:focus-visible{outline:0}
-.composer .composer-suggestion,#collapseComposer{
+.composer .composer-suggestion,#expandComposer{
   display:grid;place-items:center;flex:none;width:44px;height:44px;margin:-9px -6px 0 0;
   color:var(--muted);border-radius:50%;font-size:.83rem
 }
 .composer-suggestion kbd{font:inherit;font-weight:560;border:var(--hair);border-radius:7px;padding:1px 6px}
-#chatWorkspace:not(.editing) #collapseComposer{display:none}
-.composer-row{display:flex;align-items:center;gap:8px}
-.model-button{
-  display:flex;align-items:center;gap:5px;min-height:44px;min-width:0;margin-right:auto;padding-inline:5px;
+.composer-row{display:flex;align-items:center;gap:6px;min-width:0}
+.model-picker{
+  position:relative;display:inline-flex;align-items:center;gap:5px;min-height:44px;min-width:44px;
+  max-width:100%;margin-right:auto;padding-inline:5px;
   color:var(--muted);font:500 .9rem/1.25 var(--ui);letter-spacing:-.015em;border-radius:12px
 }
 #engineLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.model-button svg{width:14px;height:14px}
-@media(hover:hover){.model-button:hover{color:var(--text)}}
-@media(max-width:365px){.model-button{font-size:.8125rem;gap:3px;padding-inline:1px}}
-.composer-row .round[data-open]{background:color-mix(in srgb,var(--text) 7%,transparent)}
+.model-picker svg{flex:none;width:14px;height:14px}
+.model-picker select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.model-picker:has(select:focus-visible){outline:2px solid var(--tomato-ink)}
+.model-picker:has(select:disabled){opacity:.72}
+@media(hover:hover){.model-picker:hover,.home-preferences:hover{color:var(--text)}}
+@media(max-width:365px){.model-picker{font-size:.8125rem;gap:3px;padding-inline:3px}.composer-row{gap:4px}}
+.composer-row .round[data-open=quickMenu]{background:color-mix(in srgb,var(--text) 7%,transparent)}
+.composer-row .home-preferences{color:var(--muted)}
+.composer-row .home-preferences:active{color:var(--tomato-ink)}
+.model-transfer{
+  display:grid;gap:8px;margin-bottom:10px;padding:0 12px 12px;border:1px solid var(--ask-rule);
+  background:var(--ask-field);border-radius:16px;font-size:.9rem
+}
+.model-transfer-head{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.model-transfer-head p{min-width:0;overflow-wrap:anywhere}
+.model-transfer .actions{justify-content:flex-end;gap:8px}
 .composer-row :is(.voice-launch,.primary){color:#1c120f;background:var(--ask-action)}
 .composer-row .round svg{width:23px;height:23px}
 .composer-row :is(.voice-launch,.primary) svg{stroke-width:2.2}
@@ -77,24 +89,16 @@
   border-radius:14px;font:500 clamp(.8125rem,3.6vw,.94rem)/1.2 var(--ui);text-align:center;text-wrap:balance
 }
 #quickPicks svg{height:17px;width:17px;color:var(--tomato-ink)}
-.ask-tools{display:flex;justify-content:center;margin-bottom:5px}
-.ask-tools button{
-  display:flex;align-items:center;gap:7px;padding:0 14px;min-height:44px;border-radius:14px;
-  font:500 .9rem/1.15 var(--ui);color:var(--text);letter-spacing:-.015em
-}
-.ask-tools button:active{color:var(--tomato-ink);background:var(--ask-field)}
-.ask-tools svg{width:17px;height:17px}
-@media(min-width:901px){
-  .ask-page.has-nav:not(.chat-focus){--bar:72px;padding-bottom:var(--bar)}
-  .ask-page:not(.chat-focus) .ios-tab-bar{
-    display:flex;position:fixed;z-index:35;inset:auto 0 0;align-items:center;justify-content:center;
-    gap:16px;height:var(--bar);border-top:1px solid var(--ask-rule);background:var(--bg)
+#quickPicks button span{min-width:0;overflow-wrap:anywhere}
+@media(min-width:901px) and (min-height:660px){
+  .ask-page:not(.chatting,.keyboard) #chatWorkspace:not(.editing,.voicing) .chat-flow{
+    justify-content:center;padding-block:30px clamp(52px,13vh,124px)
   }
-  .ask-page .ios-tab-bar a{display:flex;align-items:center;gap:7px;min-height:44px;padding-inline:14px;color:var(--muted);font:500 .94rem var(--ui)}
-  .ask-page .ios-tab-bar a:is([aria-current],:hover){color:var(--tomato-ink)}
+  .ask-page:not(.chatting,.keyboard) #chatWorkspace:not(.editing,.voicing) .ask-intro{
+    flex:0 0 auto;padding:0 0 36px
+  }
 }
 @media(hover:hover){
-  .ask-tools button:hover{color:var(--tomato-ink)}
   #quickPicks button:hover,.composer-suggestion:hover{background:var(--ask-field);color:var(--tomato-ink)}
   .composer-row :is(.voice-launch,.primary,[data-open]):hover{filter:brightness(.92)}
 }
@@ -112,13 +116,14 @@
 .editing .composer-dock{display:flex;flex:1;flex-direction:column}
 .editing .composer{flex:1}
 .editing .composer-input{align-items:stretch}
-.editing textarea#chatInput{height:auto;min-height:58px}
+.editing textarea#chatInput{height:auto;min-height:58px;max-height:none}
+.chatting .editing textarea#chatInput{height:clamp(84px,44svh,360px);max-height:none}
 .ask-page:not(.chatting) #chatWorkspace.editing .chat-flow{padding-top:14px}
 .guest-note{font-size:.86rem;color:var(--muted);text-align:center;margin-top:12px}
 #chatSuggestions{margin-top:10px}
 #chatSuggestions summary{min-height:44px}
 #chatStatus:not(:empty){padding:10px 4px}
-:is(.chatting,.editing) :is(.ask-intro,.ask-tools,#quickActions,.guest-note){display:none}
+:is(.chatting,.editing,.keyboard) :is(.ask-intro,#quickActions,.guest-note){display:none}
 .ask-page #toastContainer{position:absolute;bottom:calc(100% + 6px);top:auto;padding:0}
 .ask-page #toastContainer .rb-toast{max-width:min(100%,500px);overflow-wrap:anywhere}
 .ask-page:not(.chatting) .editing #toastContainer{position:static}
@@ -284,7 +289,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .ask-intro h1{font-size:clamp(1.45rem,7vw,1.8rem)}
   #quoteCredit{margin-top:4px}
   .ask-page:not(.chatting) #chatWorkspace:not(.editing) .composer{padding-block:12px 9px}
-  .ask-page:not(.chatting) #chatWorkspace:not(.editing) #chatInput{min-height:44px;height:46px}
+  .ask-page:not(.chatting) #chatWorkspace:not(.editing) #chatInput{min-height:44px}
 }
 @media(max-height:480px){
   .ask-page:not(.chatting) .chat-flow{padding-bottom:9px}
@@ -299,11 +304,13 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .ask-page:not(.chatting) #chatWorkspace:not(.editing) .composer{flex-direction:row;align-items:center}
   .ask-page:not(.chatting) #chatWorkspace:not(.editing) textarea{height:44px;margin:0}
   #quickActions{margin-bottom:4px}
-  .ask-tools{margin:0}
   .ask-intro{display:none}
   .ask-page:not(.chatting) .chat-flow{justify-content:center}
 }
 .ask-page.keyboard:not(.chatting){min-height:var(--viewport,100dvh)}
+.ask-page.keyboard:not(.chatting) .chat-flow{justify-content:flex-end;padding-block:8px}
+.ask-page.keyboard:not(.chatting) #chatInput{max-height:calc(var(--viewport,100dvh) * .3)}
+.ask-page.keyboard:not(.chatting) #chatWorkspace.editing #chatInput{max-height:none}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing .chat-flow{padding-block:12px}
 .proposal .edited-draft{padding:0 0 8px;gap:5px}
 .proposal .edited-draft.below-actions{padding:8px 0 0}
@@ -329,7 +336,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
 .chatting.keyboard .composer textarea#chatInput{max-height:min(26vh,calc(var(--viewport,100dvh) * .33))}
 
 /* Voice replaces the composer in place. Keep transcripts and kitchen actions in the thread. */
-.voicing :is(.ask-intro,.ask-tools,#quickActions,.guest-note,#chatComposer,#chatStatus){display:none}
+.voicing :is(.ask-intro,#quickActions,.guest-note,#chatComposer,#chatStatus){display:none}
 .ask-page:not(.chatting) .voicing :is(.composer-dock,.voice-room,.voice-display){
   display:flex;flex:1;flex-direction:column;justify-content:center
 }
