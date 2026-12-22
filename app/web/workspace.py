@@ -267,7 +267,8 @@ def register_workspace(app, get_agent):
         service = AssistantWorkspace(get_agent())
         if request.method == 'POST':
             return jsonify(service.create()), 201
-        return jsonify([{'id': c['id'], 'title': c['title'], 'updated_at': c['updated_at']} for c in service.conversations()])
+        return jsonify([{'id': c['id'], 'title': c['title'], 'updated_at': c['updated_at'],
+                         'pinned': c.get('pinned') is True} for c in service.conversations()])
 
     @bp.route('/api/conversations/<conversation_id>', methods=['GET', 'PATCH', 'DELETE'])
     @login_required
@@ -280,7 +281,18 @@ def register_workspace(app, get_agent):
                 forget_topics(service.agent, conversation_id)
                 return jsonify(status='ok')
             if request.method == 'PATCH':
-                title = str((request.get_json() or {}).get('title', '')).strip()
+                change = request.get_json()
+                if not isinstance(change, dict):
+                    raise ValueError('Choose a title or pin setting.')
+                if 'pinned' in change:
+                    if set(change) != {'pinned'} or not isinstance(change['pinned'], bool):
+                        raise ValueError('Choose whether to pin this chat.')
+                    # A pin changes grouping only. Keep the last activity and resume order.
+                    item['pinned'] = change['pinned']
+                    write_json(service.path, [item if row['id'] == conversation_id else row
+                                              for row in service.conversations()])
+                    return jsonify(id=conversation_id, pinned=item['pinned'])
+                title = str(change.get('title', '')).strip()
                 if not title or len(title) > 120:
                     raise ValueError('Use a conversation title between 1 and 120 characters.')
                 item['title'] = title

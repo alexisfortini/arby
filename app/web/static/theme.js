@@ -38,7 +38,7 @@
             button.title = `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`;
         });
         const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.content = theme === 'dark' ? '#0c0c0f' : '#f2f2f7';
+        if (meta) meta.content = theme === 'dark' ? '#171312' : '#fffcf9';
     }
 
     apply(preference || (system.matches ? 'dark' : 'light'));
@@ -65,5 +65,30 @@
         if (event.key !== 'arby-theme') return;
         preference = ['light', 'dark'].includes(event.newValue) ? event.newValue : null;
         apply(preference || (system.matches ? 'dark' : 'light'));
+    });
+})();
+
+// A local visual preference only. The system accessibility setting takes priority.
+(() => {
+    const root = document.documentElement;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    let enabled = true;
+    try { enabled = localStorage.getItem('arby-glow') !== 'off'; } catch {}
+    function sync() {
+        root.toggleAttribute('data-still', motion.matches || !enabled);
+        const button = document.querySelector('[data-glow-toggle]');
+        if (button) {
+            button.hidden = motion.matches;
+            button.setAttribute('aria-pressed', String(enabled && !motion.matches));
+        }
+    }
+    sync();
+    motion.addEventListener('change', sync);
+    document.addEventListener('DOMContentLoaded', sync);
+    document.addEventListener('click', event => {
+        if (!event.target.closest('[data-glow-toggle]')) return;
+        enabled = !enabled;
+        try { localStorage.setItem('arby-glow', enabled ? 'on' : 'off'); } catch {}
+        sync();
     });
 })();

@@ -237,7 +237,9 @@
       currentMode = mode;
     }
     const label = destination()?.textContent || 'Built-in';
-    $('engineLabel').textContent = label;
+    // The full model and provider stay available in the picker and accessible name.
+    $('engineLabel').textContent = label.replace(/^Gemini (?:4 )?(Neon|Hydrogen|Helium|Carbon)$/i, '$1');
+    modelPicker.title = label;
     modelPicker.setAttribute('aria-label', label + ' model settings');
     effortControl.hidden = !modelEffort();
     for (const choice of effortControl.querySelectorAll('input')) choice.checked = choice.value === effort.value;
@@ -898,6 +900,19 @@
       if(clipped>0 && clipped<90) window.scrollBy(0,clipped);
     }
   }
+  // Friendly display text is separate from the stable IDs used by the ranking service.
+  const ideaTitles = {
+    'Dinner in 20':'Dinner in 20 minutes', 'Use leftovers':'Use up my leftovers',
+    'One pot':'Make a one-pot dinner', 'My recipes':'Pick from my recipes',
+    '15 minutes':'Something ready in 15 minutes', 'Breakfast':'Try a new breakfast',
+    'Quick lunch':'Make a quick lunch', 'Dinner ideas':'Help me choose dinner',
+    'Dinner for 2':'Dinner for two', 'Meatless':'Try a meatless meal',
+    'Snack ideas':'Make a snack to share', 'Dessert':'Something sweet',
+    'Plan dinners':'Plan my next three dinners', 'Plan lunches':'Plan lunches for the week',
+    'Cool drink':'Mix a refreshing drink', 'Coffee break':'Make an iced coffee',
+    'Mocktail':'Mix a citrus mocktail', 'Pasta night':'Pick a pasta for tonight',
+    'Fresh salad':'Make a crunchy salad', 'Cozy soup':'Find a warming soup'
+  };
   const curatedCards = new Map([...$('quickChoices').content.children].map(node=>[node.textContent.trim(),node]));
   const picksKey = 'arby-ideas:'+userScope();
   let rotation=0;
@@ -934,12 +949,17 @@
         picks.push(pool.splice(index,1)[0]);
       }
     }
-    $('quickPicks').replaceChildren(...picks.map(label=>cards.get(label)));
+    $('quickPicks').replaceChildren(...picks.map(label=>{
+      const card = cards.get(label);
+      card.dataset.idea = label;
+      if (Object.hasOwn(ideaTitles,label)) card.querySelector('span').textContent = ideaTitles[label];
+      return card;
+    }));
     $('quickActions').hidden=false;
     store.set(picksKey,JSON.stringify({labels:picks,open:true}));
   }
   function closePicks(){
-    const labels=[...$('quickPicks').children].map(node=>node.textContent.trim());
+    const labels=[...$('quickPicks').children].map(node=>node.dataset.idea);
     if (labels.length) store.set(picksKey,JSON.stringify({labels,open:false}));
   }
   async function loadPicks(resume){
@@ -1180,7 +1200,56 @@
       status(error.name==='AbortError'?'Stopped waiting. Check your chats for the reply.':error.message,true);
     } finally {controller=null;setBusy(false);size();}
   }
+  // The image never leaves this page. Only explicitly inserted text becomes a draft.
+  const photo = $('photoDraft'), file = $('chatPhoto'), review = photo.querySelector('details');
+  const scanText = review.querySelector('p');
+  const thumbnail = new Image(44,44);
+  thumbnail.alt = '';
+  const clearPreview = () => {
+    if (thumbnail.src) URL.revokeObjectURL(thumbnail.src);
+    thumbnail.removeAttribute('src');
+    thumbnail.remove();
+    review.open = false;
+    scanText.textContent = '';
+    photo.hidden = review.hidden = $('insertPhotoText').hidden = true;
+  };
+  const removePhoto = () => {
+    photo.querySelector('[data-stop-scan]').click();
+    clearPreview();
+    file.value = '';
+  };
+  $('attachPhoto').onclick = () => { hide(); file.click(); };
+  file.addEventListener('change', () => {
+    const image = file.files[0];
+    if (!image) return;
+    clearPreview();
+    if (image.size <= 18000000 && /^image\/(jpeg|png|webp|heic|heif)$/i.test(image.type)) {
+      thumbnail.src = URL.createObjectURL(image);
+      photo.prepend(thumbnail);
+    }
+    photo.hidden = false;
+  }, {capture:true});
+  photo.addEventListener('rb-printed',event=>{
+    scanText.textContent = event.detail;
+    review.hidden = $('insertPhotoText').hidden = false;
+    review.open = true;
+  });
+  $('removePhoto').onclick = () => { removePhoto(); input.focus(); };
+  $('insertPhotoText').onclick = () => {
+    const text = [input.value,scanText.textContent].filter(Boolean).join('\n');
+    if (text.length > input.maxLength) {status('Shorten the draft before inserting this text.',true);return;}
+    input.value = text;
+    removePhoto();
+    draft();
+    input.focus();
+  };
+  addEventListener('pagehide',removePhoto);
   $('chatComposer').onsubmit=event=>{
+    if (!photo.hidden) {
+      event.preventDefault();
+      showToast('Insert the scanned text or remove the photo before sending.','info');
+      return;
+    }
     event.preventDefault();
     if ($('chatComposer').querySelector('.mic[aria-pressed=true]')) return;
     send(input.value.trim());
@@ -1223,6 +1292,7 @@
     if (busy) return;
     closeTransfer();
     voice?.end();
+    removePhoto();
     draft();
     conversation=null;
     setFreshChatTime(Date.now());
@@ -1322,6 +1392,22 @@
       (query.has('id') || pending.started>=freshAt) &&
       (!query.has('id') || query.get('id')===pending.thread);
     const target=query.get('id') || (resume && pending.thread!=='new' ? pending.thread : null);
+    // Restore explicit handoffs and unsent text before waiting on the ranking
+    // request. A late result must never replace edits, including an empty draft.
+    const handoff = prepared || query.get('prompt');
+    const restoreNow = !target && !resume;
+    const initialDraft = restoreNow && (handoff || store.get(draftKey()));
+    function restoreDraft(text) {
+      if (input.value) return;
+      input.value = (text || '').slice(0,input.maxLength);
+      if (!handoff && store.get(draftKey()+':ingredients')==='yes') useIngredients(true);
+      if (handoff) {
+        store.remove('rb-prompt');
+        draft();
+        input.focus();
+      } else size();
+    }
+    if (restoreNow) restoreDraft(initialDraft);
     let ranking;
     if(target){
       setBusy(true);status('Opening your chat…');
@@ -1338,7 +1424,7 @@
     } else if (!resume) {
       const home=location.pathname==='/' || location.pathname==='/welcome';
       const canResume=home && !fresh && !freshAt && !prepared &&
-        !query.has('prompt') && !query.has('add') && !store.get(draftKey());
+        !query.has('prompt') && !query.has('add') && !initialDraft;
       const initialModel=model.value;
       ranking=await loadPicks(canResume);
       if (canResume && !freshChatTime() && ranking?.conversation?.messages?.length && !input.value &&
@@ -1352,15 +1438,12 @@
       showPicks(fresh,ranking);
       rotateGreeting();
     }
-    if(!prepared && !query.get('prompt') && !input.value && store.get(draftKey()+':ingredients')==='yes') useIngredients(true);
-    input.value=(input.value || prepared || query.get('prompt') || store.get(draftKey()) || '').slice(0,60000);
-    store.remove('rb-prompt');
+    if (!restoreNow || conversation) restoreDraft(handoff || store.get(draftKey()));
     if(resume && (!target || conversation)) {
       await resumeTurn(pending);
       return;
     }
     render();
-    if (prepared || query.get('prompt')) { draft(); input.focus(); }
     if(query.get('add')) show('quickMenu');
   }
   start().finally(()=>{

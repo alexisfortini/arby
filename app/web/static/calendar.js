@@ -133,6 +133,9 @@
   const quick=$('#planQuick'), name=$('#quickName');
   const paste=$('#pastePlan'), source=$('#planSource');
   const buffer='rb-plan-notes:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
+  const quickBuffer=buffer+':entry';
+  name.value=store.get(quickBuffer,'');
+  name.addEventListener('input',()=>name.value ? store.set(quickBuffer,name.value) : store.remove(quickBuffer));
   function openPaste(notes=''){
     const previous=store.get(buffer,'');
     const current=notes.trim();
@@ -174,6 +177,7 @@
     event.preventDefault();
     submit(event.submitter,async()=>{
       const result=await request('/api/kitchen/entry',{date:page.dataset.date,name:name.value.trim(),recipe_id:selectedRecipe(),quick:true});
+      store.remove(quickBuffer);
       done('Added to plan.',result,'reload');
     },'');
   };

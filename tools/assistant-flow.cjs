@@ -1,5 +1,6 @@
 require('./flow.cjs')('No-key drafts, cook from chat, timing, repeats, log and paste',async({assert,page,post,q,button,shot,visit,nav})=>{
   const ask=async text=>{
+    await q('#chatWorkspace[data-ready=true]').waitFor()
     const count=await q('.proposal').count()
     await q('#chatInput').fill(text)
     await button('Send message').click()
@@ -27,7 +28,7 @@ require('./flow.cjs')('No-key drafts, cook from chat, timing, repeats, log and p
     assert.equal(await q('.chat-message').count(),0)
     await input.fill('')
   }else{
-    assert.equal(await input.getAttribute('placeholder'),'Ask Arby or paste a recipe…')
+    assert.equal(await input.getAttribute('placeholder'),'Ask Arby…')
     assert.equal(await hint.isVisible(),false)
   }
   await input.focus()

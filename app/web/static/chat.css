@@ -1,49 +1,66 @@
 /* Keep the composer in place while typing. Expand it only on request. */
+/* Only the colored layers drift. Text, controls and the surface behind the
+   status bar stay still. Pause the layers whenever Home is out of view. */
 .ask-page{
-  --ask-bg:#fffefa;
-  --ask-field:#f3f2ee;--ask-action:#f86d36;--ask-art:#c9551b;--ask-rule:#e6e4df;
-  background:var(--ask-bg)
+  --ask-field:var(--wash);--ask-action:var(--action);--ask-art:var(--illustration);--ask-rule:var(--border);
+  --sky:linear-gradient(0deg,#ffe2cc,#fff9f2 60%,var(--bg) 87%);
+  --glow:#ff864a;--gold:#ffb05f;--peach:#ffc085;
+  isolation:isolate
 }
 [data-theme=dark] .ask-page{
-  --ask-bg:#101011;
-  --ask-field:#202022;--ask-action:#ff8452;--ask-art:#ff945d;--ask-rule:#2c2c2f
+  --sky:linear-gradient(0deg,#54190d,#1b1211 56%,var(--bg) 87%);
+  --glow:#c8441a;--gold:#82330d;--peach:#752812
 }
-.ask-page :is(.arby-content,#homePreferences,#foodPreferences){
-  --bg:var(--ask-bg);--text:#201e1a;--muted:#686762;--tomato-ink:#b64715;color:var(--text)
+.ember-wash{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1;background:var(--sky)}
+.ember-wash::before,.ember-wash::after{content:'';position:absolute;inset:0 -9% -8%;transform-origin:center bottom}
+.ember-wash::before{
+  background:radial-gradient(ellipse 90% 36% at 9% 88%,var(--gold) 10%,transparent 99%),
+             radial-gradient(ellipse 60% 40% at 66% 82%,var(--peach),transparent)
 }
-[data-theme=dark] .ask-page :is(.arby-content,#homePreferences,#foodPreferences){
-  --text:#f7f6f2;--muted:#a7a7ac;--tomato-ink:#ff9259
+.ember-wash::after{background:radial-gradient(ellipse 70% 36% at 89% 78%,var(--glow) 7%,transparent 98%)}
+[data-theme=dark] .ember-wash::after{background:radial-gradient(ellipse 70% 36% at 90% 87%,var(--glow) 4%,transparent)}
+@keyframes ember-drift{
+  0%,100%{transform:translate3d(0,0,0)}
+  50%{transform:translate3d(-6%,2.6%,0) scale(1.055)}
 }
-.ask-page .arby-content{padding-block:0;--size:760px}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-still]) .ember-wash::before{animation:ember-drift 34s ease-in-out -12s infinite reverse}
+  :root:not([data-still]) .ember-wash::after{animation:ember-drift 25s ease-in-out infinite}
+}
+.chatting .ember-wash,.ask-page:has(.voicing,.editing) .ember-wash{display:none}
+.ask-page .arby-content{padding-block:0;--size:720px}
 .chat-flow{width:100%;margin-inline:auto}
 .ask-page:not(.chatting) :is(.arby-content,#chatWorkspace,.chat-flow){
   display:flex;flex:1 0 auto;flex-direction:column
 }
-.ask-page:not(.chatting) .chat-flow{padding-bottom:clamp(18px,5svh,60px)}
+.ask-page:not(.chatting) .chat-flow{padding-bottom:clamp(18px,4svh,48px)}
 .ask-intro{
   display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;
-  padding:22px 0 38px;text-align:center
+  padding:32px 0 12px;text-align:center
 }
-.chef-produce{display:block;width:clamp(84px,29%,121px);height:auto;color:var(--ask-art);margin-bottom:16px}
+.chef-produce{display:block;width:clamp(94px,36%,134px);height:auto;color:var(--ask-art);margin-bottom:19px}
 @media(scripting:enabled){
   #chatWorkspace:not([data-ready]) .chef-produce{visibility:hidden}
 }
 .ask-intro h1{
-  max-width:21ch;font:600 clamp(1.65rem,8.15vw,2.625rem)/1.1 var(--ui);
-  letter-spacing:-.048em;text-wrap:balance
+  max-width:23ch;font:620 clamp(1.68rem,8.36vw,2.5rem)/1.12 var(--ui);
+  letter-spacing:-.041em;text-wrap:balance
 }
-.ask-intro h1 span{display:block}
-#quoteCredit{font:500 .91rem/1.4 var(--ui);color:var(--muted);margin-top:10px}
+.ask-intro h1 span{display:inline}
+#quoteCredit{font:460 .94rem/1.4 var(--ui);color:var(--muted);margin-top:8px}
 .composer-dock{position:relative}
 .composer{
-  display:flex;flex-direction:column;gap:7px;padding:18px 11px 11px;
-  border-radius:22px;background:var(--ask-field);font-family:var(--ui)
+  display:flex;flex-direction:column;gap:4px;padding:15px 10px 10px;
+  border-radius:30px;background:var(--pane);font-family:var(--ui);
+  border:1px solid var(--rim);box-shadow:var(--float);
+  -webkit-backdrop-filter:blur(20px) saturate(120%);backdrop-filter:blur(20px) saturate(120%)
 }
-.composer:has(#chatInput:focus){box-shadow:0 0 0 1.5px var(--tomato-ink)}
+@media(prefers-reduced-transparency:reduce){.composer{-webkit-backdrop-filter:none;backdrop-filter:none}}
+.composer:has(#chatInput:focus-visible){outline:2px solid var(--tomato-ink);outline-offset:2px}
 .composer-input{display:flex;align-items:flex-start;flex:1;min-width:0;gap:4px;padding-inline:7px 5px}
 .composer #chatInput{
-  flex:1;resize:none;min-height:58px;max-height:min(23svh,154px);padding:0;border:0;border-radius:0;background:none;
-  font:400 clamp(1rem,4.55vw,1.125rem)/1.42 var(--ui);letter-spacing:-.023em;
+  flex:1;resize:none;min-height:44px;max-height:min(23svh,154px);padding:0;border:0;border-radius:0;background:none;
+  font:420 clamp(1rem,4.3vw,1.1rem)/1.35 var(--ui);letter-spacing:-.023em;
   caret-color:var(--tomato-ink);overflow-y:auto;overscroll-behavior:contain
 }
 .composer #chatInput::placeholder{color:var(--muted)}
@@ -100,7 +117,7 @@
   .model-choice:hover{background:var(--ask-field)}
 }
 @media(max-width:365px){.model-picker{font-size:.8125rem;gap:3px;padding-inline:3px}.composer-row{gap:4px}}
-.composer-row .round[data-open=quickMenu]{background:color-mix(in srgb,var(--text) 7%,transparent)}
+.composer-row .round[data-open=quickMenu]{background:transparent}
 .composer-row .home-preferences{color:var(--muted)}
 .composer-row .home-preferences:active{color:var(--tomato-ink)}
 .model-transfer{
@@ -110,7 +127,7 @@
 .model-transfer-head{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .model-transfer-head p{min-width:0;overflow-wrap:anywhere}
 .model-transfer .actions{justify-content:flex-end;gap:8px}
-.composer-row :is(.voice-launch,.primary){color:#1c120f;background:var(--ask-action)}
+.composer-row :is(.voice-launch,.primary){color:var(--action-ink);background:var(--ask-action);box-shadow:inset 0 1px 1px #ffc69a77,0 5px 12px #ff73232f}
 .composer-row .round svg{width:23px;height:23px}
 .composer-row :is(.voice-launch,.primary) svg{stroke-width:2.2}
 .composer-row .mic[aria-pressed=false],
@@ -118,44 +135,51 @@
 #chatWorkspace:not([data-ready]) .composer:has(:placeholder-shown) #sendChat,
 #chatWorkspace:not([data-ready]) .composer:has(textarea:not(:placeholder-shown)) #voiceChat{display:none}
 .composer-row .mic[aria-pressed=true]{color:var(--tomato-ink);background:var(--apricot)}
-#quickActions{margin-bottom:5px}
-#quickPicks{display:flex;justify-content:center;gap:8px}
+#quickActions{margin:0 8px 13px}
+#quickPicks{display:grid;gap:1px}
 #quickPicks button{
-  position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:6px;
-  min-width:44px;min-height:44px;padding:8px 13px;border-radius:999px;
-  color:var(--muted);font:550 .875rem/1.2 var(--ui);text-align:center;text-wrap:balance
+  display:flex;align-items:center;gap:13px;text-align:start;padding:8px 10px;min-height:44px;
+  color:var(--text);font:520 1.06rem/1.3 var(--ui);letter-spacing:-.022em;border-radius:var(--radius-small)
 }
-#quickPicks button::before{
-  content:"";position:absolute;inset:4px 0;z-index:-1;border-radius:inherit;
-  background:color-mix(in srgb,var(--text) 6%,transparent)
-}
-#quickPicks button:focus-visible,#quickPicks button:active{color:var(--text)}
-#quickPicks button:active::before{background:color-mix(in srgb,var(--text) 13%,transparent)}
-#quickPicks svg{height:16px;width:16px;color:var(--tomato-ink)}
-#quickPicks button span{min-width:0;overflow-wrap:anywhere}
+#quickPicks svg{width:20px;height:20px}
+#quickPicks button:active{background:color-mix(in srgb,var(--text) 9%,transparent)}
 @media(min-width:901px) and (min-height:660px){
   .ask-page:not(.chatting,.keyboard) #chatWorkspace:not(.editing,.voicing) .chat-flow{
-    justify-content:center;padding-block:30px clamp(52px,13vh,124px)
+    justify-content:center;padding-block:30px clamp(52px,11vh,118px)
   }
   .ask-page:not(.chatting,.keyboard) #chatWorkspace:not(.editing,.voicing) .ask-intro{
-    flex:0 0 auto;padding:0 0 36px
+    flex:0 0 auto;padding:0 0 clamp(34px,7vh,88px)
   }
 }
 @media(hover:hover){
-  #quickPicks button:hover{color:var(--text)}
-  #quickPicks button:hover::before{background:color-mix(in srgb,var(--text) 10%,transparent)}
+  #quickPicks button:hover{background:color-mix(in srgb,var(--text) 7%,transparent)}
   .composer-suggestion:hover{background:var(--ask-field);color:var(--tomato-ink)}
   .composer-row :is(.voice-launch,.primary,[data-open]):hover{filter:brightness(.92)}
 }
 @media(max-width:900px){
-  .ask-page .arby-content{--gutter:clamp(18px,5.5vw,25px)}
-  .ask-page:not(.chatting) .chat-flow{padding-bottom:18px}
-  .ask-intro{padding-block:16px 22px}
+  .ask-page .arby-content{--gutter:var(--float-edge,22px)}
+  .ask-page:not(.chatting) .chat-flow{padding-bottom:12px}
 }
-@media(max-width:620px){
-  #quickPicks>:nth-child(n+3){display:none}
+@media(max-width:620px),(max-height:720px){#quickPicks>:nth-child(n+3){display:none}}
+@media(max-height:480px){
+  #quickPicks{display:flex;justify-content:center}
+  #quickPicks button{font-size:.875rem;gap:6px}
 }
-@media(max-width:350px){#quickPicks svg{display:none}}
+@media(max-width:350px){
+  #quickPicks button{font-size:.96rem;gap:10px}
+  #quickActions{margin:0 2px 6px}
+}
+.photo-draft{
+  display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--radius-panel);
+  background:var(--paper);box-shadow:var(--float);margin-bottom:8px;font-size:.93rem
+}
+.photo-draft img{object-fit:cover;border-radius:10px}
+.photo-draft [data-read-print]{flex:1;min-width:0}
+.photo-draft details p{white-space:pre-wrap;overflow-y:auto;max-height:16svh}
+.photo-draft [data-stop-scan],.voicing .photo-draft{display:none}
+.ask-page:has(.photo-draft:not([hidden])) #quickActions{display:none}
+.ask-page:has(.photo-draft:not([hidden])) .ask-intro{padding-block:8px}
+@media(max-height:720px){.ask-page:has(.photo-draft:not([hidden])) .ask-intro{display:none}}
 .editing .composer-dock{display:flex;flex:1;flex-direction:column}
 .editing .composer{flex:1}
 .editing .composer-input{align-items:stretch}
@@ -188,21 +212,8 @@
 .chatting .chat-live{flex:1}
 .chatting .composer-dock{position:sticky;bottom:var(--bar);z-index:15;padding:10px 0 15px;background:var(--bg)}
 .chatting .composer-dock:before{content:'';position:absolute;inset:-11px 0 100%;background:linear-gradient(transparent,var(--bg));pointer-events:none}
-.chatting .composer{padding:14px 14px 12px 16px;border-radius:22px}
+.chatting .composer{padding:14px 14px 12px 16px;background:var(--paper);border-color:var(--border)}
 .chatting textarea#chatInput{min-height:30px;height:30px;max-height:min(31vh,280px);margin-bottom:5px;font-size:1.03rem}
-.chatting #askHistory{visibility:hidden}
-.thread-head{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  position:sticky;top:calc(var(--nav-h) + env(safe-area-inset-top));z-index:13;
-  background:var(--bg);border-bottom:var(--hair);padding:4px 0
-}
-.thread-tools{display:flex;align-items:center;gap:4px}
-.thread-control{
-  display:inline-flex;align-items:center;gap:6px;min-height:44px;
-  padding:0 9px;border-radius:12px;color:var(--muted);font:600 .85rem/1.2 var(--ui)
-}
-.thread-control svg{width:17px;height:17px}
-@media(hover:hover){.thread-control:hover{color:var(--text);background:var(--ask-field)}}
 .chat-messages{display:grid;gap:28px;padding:28px 0 18px}
 .chat-message{max-width:100%;min-width:0;overflow-wrap:anywhere;scroll-margin-top:78px}
 .chat-message[data-role=user]{justify-self:end;max-width:min(86%,580px);background:var(--tint);color:var(--text);border-radius:23px 23px 5px 23px;padding:12px 18px}
@@ -304,8 +315,9 @@
 .proposal summary{font-size:.91rem}
 .proposal [data-disabled=true] h3{text-decoration:line-through;color:var(--muted)}
 .proposal [data-disabled=true] .thumb{filter:grayscale(1)}
-.chat-focus .ios-navbar,.chat-focus .ios-tab-bar,.chat-focus .kitchen-notice{display:none}
-body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(safe-area-inset-top)}
+.chat-focus .desktop-nav,.chat-focus .ios-tab-bar,.chat-focus .kitchen-notice{display:none}
+.has-nav.chat-focus .navbar-in{grid-template-columns:1fr auto 1fr;grid-template-areas:"history brand tools"}
+body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 .chat-focus .chat-flow{max-width:900px}
 .chat-footnote{font-size:.76rem;color:var(--muted);text-align:center;padding-top:9px}
 #conversationList .menu-item[aria-current]{background:var(--tint)}
@@ -336,9 +348,18 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .chatting .composer-dock{padding-bottom:10px}
   .chatting .composer{padding:10px 12px}
 }
-@media(max-height:640px){
+/* Keep the full input and its actions above the floating tabs, even with
+   the longest credited greeting on compact iPhones and in a browser sheet. */
+@media(max-height:780px){
+  .ask-intro{padding-block:16px 8px}
+  .chef-produce{width:clamp(82px,14svh,108px);margin-bottom:12px}
+  .ask-intro h1{font-size:clamp(1.58rem,7.6vw,1.94rem)}
+  #quoteCredit{margin-top:6px}
+  #quickActions{margin-bottom:8px}
+}
+@media(max-height:690px){
   .ask-intro{padding-block:6px 10px}
-  .chef-produce{width:68px;margin-bottom:8px}
+  .chef-produce{width:clamp(68px,12svh,84px);margin-bottom:8px}
   .ask-intro h1{font-size:clamp(1.45rem,7vw,1.8rem)}
   #quoteCredit{margin-top:4px}
   .ask-page:not(.chatting) #chatWorkspace:not(.editing) .composer{padding-block:12px 9px}
@@ -360,7 +381,10 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .ask-intro{display:none}
   .ask-page:not(.chatting) .chat-flow{justify-content:center}
 }
-.ask-page.keyboard:not(.chatting){min-height:var(--viewport,100dvh)}
+/* Only the visible part of the sky remains behind the composer while typing.
+   The visual viewport can move independently when Safari pans to the input. */
+.ask-page.keyboard:not(.chatting){min-height:calc(var(--viewport,100dvh) + var(--pan-top,0px))}
+.ask-page.keyboard .ember-wash{inset:var(--pan-top,0px) 0 var(--keyboard-inset,0px)}
 .ask-page.keyboard:not(.chatting) .chat-flow{justify-content:flex-end;padding-block:8px}
 .ask-page.keyboard:not(.chatting) #chatInput{max-height:calc(var(--viewport,100dvh) * .3)}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing #chatInput{max-height:none}
@@ -378,7 +402,6 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
 
 /* Keep the message and its actions usable when the viewport is short. */
 @media(max-height:520px) and (min-width:500px){
-  .chatting .thread-head{position:relative;top:0}
   .chatting .composer-dock{padding:5px 0}
   .chatting .composer{flex-direction:row;gap:9px;align-items:center;padding:5px 9px}
   .chatting .composer textarea#chatInput{min-height:42px;padding-top:9px;margin:0;flex:1;min-width:0}

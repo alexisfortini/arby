@@ -47,8 +47,8 @@ Open [localhost:5005](http://localhost:5005), register a fictional account and s
 The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. You can skip it for these checks.
 
 1. Try an idea above the message box in **Agent**. It opens an editable draft. Start a new chat to change the ideas. From Recipes, tap **+** and paste or import a few of your own recipes. In **Agent**, try “What can I cook tonight?” and then “Something else.” The original ingredients and directions should be preserved.
-2. Ask to plan a lemonade for tomorrow. Switch to Plan and return to Agent while Arby is thinking. Check for one reply. Review the draft before applying, then undo it. From another tab, tap your profile → **Chat history** to reopen the same conversation.
-3. In Agent, tap **Preferences → Food preferences** to set your tastes and share a separate kitchen note. Check **Preferences → Servings**, then return to your draft. Open a saved recipe in **Recipes** to cook it without adding it to Plan. **Cooking** shows unfinished planned meals for today and upcoming dates.
+2. Ask to plan a lemonade for tomorrow. Switch to Plan and return to Agent while Arby is thinking. Check for one reply. Review the draft before applying, then undo it. From another tab, open the top-left menu, search the title and pin the conversation.
+3. In Agent, tap **Preferences → Food preferences** to set your tastes and share a separate kitchen note. Check **Preferences → Servings**, then return to your draft. Open a saved recipe in **Recipes** to cook it without adding it to Plan. **Cook** shows unfinished planned meals for today and upcoming dates.
 
 ## Find your way around
 

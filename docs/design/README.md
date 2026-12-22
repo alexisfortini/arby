@@ -2,7 +2,9 @@
 
 [Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
 
-**The product direction is approved. The visual choice is open.** Review the concepts before changing the app. Download `index.html` and open it in a browser. It works offline. Switch between Home, Conversation and Cooking, then compare light and dark appearances. Select a phone to enlarge it. Use the heart to choose a favorite for each screen, then **Copy picks** to share your choices. Picks stay in that browser when local storage is available.
+**Ember is the approved direction.** The beta uses its animated orange gradient on Home, with Zest’s quieter controls across the kitchen. One type family ties the tabs together. The other boards remain references. [Review the first two phases on an iPhone](#iphone-review).
+
+Download `index.html` and open it in a browser. It works offline. Switch between Home, Conversation and Cooking, then compare light and dark appearances. Select a phone to enlarge it. Use the heart to choose a favorite for each screen, then **Copy picks** to share your choices. Picks stay in that browser when local storage is available.
 
 ![Three Arby Home concepts with hand-drawn orange, pear and strawberry illustrations](home.png)
 
@@ -14,7 +16,7 @@ These are static iPhone mockups inside an interactive review tool. They use Arby
 | **Edition** · Personal cookbook | Does the illustrated recommendation help you choose? Is its source easy to find? |
 | **Ember** · Immersive color | Does the warmth hold up in dark mode? Can you read the step from across the counter? |
 
-The design recommendation is Zest for navigation and chat, Edition’s title typography for the cookbook and Ember’s countdown for a timed step. Record the chosen foundation and any exceptions in the [decision log](../../TODO.md#design-decision). Use one set of navigation, control and accessibility conventions throughout the app.
+Keep Ember’s large countdown as a reference for the later Cooking phase. Use the [decision log](../../TODO.md#design-decision) to track changes after the phone review.
 
 ## The experience to aim for
 
@@ -22,7 +24,7 @@ Open Arby with an empty pantry, ask for dinner in 20 minutes and compare three c
 
 ### Home
 
-Keep the orange gradient wordmark, rotating hand-drawn produce, chef quote and composer underneath. Let the illustration lead. Give the quote a lighter weight, balanced lines and a quiet credit. Try a faint orange glow near the bottom. Leave enough room for a long quote and larger text on a compact phone.
+Keep the orange gradient wordmark, rotating hand-drawn produce, chef quote and composer underneath. Let the illustration lead. Give the quote a lighter weight, balanced lines and a quiet credit. Let two soft orange layers drift slowly below the quote. Respect Reduce Motion and the account menu’s Animated background setting. Leave enough room for a long quote and larger text on a compact phone.
 
 Use a single header with history at the left, the wordmark centered and the account at the right. In a thread, put New chat on the right and keep account access in the sidebar. Keep titles in history and the wordmark out of replies.
 
@@ -46,7 +48,7 @@ Extend the existing countdown into a mini-player above the tabs. Show the dish, 
 
 | Area | Design direction |
 | --- | --- |
-| Navigation | Five labeled destinations, **Agent · Plan · Recipes · Shop · Cook**. Float the tabs at the bottom on iPhone and keep them at the top on desktop. Preserve each destination’s scroll position, filters and draft. The beta currently calls the last two Shopping and Cooking. |
+| Navigation | Five labeled destinations, **Agent · Plan · Recipes · Shop · Cook**. Float the tabs at the bottom on iPhone and keep them at the top on desktop. Preserve each destination’s scroll position, filters and draft. |
 | Sidebar | A button or swipe opens full-height search, New chat, recent and pinned conversations, Pantry, cooking history, shared kitchens and Settings. Group account and preference controls into familiar settings lists. |
 | Recipes | Personal cookbook with favorites, collections, recent imports and recent meals. Search by ingredient, cuisine, time or plain language. Use verified photos, original sources and legible titles when a photo is missing. |
 | Plan | Swipe between dates or use visible controls. A timeline accepts any quantity of meals, drinks and snacks, including simultaneous entries and items without a time. |
@@ -56,11 +58,23 @@ Extend the existing countdown into a mini-player above the tabs. Show the dish, 
 
 | Element | Starting point |
 | --- | --- |
-| Surfaces | Warm off-white `#FAF9F7` and charcoal `#111110`. Keep reading surfaces solid. Reserve translucency for navigation, the composer, menus and active timers. |
-| Accent | Orange `#FF7842` and dark-mode `#FF9868` for illustration, selection and primary actions. Use contrast-tested variants for small text and button labels. |
-| Type | System typography, 17 pt body and 15 pt secondary text at default size. Allow Dynamic Type. Reserve editorial serif for cookbook content and recipe titles. |
-| Geometry | 20 pt phone margins, 44 × 44 pt minimum touch targets and 14, 22 or 28 pt radii. Use consistent lightweight symbols and subtle shadows on floating controls. |
+| Surfaces | Warm off-white `#FFFCF9` and dark espresso `#171312`. Keep reading surfaces solid. Reserve translucency for navigation, the composer, menus and active timers. |
+| Accent | Orange `#FF702B` and dark-mode `#FF8847` for composer actions. Use contrast-tested variants for small text and button labels. |
+| Type | DM Sans throughout the web beta, with system fallbacks. Use relative sizes, support text scaling and keep recipe titles in the same family. |
+| Geometry | 16–20 pt phone margins, 44 × 44 pt minimum touch targets and 14, 22 or 28–30 pt radii. Use consistent lightweight symbols and subtle shadows on floating controls. |
 | Feedback | Interruptible transitions, gentle completion haptics, bottom sheets that track the finger and quick, reversible edits. Provide visible alternatives to swipes and long presses. Keep empty states short. |
+
+## iPhone review
+
+Open [a fresh beta chat](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat?new=1) on your iPhone. Use your normal kitchen. No inventory setup is needed.
+
+1. Check the gradient in light and dark mode. Toggle **Animated background** from the avatar and check that the artwork holds still.
+2. Tap a suggestion, edit it, then try a long paste. Check that the composer stays above the keyboard, expands only on request and returns to normal when the keyboard closes.
+3. Switch to Plan or Shop, type without submitting and return. Check that the text and selected day survive. Switch back to Agent.
+4. Send a question, open the top-left menu, pin the chat, search for it and start a new chat. Reopen Home. Confirm you can still find the pinned chat without it opening automatically.
+5. Try live voice and dictation with the real microphone. From **+ → Read text into chat**, scan a printed ingredient list. Remove it or insert and edit the text before sending.
+
+For each issue, note the screen, the last tap and what happened. Review the results before phase 3. Browser checks cover simulated keyboards and speech. Physical keyboard movement, the home indicator, microphone permissions and background interruptions still need a device pass.
 
 ## Delivery
 

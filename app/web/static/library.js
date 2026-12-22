@@ -6,6 +6,11 @@
   const ideas=$('#libraryPage .inspire'), browse=$('#browseIdeas'), starters=$('#starterCollection');
   const scope=document.body.dataset.account+':'+document.body.dataset.kitchen;
   const filterKey=history.state?.filterKey || 'rb-library-'+Math.random().toString(36).slice(2);
+  // Make the session key available even when switching tabs before the
+  // debounced filter snapshot runs. No search text goes into a URL.
+  if(!history.state?.filterKey) {
+    try {history.replaceState({...history.state,filterKey},'');} catch {}
+  }
   let saved;
   try {saved=JSON.parse(store.get(filterKey));} catch {}
   let expanded=false, appliedSort='', rememberTimer;
@@ -28,9 +33,6 @@
   function remember() {
     clearTimeout(rememberTimer);
     const library={scope,expanded,starters:!!starters?.open,query:query.value,filters:Object.fromEntries(new FormData(form))};
-    if(!history.state?.filterKey) {
-      try {history.replaceState({...history.state,filterKey},'');} catch {}
-    }
     if(library.query || library.starters || expanded || Object.entries(library.filters).some(([k,v])=>v && !(k==='sort' && v==='recent'))) {
       store.set(filterKey,JSON.stringify(library));
     } else store.remove(filterKey);

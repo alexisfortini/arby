@@ -10,13 +10,6 @@
       <p id="quoteCredit" {% if not greeting[2] %}hidden{% endif %}>{{ greeting[2]|default('') }}</p>
     </header>
     <div class="chat-live" id="chatLive" hidden>
-      <div class="thread-head" role="group" aria-label="Conversation controls">
-        <button class="thread-control" id="threadHistory" type="button" data-open="historySheet" aria-label="Chat history" aria-haspopup="dialog" aria-controls="historySheet">{{ icon('history') }}<span>History</span></button>
-        <div class="thread-tools">
-          <button class="round quiet" type="button" data-open="chatMenu" aria-label="Conversation options" aria-haspopup="dialog" aria-controls="chatMenu">{{ icon('ellipsis') }}</button>
-          <button class="thread-control" type="button" id="newChat">{{ icon('message-circle-plus') }}<span>New chat</span></button>
-        </div>
-      </div>
       <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
     </div>
     <div id="quickActions" role="group" aria-label="Quick actions" hidden>
@@ -39,6 +32,15 @@
           <button type="button" class="button primary" id="allowThread">Share and continue</button>
         </div>
       </div>
+      <div class="photo-draft" id="photoDraft" hidden>
+        <div data-read-print="chat">
+          <input type="file" id="chatPhoto" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-label="Read printed text from photo" hidden>
+          <div data-scan-feedback hidden><span role="status"></span><button type="button" data-stop-scan hidden>Cancel</button></div>
+          <details hidden><summary>Review scanned text</summary><p dir="auto"></p></details>
+          <button class="text-action" type="button" id="insertPhotoText" hidden>Insert text</button>
+        </div>
+        <button type="button" id="removePhoto" class="round quiet" aria-label="Remove photo">{{ icon('x') }}</button>
+      </div>
       <form id="chatComposer" class="composer" method="post">
         <div id="fromIngredients" class="ingredient-prompt" hidden>
           {{ icon('carrot') }} <span>Use these ingredients</span>
@@ -46,7 +48,7 @@
         </div>
         <label for="chatInput" class="sr-only">Ask Arby or paste a recipe</label>
         <div class="composer-input">
-          <textarea id="chatInput" name="message" rows="2" maxlength="60000" autocomplete="off" placeholder="Ask Arby or paste a recipe…" data-suggestion="What can I make tonight?" required></textarea>
+          <textarea id="chatInput" name="message" rows="2" maxlength="60000" autocomplete="off" placeholder="Ask Arby…" data-suggestion="What can I make tonight?" required></textarea>
           <button type="button" class="composer-suggestion" id="useSuggestedQuestion" title="Use suggested question" hidden>
             <span class="sr-only">Use suggested question</span><kbd>Tab</kbd>
           </button>

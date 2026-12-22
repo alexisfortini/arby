@@ -5,31 +5,35 @@
 ## Design decision
 
 - [x] Prepare three visual directions for Home, Conversation and Cooking in light and dark mode. [View the Home comparison](docs/design/home.png).
-- [ ] Compare Zest, Edition and Ember. Record the chosen direction below before implementation.
+- [x] Compare Zest, Edition and Ember and choose the visual foundation.
 
 | Decision | Record |
 | --- | --- |
 | Product direction | Approved. Preserve the orange identity, rotating produce, chef quote and composer below. |
-| Visual foundation | Pending review |
-| Details to borrow from other concepts | Pending review |
-| Decision date and reviewer | Pending review |
+| Visual foundation | Ember with a slow orange gradient on Home and a static fallback |
+| Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
+| Decision date and reviewer | 2026-12-22 · Product owner |
 
-The current beta already has five tabs, an inline voice composer, saved-recipe choices, editable drafts, a cooking queue, step timers and a SwiftUI shell. Build on those features. Mark work complete after checking the result and link the relevant review or test evidence here.
+**v2.8.0 · Phases 1 and 2** are ready for [iPhone review](docs/design/README.md#iphone-review). Collect device feedback before starting phase 3. The native shell and subsequent feature redesigns remain in their own phases.
 
 ## 1. Shared design system
 
-- [ ] Capture the current phone and desktop journeys with a fictional kitchen. Record taps from opening Arby to choosing a dish, cooking it and resuming it.
-- [ ] Apply the chosen light and dark colors, type, spacing, radii and icon rules from the [visual specifications](docs/design/README.md#starting-visual-specifications) to shared controls first.
-- [ ] Check contrast, focus, 44 pt targets, large text, reduced motion and reduced transparency in buttons, lists, sheets and navigation.
+- [x] Capture the current phone and desktop journeys with a fictional kitchen. Record taps from opening Arby to choosing a dish, cooking it and resuming it.
+- [x] Apply the chosen light and dark colors, type, spacing, radii and icon rules from the [visual specifications](docs/design/README.md#starting-visual-specifications) to shared controls first.
+- [x] Check contrast, focus, 44 pt targets, large text, reduced motion and reduced transparency in buttons, lists, sheets and navigation.
 
 ## 2. Home, navigation and composer
 
-- [ ] Refine illustration, quote, credit and spacing. Check every illustration and long quotes on short phones.
-- [ ] Consolidate the header and add the searchable sidebar with recent and pinned chats. Keep New chat explicit, preserve the six-hour resume window and respect a deliberately fresh chat across reloads.
-- [ ] Shorten Shopping and Cooking to Shop and Cook. Verify stable tabs at the bottom on phones and the top on desktops, with each screen’s state preserved.
-- [ ] Replace chips with two or three personal suggestion rows. Use permitted context, cached ideas and a local fallback. Opening Home should incur zero generation requests.
-- [ ] Check keyboard alignment, paste, expansion, attachment removal, dictation, inline voice, Send, Stop, compact model and effort selection, and Preferences. Confirm focus alone leaves the composer size stable.
+- [x] Refine illustration, quote, credit and spacing. Check every illustration and long quotes on short phones.
+- [x] Consolidate the header and add the searchable sidebar with recent and pinned chats. Keep New chat explicit, preserve the six-hour resume window and respect a deliberately fresh chat across reloads.
+- [x] Shorten Shopping and Cooking to Shop and Cook. Verify stable tabs at the bottom on phones and the top on desktops, with each screen’s state preserved.
+- [x] Replace chips with two or three personal suggestion rows. Use permitted context, cached ideas and a local fallback. Opening Home should incur zero generation requests.
+- [x] Check keyboard alignment, paste, expansion, attachment removal, dictation, inline voice, Send, Stop, compact model and effort selection, and Preferences. Confirm focus alone leaves the composer size stable.
 - [ ] Review the first working Home screen on iPhone with the keyboard open and closed, beside the chosen mockup. Resolve spacing and interaction issues before expanding to other screens.
+
+**Interaction baseline.** Using the same three fictional saved recipes on v2.7.1 and v2.8.0, both mobile WebKit (390 px) and desktop Chrome (1280 px) took three taps or clicks from a ready Home screen to cooking. Focus the field, send the typed question, then choose Cook. With a timer running, returning from Shop took one tap. These counts exclude typing, authentication and setup.
+
+Browser coverage includes [layout, animation and tab state](tools/viewport-flow.cjs), [search and pins](tools/ask-library-flow.cjs), [chat recovery](tools/chat-recovery-flow.cjs), [print previews](tools/print-flow.cjs), [speech simulation](tools/voice-flow.cjs), [enlarged text](tools/long-flow.cjs) and [all nine illustrations](tools/produce-flow.cjs). Check the real iPhone separately.
 
 ## 3. Conversation and interactive replies
 

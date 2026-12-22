@@ -13,6 +13,27 @@ else:
 
 
 class ChatRecoveryTests(KitchenTestCase):
+    def test_pin_preserves_history_and_resume_order(self):
+        self.register()
+        first = self.api('/api/conversations/new/messages', {'message': 'Make a lemonade'})
+        second = self.api('/api/conversations/new/messages', {'message': 'One more idea'})
+        url = '/api/conversations/' + first['id']
+        with self.client.session_transaction() as session:
+            headers = {'X-CSRF-Token': session['csrf_token']}
+
+        def update(data):
+            return self.client.patch(url, base_url=self.origin, headers=headers, json=data)
+
+        self.assertEqual(update({'pinned': 'true'}).status_code, 400)
+        self.assertEqual(update({'pinned': True, 'title': 'replacement'}).status_code, 400)
+        self.assertTrue(update({'pinned': True}).get_json()['pinned'])
+        rows = self.get('/api/conversations').get_json()
+        self.assertEqual([row['id'] for row in rows], [second['id'], first['id']])
+        self.assertEqual([row['pinned'] for row in rows], [False, True])
+        self.assertEqual(self.get(url).get_json(), {**first, 'pinned': True})
+        self.assertEqual(self.get('/api/quick-suggestions?resume=1').get_json()['conversation']['id'], second['id'])
+        self.assertFalse(update({'pinned': False}).get_json()['pinned'])
+
     def test_navigation_and_duplicate_submit_during_generation(self):
         self.register()
         reader = self.app.test_client()

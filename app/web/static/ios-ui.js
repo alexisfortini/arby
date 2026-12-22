@@ -67,9 +67,12 @@
     $('.sheet-content',dialog)?.scrollTo(0,0);
     if (id==='historySheet') loadChatHistory(dialog);
   }
-  // Load private titles only on demand, without navigating away from a draft.
+  // Chat search is local to the open sidebar. Only titles and IDs are fetched.
   async function loadChatHistory(dialog) {
     const list = $('#conversationList',dialog);
+    const search = $('#historySearch',dialog);
+    search.value = '';
+    search.oninput = null;
     const status = document.createElement('p');
     status.className = 'menu-item muted';
     status.textContent = 'Loading chats…';
@@ -79,15 +82,91 @@
       if (!dialog.open || !status.isConnected) return;
       if (!rows.length) { status.textContent = 'Your chats will appear here.'; return; }
       const current = $('#chatWorkspace') && new URLSearchParams(location.search).get('id');
-      list.replaceChildren(...rows.map(row => {
+      const entries = rows.map(row => {
+        const line = document.createElement('div');
+        line.className = 'history-row';
         const item = document.createElement('a');
-        item.className = 'menu-item';
         item.textContent = row.title;
         item.href = '/chat?id=' + encodeURIComponent(row.id);
         if (row.id===current) item.setAttribute('aria-current','page');
-        return item;
-      }));
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.className = 'round quiet';
+        pin.innerHTML = icon('pin');
+        line.append(item,pin);
+        pin.onclick = async () => {
+          if (pin.disabled) return;
+          pin.disabled = true;
+          try {
+            const result = await request('/api/conversations/'+encodeURIComponent(row.id),
+              {pinned:!row.pinned},{method:'PATCH'});
+            if (!line.isConnected || !dialog.open) return;
+            row.pinned = result.pinned;
+            draw();
+          } catch (error) { showToast(error.message,'error'); }
+          finally {
+            pin.disabled = false;
+            if (dialog.open && line.isConnected) pin.focus();
+          }
+        };
+        return {row,line,pin};
+      });
+      function draw() {
+        const term = search.value.trim().toLocaleLowerCase();
+        const content = document.createDocumentFragment();
+        for (const pinned of [true,false]) {
+          const group = entries.filter(({row}) => Boolean(row.pinned) === pinned &&
+            row.title.toLocaleLowerCase().includes(term));
+          if (!group.length) continue;
+          const heading = document.createElement('h3');
+          heading.textContent = pinned ? 'Pinned' : 'Recent';
+          content.append(heading);
+          for (const {line,pin,row} of group) {
+            const label = pinned ? 'Unpin' : 'Pin';
+            pin.title = label + ' chat';
+            pin.setAttribute('aria-label', label + ' ' + row.title);
+            pin.classList.toggle('pinned', pinned);
+            content.append(line);
+          }
+        }
+        if (!content.childNodes.length) {
+          status.textContent = 'No matching chats.';
+          content.append(status);
+        }
+        list.replaceChildren(content);
+      }
+      search.oninput = draw;
+      draw();
     } catch (error) { status.textContent = error.message; }
+  }
+  const sidebar = $('#historySheet');
+  if (sidebar) {
+    sidebar.addEventListener('close', () => {
+      $('#historySearch').value = '';
+      $('#historySearch').oninput = null;
+      $('#conversationList').replaceChildren();
+    });
+    // Leave the system back gesture and horizontal scrollers alone.
+    let swipe;
+    document.addEventListener('touchstart',event=>{
+      swipe = null;
+      if (event.touches.length !== 1 || event.target.closest('input,textarea,select,button,a,.scroll-x,.ios-scroller,dialog:not(#historySheet)')) return;
+      const {clientX:x,clientY:y} = event.touches[0];
+      if (sidebar.open || (x >= 24 && x < 68 && !document.querySelector('dialog[open],:popover-open'))) {
+        swipe = {x,y,open:sidebar.open};
+      }
+    },{passive:true});
+    document.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
+    document.addEventListener('touchend',event=>{
+      const start = swipe;
+      swipe = null;
+      if (!start || start.open !== sidebar.open) return;
+      const dx = event.changedTouches[0].clientX-start.x;
+      const dy = event.changedTouches[0].clientY-start.y;
+      if (Math.abs(dx)<75 || Math.abs(dx)<2.5*Math.abs(dy)) return;
+      if (dx<0 && start.open) sidebar.close();
+      if (dx>0 && !start.open) show('historySheet');
+    },{passive:true});
   }
   function hide() { $('dialog[open]')?.close(); }
   for (const dialog of $$('dialog.ios-sheet')) {
@@ -161,6 +240,71 @@
     set(key, val) { try { sessionStorage.setItem(key, val); return true; } catch { return false; } },
     remove(key) { try { sessionStorage.removeItem(key); } catch {} }
   };
+  // Restore only on an explicit main-tab switch. Deep links and browser Back
+  // keep their own destination. Never copy arbitrary query strings into navigation.
+  if (document.body.classList.contains('has-nav')) {
+    const key = 'arby-tab:' + document.body.dataset.account + ':' + document.body.dataset.kitchen + ':';
+    const tab = $('#chatWorkspace') ? '/' : location.pathname;
+    const routes = ['/', '/calendar', '/library', '/plan/grocery', '/cooking'];
+    const read = name => {
+      try {
+        const saved = JSON.parse(store.get(key+name));
+        if (saved && Date.now()-saved.at < 6*3600000) return saved;
+      } catch {}
+    };
+    if (routes.includes(tab)) {
+      addEventListener('pagehide',()=>{
+        const state = {at:Date.now(), y:window.scrollY};
+        if (tab==='/calendar') {
+          state.day = $('#planPage')?.dataset.date;
+          state.view = $('#planView')?.value;
+        }
+        if (tab==='/library') state.filterKey = history.state?.filterKey;
+        if (tab==='/') state.thread = new URLSearchParams(location.search).get('id');
+        store.set(key+tab, JSON.stringify(state));
+      });
+      if (store.get(key+'destination')===tab) {
+        store.remove(key+'destination');
+        const saved = read(tab);
+        if (tab==='/library' && /^rb-library-[a-z0-9]+$/.test(saved?.filterKey)) {
+          history.replaceState({...history.state, filterKey:saved.filterKey}, '');
+        }
+        const restore = () => {
+          if (!saved || !Number.isFinite(saved.y)) return;
+          if (tab==='/' && saved.thread!==new URLSearchParams(location.search).get('id')) return;
+          requestAnimationFrame(()=>window.scrollTo({top:saved.y,behavior:'instant'}));
+        };
+        if (tab==='/') document.addEventListener('rb-chat-ready',restore,{once:true});
+        else addEventListener('load',restore,{once:true});
+      } else store.remove(key+'destination');
+    }
+    for (const link of $$('.desktop-nav a,.ios-tab-bar a')) {
+      link.addEventListener('click', event=>{
+        if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        const url = new URL(link.href);
+        if (url.pathname===tab || !routes.includes(url.pathname)) return;
+        const saved = read(url.pathname);
+        if (!saved) return;
+        store.set(key+'destination',url.pathname);
+        if (url.pathname==='/' && /^[a-f0-9-]{36}$/.test(saved.thread)) {
+          // A deliberate New chat, including in another window, always wins.
+          const freshKey = 'arby-started-fresh:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
+          let fresh = store.get(freshKey);
+          try { fresh = localStorage.getItem(freshKey) || fresh; } catch {}
+          if (!fresh || Number(fresh)<saved.at) {
+            event.preventDefault();
+            location.assign('/chat?id='+saved.thread);
+          }
+        }
+        if (url.pathname==='/calendar' && /^\d{4}-\d{2}-\d{2}$/.test(saved.day)) {
+          url.searchParams.set('date',saved.day);
+          if (['week','day','3day','work_week','month'].includes(saved.view)) url.searchParams.set('view',saved.view);
+          event.preventDefault();
+          location.assign(url);
+        }
+      });
+    }
+  }
   async function cookNow(recipe) {
     await ensureKitchen();
     const scope=document.body.dataset.account+':'+document.body.dataset.kitchen;
@@ -475,6 +619,7 @@
     if (vp && vp.scale === 1) {
       const style=document.documentElement.style;
       style.setProperty('--viewport',vp.height+'px');
+      style.setProperty('--pan-top',active ? vp.offsetTop+'px' : '0px');
       // iOS can pan the visual viewport independently of the sheet's fixed
       // containing block. Only compensate for the height still obscured.
       const obscured=active ? Math.max(0,window.innerHeight-vp.height-vp.offsetTop) : 0;

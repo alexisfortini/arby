@@ -1,5 +1,6 @@
 require('./flow.cjs')('Saved-plan handoff, duplicate names, individual changes, copies, swap and undo',async({assert,page,post,q,button,shot,visit,nav})=>{
   const ask=async text=>{
+    await q('#chatWorkspace[data-ready=true]').waitFor()
     const count=await q('.proposal').count()
     await q('#chatInput').fill(text)
     await button('Send message').click()

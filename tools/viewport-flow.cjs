@@ -2,6 +2,7 @@
 require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard geometry',async({assert,page,q,button,shot,visit,nav})=>{
   await q('#chatWorkspace[data-ready=true]').waitFor()
   await page.evaluate(()=>document.fonts.ready)
+  assert.deepEqual(await q('.ios-tab-bar .tab-label').allTextContents(),['Agent','Plan','Recipes','Shop','Cook'])
   assert.equal((await q('.desktop-nav a[href="/"]').textContent()).trim(),'Agent')
   assert.equal((await q('.ios-tab-bar a[href="/"]').textContent()).trim(),'Agent')
   const touch=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)
@@ -19,7 +20,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
       const buttons=[...document.querySelectorAll('#quickPicks button')].filter(el=>el.getClientRects().length)
         .map(el=>el.getBoundingClientRect())
       return {width:composer.width,height:composer.height,field:field.height,
-        simpleHeader:header.length===(topTabs?8:3) && header[0].matches('.brand') && header.at(-1).matches('.avatar[data-open=accountSheet]'),
+        simpleHeader:header.length===(topTabs?8:3) && header[0].matches('#askHistory') && header[1].matches('.brand') && header.at(-1).matches('.avatar[data-open=accountSheet]'),
         navigation:topTabs ? !!nav && !bar && brand.right<=nav.left && nav.right<=tools.left : !!bar && !nav,
         fits:[voice,add,prefs,model,history].every(r=>r && r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
         preferencesInComposer:prefs.top>=composer.top && prefs.bottom<=composer.bottom,
@@ -27,7 +28,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
         actionsAbove:picks.bottom<=composer.top+1 && picks.top>=0 && picks.height>0,
         actionsFit:buttons.length>=2 && buttons.every(r=>r.width>=44 && r.height>=44 &&
           r.left>=composer.left-1 && r.right<=composer.right+1),
-        actionsWidth:buttons.at(-1).right-buttons[0].left,
+        orderedRows:buttons.every((row,i)=>!i || (row.left===buttons[0].left && row.top>=buttons[i-1].bottom)),
         writable:document.elementFromPoint(field.left+10,field.bottom-10)?.id==='chatInput'}
     },topTabs)
     assert.ok(box.simpleHeader && box.navigation && box.fits && box.preferencesInComposer &&
@@ -57,7 +58,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     }
     if(width===390)await shot('home-composer')
     if(width===730 && topTabs){
-      assert.ok(box.actionsWidth<box.width-40,'Short suggestions should size to their labels')
+      assert.ok(box.orderedRows,'Suggestions should be left-aligned rows')
       await shot('ask-compact-desktop')
     }
     if(width===1366)await shot('ask-desktop')
@@ -107,6 +108,45 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     }
   }
   assert.equal(await page.title(),'Agent · Arby')
+  const tab = href=>nav(()=>q(navigation+' a[href="'+href+'"]').click())
+  const ready = ()=>q('#chatWorkspace[data-ready=true]').waitFor()
+  await ready()
+  const moving = ()=>page.evaluate(()=>getComputedStyle(document.querySelector('.ember-wash'),'::after').animationName)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  assert.equal(await moving(),'ember-drift')
+  await q('.ios-navbar .avatar').click()
+  await q('[data-glow-toggle]').click()
+  assert.equal(await moving(),'none')
+  await q('#accountSheet [data-close]').click()
+  await q('#chatInput').fill('Keep this thought')
+  await tab('/calendar')
+  const other=q('[data-show-day][aria-pressed=false]').first()
+  const day=await other.getAttribute('data-show-day')
+  await other.click()
+  await q('#quickName').fill('Late snack')
+  await tab('/library')
+  await q('#recipeSearch').fill('tomato')
+  await tab('/plan/grocery')
+  await q('#shoppingInput').fill('Basil')
+  await tab('/cooking')
+  await tab('/calendar')
+  assert.equal(await q('#planPage').getAttribute('data-date'),day)
+  assert.equal(await q('#quickName').inputValue(),'Late snack')
+  await tab('/library')
+  assert.equal(await q('#recipeSearch').inputValue(),'tomato')
+  await tab('/plan/grocery')
+  assert.equal(await q('#shoppingInput').inputValue(),'Basil')
+  await tab('/')
+  await ready()
+  assert.equal(await moving(),'none')
+  assert.equal(await q('#chatInput').inputValue(),'Keep this thought')
+  await q('#chatInput').fill('')
+  await q('.ios-navbar .avatar').click()
+  await q('[data-glow-toggle]').click()
+  await q('#accountSheet [data-close]').click()
+  await page.emulateMedia({reducedMotion:'reduce'})
+  assert.equal(await moving(),'none')
+  await page.emulateMedia({reducedMotion:'no-preference'})
   await page.setViewportSize({width:390,height:844})
   const input=q('#chatInput')
   await input.press('Tab')

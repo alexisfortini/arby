@@ -97,6 +97,7 @@
     submit(e.submitter,async()=>{
       await pending;
       const result=await request(url,{items:names});
+      store.remove(draftKey);
       input.value='';done(names.length===1?'Added to shopping.':'Added '+names.length+' items.',result,'/plan/grocery');
     },'');
   };
@@ -130,7 +131,15 @@
   $('#toggleDone').onclick=$('#viewDone').onclick=()=>{hideChecked=!hideChecked; store.set(key+'-hide',hideChecked?'yes':'no');render();};
   $$('[data-group]').forEach(b=>b.onclick=()=>{group=b.dataset.group; store.set(key+'-group',group); render();});
   period.onchange=()=>{store.set(key+'-period',period.value); hide();render();};
-  search.oninput=render;
+  const draftKey='arby-'+key+'-draft', filterKey='arby-'+key+'-filter';
+  input.value=store.get(draftKey,'');
+  search.value=store.get(filterKey,'');
+  input.addEventListener('input',()=>input.value ? store.set(draftKey,input.value) : store.remove(draftKey));
+  search.oninput=()=>{
+    if(search.value) store.set(filterKey,search.value);
+    else store.remove(filterKey);
+    render();
+  };
   $('#printList').onclick=()=>{hide();window.print();};
   const remaining = () => range().filter(r=>!r.checked);
   const lines = rows => rows.map(r=>r.name).join('\n');

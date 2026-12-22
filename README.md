@@ -23,11 +23,11 @@ Open the [beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/) and create 
 
 | Tab | What to try |
 | --- | --- |
-| 💬 Agent | Type, paste, or tap the waveform to talk. Recent chats pick up where you left off for six hours. Open History to start fresh with a [kitchen illustration](docs/screens/produce.png) and new ideas. |
+| 💬 Agent | Type, paste, or tap the waveform to talk. Recent chats pick up where you left off for six hours. Use the top-left menu to search or pin chats, or start fresh with a [kitchen illustration](docs/screens/produce.png) and new ideas. |
 | 📅 Plan | Put two drinks at the same time, move one, then undo. |
 | 📖 [Recipes](docs/screens/recipes.webp) | Import a cookbook PDF, choose recipes to keep and cook from their original steps. |
-| 🛒 Shopping | Build a list from the plan, check off items and open Pantry. |
-| 🍳 Cooking | Start or resume an unfinished meal from today’s plan, see what’s coming up and set timers. You can also cook directly from Recipes. |
+| 🛒 Shop | Build a list from the plan, check off items and open Pantry. |
+| 🍳 Cook | Start or resume an unfinished meal from today’s plan, see what’s coming up and set timers. You can also cook directly from Recipes. |
 
 ## 🚀 Run locally
 

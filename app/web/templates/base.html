@@ -7,8 +7,8 @@
   ('/', 'Agent', 'message-circle', workspace or path == '/ideas'),
   ('/calendar', 'Plan', 'calendar-days', path.startswith('/calendar') or path in ('/plan/view','/history')),
   ('/library', 'Recipes', 'book-open', path.startswith(('/library','/inspiration')) and not path.startswith('/library/cook/')),
-  ('/plan/grocery', 'Shopping', 'shopping-basket', path in ('/plan/grocery', '/pantry')),
-  ('/cooking', 'Cooking', 'cooking-pot', path in ('/cooking','/plan/cook') or path.startswith('/library/cook/'))
+  ('/plan/grocery', 'Shop', 'shopping-basket', path in ('/plan/grocery', '/pantry')),
+  ('/cooking', 'Cook', 'cooking-pot', path in ('/cooking','/plan/cook') or path.startswith('/library/cook/'))
 ] %}
 <!doctype html>
 <html lang="en">
@@ -16,7 +16,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f2f2f7">
+  <meta name="theme-color" content="#fffcf9">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="description" content="Ask Arby for ideas, save recipes, plan any meal or drink, and turn it into a shopping list.">
   <meta name="apple-mobile-web-app-title" content="Arby">
@@ -41,9 +41,18 @@
   {% block head %}{% endblock %}
 </head>
 <body data-scope="{{ phone_scope }}" data-page="{{ request.endpoint }}" data-account="{{ current_user.id if current_user.is_authenticated else '' }}" data-kitchen="{{ active_kitchen.id if active_kitchen else '' }}" data-role="{{ kitchen_role|default('') }}" class="arby-app{% if show_nav %} has-nav{% endif %}{% if public_home %} public-home{% endif %}{% if workspace %} ask-page{% endif %}{% if trial_mode %} guest-mode{% endif %}">
+  {% if workspace %}<div class="ember-wash" aria-hidden="true"></div>{% endif %}
   <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="ios-navbar">
     <div class="navbar-in">
+      {% if show_nav %}
+      <div class="history-tools">
+        <button type="button" class="round quiet" id="askHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Chat history" title="Chat history">{{ icon('menu') }}</button>
+        {% if workspace %}
+        <button type="button" class="round quiet thread-control" id="threadHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Chat history" title="Chat history">{{ icon('menu') }}</button>
+        {% endif %}
+      </div>
+      {% endif %}
       <a class="brand" href="/" aria-label="Arby home" translate="no"><img src="/static/rb-mark.svg?v={{ asset_version }}" alt="Arby" width="88" height="36" fetchpriority="high"></a>
       {% if show_nav %}
       <nav class="desktop-nav" aria-label="Main navigation">
@@ -54,7 +63,10 @@
       {% endif %}
       <div class="right-tools">
         {% if show_nav and current_user.is_authenticated %}
-        <button type="button" class="round quiet" id="askHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Chat history" title="Chat history">{{ icon('history') }}</button>
+        {% if workspace %}
+        <button class="round quiet thread-control" type="button" data-open="chatMenu" aria-label="Conversation options" aria-haspopup="dialog" aria-controls="chatMenu" title="Conversation options">{{ icon('ellipsis') }}</button>
+        <button class="round quiet thread-control" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
+        {% endif %}
         <button class="avatar round" type="button" data-open="accountSheet" aria-haspopup="dialog" aria-controls="accountSheet" title="Your kitchen">{{ icon('user-round') if trial_mode else current_user.name[:1]|upper }}<span class="sr-only"> Your kitchen and settings</span></button>
         {% else %}
         <button type="button" aria-label="Dark mode" aria-pressed="false" data-theme-toggle class="round quiet">{{ icon('moon') }}{{ icon('sun') }}</button>
@@ -134,8 +146,16 @@
     <script src="/static/notes.js?v={{ asset_version }}" defer></script>
   {% endif %}
   {% call sheet('historySheet', 'Chat history') %}
-    <a class="button primary" href="/chat?new=1">{{ icon('plus') }} New chat</a>
-    <nav id="conversationList" class="ios-grouped-list" aria-label="Saved chats" aria-live="polite"></nav>
+    <label class="history-search">{{ icon('search') }}<input type="search" id="historySearch" aria-label="Search chat titles" autocomplete="off" placeholder="Search chats…"></label>
+    <a class="history-new menu-item" href="/chat?new=1">{{ icon('message-circle-plus') }} New chat</a>
+    <nav id="conversationList" aria-label="Saved chats" aria-live="polite"></nav>
+    <nav class="history-links" aria-label="Your kitchen">
+      {{ setting('/pantry','Pantry','carrot') }}
+      {{ setting('/history','Cooking history','history') }}
+      {% if not trial_mode %}{{ setting('/household','Shared kitchens','users') }}{% endif %}
+      {{ setting('/settings','Settings','settings-2') }}
+      <button type="button" class="menu-item" data-open="accountSheet" aria-haspopup="dialog">{{ icon('user-round') }}<span>Your account</span>{{ icon('chevron-right') }}</button>
+    </nav>
   {% endcall %}
   {% call sheet('accountSheet','Your kitchen') %}
     {% if current_user.is_authenticated and not trial_mode %}
@@ -162,6 +182,7 @@
       <button class="menu-item" type="button" data-phone="offline" hidden>{{ icon('shopping-basket') }}<span>On this iPhone</span>{{ icon('chevron-right') }}</button>
       <button class="menu-item" type="button" data-phone="storeLab" hidden>{{ icon('credit-card') }}<span>Test subscriptions</span>{{ icon('chevron-right') }}</button>
       <button class="menu-item" type="button" data-theme-toggle aria-label="Dark mode" aria-pressed="false">{{ icon('moon') }}{{ icon('sun') }}<span>Dark mode</span><span class="switch"></span></button>
+      <button class="menu-item" type="button" data-glow-toggle aria-pressed="true">{{ icon('sun') }}<span>Animated background</span><span class="switch"></span></button>
       {{ setting('/help', 'Help & support', 'circle-help') }}
     </div>
     {% if current_user.is_authenticated or public_home %}<form method="post" action="/logout" {% if trial_mode or public_home %}data-confirm="End this guest session? Your temporary kitchen will be deleted."{% endif %}><button class="menu-item danger">{{ icon('log-out') }}{{ 'End guest session' if trial_mode or public_home else 'Sign out' }}</button></form>{% endif %}
@@ -172,6 +193,7 @@
       {% if workspace %}
       <button type="button" class="menu-item" data-dictate="chatInput">{{ icon('mic') }}<span>Dictate a message</span></button>
       <button type="button" class="menu-item" data-voice-chat>{{ icon('audio-lines') }}<span>Live voice chat</span></button>
+      <button class="menu-item" type="button" id="attachPhoto">{{ icon('scan-line') }}<span>Read text into chat</span>{{ icon('chevron-right') }}</button>
       {% if next_meal %}
       <a href="/plan/cook?date={{ next_meal.date }}&key={{ next_meal.meal_type|urlencode }}" class="menu-item next-meal">
         {{ icon('cooking-pot') }}<span>Cook {{ next_meal.name }}<small>{{ 'Today' if next_meal.date == today_iso else 'Tomorrow' }}{% if next_meal.time %} · <time data-clock="{{ next_meal.time }}">{{ next_meal.time }}</time>{% endif %}</small></span>{{ icon('chevron-right') }}
