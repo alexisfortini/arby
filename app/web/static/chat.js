@@ -68,6 +68,10 @@
   const {icon, request, submit, ensureKitchen, store, show, hide, copyText, done, cookNow} = window.RB;
   const model = $('chatModel');
   const effort = $('chatEffort');
+  const modelPicker = $('modelPicker');
+  const modelPopover = $('modelPopover');
+  const modelChoices = $('modelChoices');
+  const effortControl = $('effortControl');
   const modelOptions = new Map([...model.options].map(option => [option.value, option]));
   const effortLevels = new Set([...effort.options].map(option => option.value));
   const sourceToggle = $('toggleChatSources');
@@ -75,6 +79,23 @@
   const settingsKey = () => 'arby-chat-choices-v2:'+userScope()+':'+(conversation?.id || 'new');
   const turnKey = () => 'arby-chat-turn:'+userScope();
   const freshChatKey = () => 'arby-started-fresh:'+userScope();
+  function freshChatTime() {
+    const key = freshChatKey();
+    const fallback = store.get(key, '0');
+    try { return Number(localStorage.getItem(key) ?? fallback) || 0; }
+    catch { return Number(fallback) || 0; }
+  }
+  function setFreshChatTime(time) {
+    const key = freshChatKey();
+    try {
+      if (time) localStorage.setItem(key, String(time));
+      else localStorage.removeItem(key);
+      store.remove(key);
+    } catch {
+      if (time) store.set(key, String(time));
+      else store.remove(key);
+    }
+  }
   const checks = [...document.querySelectorAll('[data-context]')];
   const sourceOptions = () => Object.fromEntries(checks.map(c => [c.dataset.context,c.checked]));
   const external = () => model.value !== 'builtin';
@@ -120,6 +141,65 @@
       modelOptions.set(info.id, option);
     }
     showCuratedModels();
+    if (modelPopover.matches(':popover-open')) renderModelChoices();
+  });
+  function renderModelChoices() {
+    const restoreFocus = modelChoices.contains(document.activeElement);
+    const buttons = [...model.options].map(option => {
+      const button = el('button', 'model-choice');
+      button.type = 'button';
+      button.dataset.model = option.value;
+      button.setAttribute('aria-pressed', String(option.selected));
+      button.autofocus = option.selected;
+      button.innerHTML = icon('check');
+      button.prepend(el('span', '', option.textContent));
+      return button;
+    });
+    modelChoices.replaceChildren(...buttons);
+    if (restoreFocus) modelChoices.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+  }
+  function positionModelPopover() {
+    const viewport = window.visualViewport;
+    const viewportLeft = viewport?.offsetLeft || 0;
+    const viewportTop = viewport?.offsetTop || 0;
+    const viewportWidth = viewport?.width ?? document.documentElement.clientWidth;
+    const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+    const anchor = modelPicker.getBoundingClientRect();
+    const width = Math.min(320, viewportWidth - 24);
+    const above = anchor.top - viewportTop - 20;
+    const below = viewportBottom - anchor.bottom - 20;
+    const opensAbove = above >= below;
+    const left = Math.max(viewportLeft + 12, Math.min(anchor.left, viewportLeft + viewportWidth - width - 12));
+    modelPopover.style.width = width + 'px';
+    modelPopover.style.left = left + 'px';
+    modelPopover.style.top = opensAbove ? 'auto' : anchor.bottom + 8 + 'px';
+    modelPopover.style.bottom = opensAbove ? window.innerHeight - anchor.top + 8 + 'px' : 'auto';
+    modelPopover.style.maxHeight = Math.max(0, opensAbove ? above : below) + 'px';
+  }
+  modelPopover.addEventListener('beforetoggle', event => {
+    const open = event.newState === 'open';
+    modelPicker.setAttribute('aria-expanded', String(open));
+    if (open) {
+      renderModelChoices();
+      positionModelPopover();
+    }
+  });
+  function repositionModelPopover() {
+    if (modelPopover.matches(':popover-open')) positionModelPopover();
+  }
+  window.addEventListener('resize', repositionModelPopover);
+  window.addEventListener('scroll', repositionModelPopover, {passive:true});
+  window.visualViewport?.addEventListener('resize', repositionModelPopover);
+  window.visualViewport?.addEventListener('scroll', repositionModelPopover);
+  modelChoices.addEventListener('click', event => {
+    const option = event.target.closest('[data-model]');
+    if (!option) return;
+    selectModel(option.dataset.model);
+    model.dispatchEvent(new Event('change'));
+  });
+  effortControl.addEventListener('change', event => {
+    effort.value = event.target.value;
+    effort.dispatchEvent(new Event('change'));
   });
   const transferring = () => {
     const last=lastReply();
@@ -158,10 +238,9 @@
     }
     const label = destination()?.textContent || 'Built-in';
     $('engineLabel').textContent = label;
-    const effortLabel = effort.value[0].toUpperCase()+effort.value.slice(1);
-    $('effortLabel').textContent = effortLabel;
-    $('effortControl').title = 'Effort · '+effortLabel;
-    $('effortControl').hidden = !modelEffort();
+    modelPicker.setAttribute('aria-label', label + ' model settings');
+    effortControl.hidden = !modelEffort();
+    for (const choice of effortControl.querySelectorAll('input')) choice.checked = choice.value === effort.value;
     $('threadLabel').textContent = 'Share recent messages and the current draft with '+label+' to continue this conversation.';
     const provider=destination()?.dataset.provider || 'Your provider';
     $('engineInfo').textContent = external() ?
@@ -208,6 +287,7 @@
     approvedTransfer=null;
     closeTransfer();
     updateEngine();
+    if (modelPopover.matches(':popover-open')) renderModelChoices();
   };
   effort.onchange = () => updateEngine();
   $('chatSources').onchange = event => {
@@ -222,7 +302,7 @@
     closeTransfer();
     next?.();
   };
-  $('cancelTransfer').onclick=()=>{closeTransfer();model.focus({preventScroll:true});};
+  $('cancelTransfer').onclick=()=>{closeTransfer();modelPicker.focus({preventScroll:true});};
   const desktopHint=matchMedia('(pointer:fine) and (min-width:800px)');
   const dictation=document.querySelector('#quickMenu [data-dictate="chatInput"]');
   const voiceShortcut=document.querySelector('#quickMenu [data-voice-chat]');
@@ -925,7 +1005,8 @@
     primaryAction();
     voiceShortcut.disabled=on;
     dictation.disabled=on;
-    model.disabled=effort.disabled=on;
+    if (on && modelPopover.matches(':popover-open')) modelPopover.hidePopover();
+    modelPicker.disabled=model.disabled=effort.disabled=on;
     $('newChat').disabled=on; $('chatComposer').setAttribute('aria-busy',String(on));
   }
   function pendingTurn() {
@@ -968,7 +1049,7 @@
   function showReply(turn, result, preserveDraft=turn.live) {
     const previousKey=draftKey();
     conversation=result;
-    store.remove(freshChatKey());
+    if (turn.started >= freshChatTime()) setFreshChatTime(null);
     if (turn.thread==='new') {
       closePicks();
       window.history.replaceState({},'','/chat?id='+conversation.id);
@@ -1011,7 +1092,8 @@
   async function send(typed, live=false) {
     if(busy || !typed || !allowSend(live?()=>send(typed,true):()=>$('chatComposer').requestSubmit())) return;
     const previous=pendingTurn();
-    if(!live && previous?.typed===typed && previous.thread===(conversation?.id || 'new')) {
+    if(!live && previous?.typed===typed && previous.thread===(conversation?.id || 'new') &&
+        (conversation || previous.started>=freshChatTime())) {
       return resumeTurn(previous);
     }
     const asIngredients=!live && !ingredientsBox.hidden && !/^https?:\/\/\S+$/i.test(typed);
@@ -1111,7 +1193,7 @@
     voice?.end();
     draft();
     conversation=null;
-    store.set(freshChatKey(),String(Date.now()));
+    setFreshChatTime(Date.now());
     window.history.pushState({rbThread:true},'','/chat');
     input.value=store.get(draftKey()) || '';
     useIngredients(store.get(draftKey()+':ingredients')==='yes');
@@ -1151,7 +1233,16 @@
     control.innerHTML=icon(active?'minimize-2':'maximize-2')+'<span>'+control.title+'</span>';
   }
   $('focusChat').onclick=()=>{hide();focus(!document.body.classList.contains('chat-focus'));};
-  document.addEventListener('keydown',event=>{ if (!event.defaultPrevented && event.key==='Escape' && !document.querySelector('dialog[open]')) focus(false); });
+  document.addEventListener('keydown',event=>{
+    if (event.defaultPrevented || event.key!=='Escape') return;
+    if (modelPopover.matches(':popover-open')) {
+      event.preventDefault();
+      modelPopover.hidePopover();
+      modelPicker.focus({preventScroll:true});
+    } else if (!document.querySelector('dialog[open]')) {
+      focus(false);
+    }
+  });
   $('renameChat').onclick=async()=>{
     if(!conversation || busy) return;
     const title=prompt('Name this conversation',conversation.title);
@@ -1191,9 +1282,9 @@
     const fresh=query.get('new')==='1';
     if (fresh) {
       window.history.replaceState({},'','/chat');
-      store.set(freshChatKey(),String(Date.now()));
+      setFreshChatTime(Date.now());
     }
-    const freshAt=Number(store.get(freshChatKey(),0)) || 0;
+    const freshAt=freshChatTime();
     restoreEngine();
     const resume=!fresh && pending && !prepared && !query.has('prompt') && !query.has('add') &&
       (query.has('id') || pending.started>=freshAt) &&
@@ -1204,7 +1295,6 @@
       setBusy(true);status('Opening your chat…');
       try {
         conversation=await request('/api/conversations/'+encodeURIComponent(target));
-        store.remove(freshChatKey());
         if(!query.has('id')) window.history.replaceState({},'','/chat?id='+conversation.id);
         status();
       }
@@ -1214,14 +1304,13 @@
       }
       finally {setBusy(false);}
     } else if (!resume) {
-      const recentFreshChoice=Date.now()-freshAt<6*60*60*1000;
       const home=location.pathname==='/' || location.pathname==='/welcome';
-      const canResume=home && !fresh && !recentFreshChoice && !prepared &&
+      const canResume=home && !fresh && !freshAt && !prepared &&
         !query.has('prompt') && !query.has('add') && !store.get(draftKey());
       const initialModel=model.value;
       ranking=await loadPicks(canResume);
-      if (canResume && ranking?.conversation?.messages?.length && !input.value &&
-          document.activeElement!==input && model.value===initialModel && !document.querySelector('dialog[open]')) {
+      if (canResume && !freshChatTime() && ranking?.conversation?.messages?.length && !input.value &&
+          document.activeElement!==input && model.value===initialModel && !document.querySelector('dialog[open], :popover-open')) {
         conversation=ranking.conversation;
         window.history.replaceState({},'','/chat?id='+encodeURIComponent(conversation.id));
       }

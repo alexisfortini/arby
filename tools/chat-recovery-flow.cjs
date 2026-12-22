@@ -1,4 +1,4 @@
-require('./flow.cjs')('Resume replies after navigation and lost responses',async({assert,page,q,visit,button})=>{
+require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async({assert,page,context,q,visit,button})=>{
   let sends=0;
   page.on('request',request=>{
     if(request.method()==='POST' && request.url().endsWith('/messages')) sends++;
@@ -67,4 +67,17 @@ require('./flow.cjs')('Resume replies after navigation and lost responses',async
   await q('#historySheet a[href="/chat?new=1"]').click();
   await ready();
   assert.equal(await q('.chat-message').count(),0);
+  const reopened=await context.newPage();
+  try {
+    // A new tab shares the signed-in browser but begins with fresh session storage.
+    await reopened.goto('/');
+    await reopened.locator('#chatWorkspace[data-ready=true]').waitFor();
+    assert.equal(new URL(reopened.url()).pathname,'/');
+    assert.equal(await reopened.locator('.chat-message').count(),0);
+    await reopened.locator('#askHistory').click();
+    await reopened.locator('#conversationList a').first().click();
+    await reopened.locator('#chatWorkspace[data-ready=true]').waitFor();
+    assert.equal(reopened.url(),thread);
+    assert.equal(await reopened.locator('.chat-message').count(),4);
+  } finally { await reopened.close(); }
 });

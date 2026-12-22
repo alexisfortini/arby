@@ -13,7 +13,7 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
       const rect=s=>[...document.querySelectorAll(s)].find(el=>el.getClientRects().length)?.getBoundingClientRect()
       const field=rect('#chatInput'), composer=rect('#chatComposer'), bar=rect('.ios-tab-bar')
       const voice=rect('#voiceChat'), add=rect('#chatComposer [data-open=quickMenu]'), picks=rect('#quickActions')
-      const prefs=rect('.home-preferences'), model=rect('#chatModel'), history=rect('#askHistory')
+      const prefs=rect('.home-preferences'), model=rect('#modelPicker'), history=rect('#askHistory')
       const header=[...document.querySelectorAll('.ios-navbar a,.ios-navbar button')].filter(el=>el.getClientRects().length)
       const nav=rect('.desktop-nav'), brand=rect('.brand'), tools=rect('.right-tools')
       const buttons=[...document.querySelectorAll('#quickPicks button')].filter(el=>el.getClientRects().length)
@@ -61,7 +61,7 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
       await shot('ask-compact-desktop')
     }
     if(width===1366)await shot('ask-desktop')
-    const model=q('#chatComposer .model-picker:has(#chatModel)')
+    const model=q('#modelPicker')
     const fits=await model.evaluate(row=>{
       const label=row.querySelector('#engineLabel'),saved=label.textContent
       label.textContent='Gemini 4 Hydrogen Preview Extended Name'

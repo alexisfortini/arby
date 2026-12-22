@@ -141,13 +141,15 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   await q('#voiceChat').waitFor()
   assert.equal(await q('#stopChat').isVisible(),false)
   // Simulated option to check the transfer UI. No credential and no AI call.
-  await q('#chatModel').evaluate(menu => {
-    const option=new Option('Another provider','test-connection')
-    option.dataset.effort='1'
-    menu.add(option)
-  })
-  await q('#chatModel').selectOption('test-connection')
-  await q('#chatEffort').selectOption('high')
+  await q('#chatModel').evaluate(menu => menu.dispatchEvent(new CustomEvent('arby:models',{
+    detail:[{id:'test-connection',name:'Another provider',providerName:'Test provider',recipient:'test-connection',
+      curated:true,effort:true}]
+  })))
+  await q('#modelPicker').click()
+  await q('#modelChoices').getByRole('button',{name:'Another provider',exact:true}).click()
+  await q('#effortControl').getByText('High',{exact:true}).click()
+  await page.keyboard.press('Escape')
+  await q('#modelPopover').waitFor({state:'hidden'})
   assert.equal(await q('dialog[open]').count(),0)
   assert.equal(await q('#chatTransfer').isVisible(),false)
   await button('Preferences').click()
