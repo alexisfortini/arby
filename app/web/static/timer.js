@@ -1,10 +1,12 @@
 /* Per-kitchen timers stay in this tab. Native alerts receive only the deadline. */
 (() => {
   'use strict';
-  const { $, store } = RB;
+  const { $, show, store } = RB;
   const bar = $('#kitchenTimer');
   if (!bar) return;
   const control = $('#timerStop'), display = $('#remainingTime'), resume = $('#resumeCooking');
+  const instantLink = $('#resumeInstant');
+  const cookingControls = !!$('#cookingPage');
   const scope = document.body.dataset.account + ':' + document.body.dataset.kitchen;
   const key = 'rb-timer:' + scope;
   const native = window.RBPhone?.timer;
@@ -117,7 +119,7 @@
     // Keep timer cards in creation order to avoid moving controls during
     // a tap. The compact banner always shows the next alarm or a finished one.
     const first=timers.reduce((soon,item)=>!soon || (!item.paused && (soon.paused || item.end<soon.end))?item:soon,null);
-    bar.hidden = !!listener || !first;
+    bar.hidden = cookingControls || !first;
     if(!bar.hidden) {
       bar.classList.toggle('done',first.finished);
       const more=timers.length>1?' +'+(timers.length-1):'';
@@ -132,6 +134,16 @@
     if(Number.isFinite(delay)) task=setTimeout(render,Math.max(100,delay+8));
   }
   function restore() {
+    if (instantLink) {
+      instantLink.hidden=true;
+      try {
+        const recipe=JSON.parse(store.get('rb-now:'+scope));
+        if (document.body.dataset.role!=='viewer' && typeof recipe?.name==='string' && recipe.name.trim()) {
+          $('small',instantLink).textContent=recipe.name;
+          instantLink.hidden=false;
+        }
+      } catch {}
+    }
     timers=[];
     try {
       let raw=JSON.parse(store.get(key));
@@ -180,6 +192,11 @@
     time(item) { return format(clock(item)); },
     subscribe(handler) { listener=handler;render(); }
   };
+  resume.addEventListener('click',event=>{
+    if (resume.getAttribute('href')!=='/cooking#timers' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    show('timerSheet');
+  });
   document.addEventListener('visibilitychange',()=>{if(!returning)render();});
   window.addEventListener('pagehide',()=>{returning=true;clearTimeout(task);});
   window.addEventListener('pageshow',event=>{if(event.persisted || returning){returning=false;restore();}});

@@ -67,6 +67,9 @@
   }
   const {icon, request, submit, ensureKitchen, store, show, hide, copyText, done, cookNow} = window.RB;
   const model = $('chatModel');
+  const effort = $('chatEffort');
+  const modelOptions = new Map([...model.options].map(option => [option.value, option]));
+  const effortLevels = new Set([...effort.options].map(option => option.value));
   const sourceToggle = $('toggleChatSources');
   const userScope = () => document.body.dataset.account+':'+document.body.dataset.kitchen;
   const settingsKey = () => 'arby-chat-choices-v2:'+userScope()+':'+(conversation?.id || 'new');
@@ -76,9 +79,48 @@
   const sourceOptions = () => Object.fromEntries(checks.map(c => [c.dataset.context,c.checked]));
   const external = () => model.value !== 'builtin';
   const destination = () => model.selectedOptions[0];
+  const modelEffort = () => destination()?.dataset.effort === '1' ? effort.value : null;
   const recipient = () => destination()?.dataset.recipient || '';
   const defaultSources = mode => Object.fromEntries(checks.map(c => [c.dataset.context, c.dataset[mode] === '1']));
   const lastReply = () => conversation?.messages?.at(-1);
+  function selectModel(id) {
+    const option = modelOptions.get(id) || modelOptions.get('builtin');
+    if (!option.parentNode) model.add(option);
+    model.value = option.value;
+  }
+  function showCuratedModels() {
+    const current = model.value;
+    const history = lastReply()?.model;
+    for (const [id, option] of modelOptions) {
+      if (id === current || id === history || option.dataset.curated === '1') {
+        option.hidden = false;
+        if (!option.parentNode) model.add(option);
+      } else {
+        option.remove();
+      }
+    }
+  }
+  model.addEventListener('arby:models', event => {
+    const refreshed = new Set(event.detail.map(option => option.id));
+    const keep = new Set(['builtin', model.value, root.dataset.default, lastReply()?.model]);
+    for (const [id, option] of modelOptions) {
+      if (keep.has(id) || refreshed.has(id)) continue;
+      option.remove();
+      modelOptions.delete(id);
+    }
+    for (const info of event.detail) {
+      const option = modelOptions.get(info.id) || new Option(info.name, info.id);
+      option.dataset.curated = info.curated ? '1' : '0';
+      if (!option.selected || !modelOptions.has(info.id)) {
+        option.dataset.recipient = info.recipient;
+        option.dataset.provider = info.providerName;
+        option.dataset.privateModel = info.is_custom || info.included ? '1' : '0';
+        option.dataset.effort = info.effort ? '1' : '0';
+      }
+      modelOptions.set(info.id, option);
+    }
+    showCuratedModels();
+  });
   const transferring = () => {
     const last=lastReply();
     if (!external() || !last) return false;
@@ -107,14 +149,19 @@
     $('sharedSourceNote').hidden=!external() || document.body.dataset.account===document.body.dataset.kitchen;
   }
   function updateEngine(persist=true) {
+    showCuratedModels();
     const mode = external() ? 'ai' : 'local';
     if (mode !== currentMode) {
       if (currentMode) choices[currentMode] = sourceOptions();
       for (const c of checks) c.checked = choices[mode][c.dataset.context] === true;
       currentMode = mode;
     }
-    const label = model.value === 'builtin' ? 'Built-in' : destination().textContent;
+    const label = destination()?.textContent || 'Built-in';
     $('engineLabel').textContent = label;
+    const effortLabel = effort.value[0].toUpperCase()+effort.value.slice(1);
+    $('effortLabel').textContent = effortLabel;
+    $('effortControl').title = 'Effort · '+effortLabel;
+    $('effortControl').hidden = !modelEffort();
     $('threadLabel').textContent = 'Share recent messages and the current draft with '+label+' to continue this conversation.';
     const provider=destination()?.dataset.provider || 'Your provider';
     $('engineInfo').textContent = external() ?
@@ -126,25 +173,29 @@
     if (conversation) store.set(settingsKey(), JSON.stringify(engineSettings()));
   }
   function engineSettings() {
-    return {model:model.value, sources:choices, defaults:defaultSources('ai'), recipient:recipient()};
+    return {model:model.value, effort:modelEffort(), sources:choices, defaults:defaultSources('ai'), recipient:recipient()};
   }
   function restoreEngine(){
     approvedTransfer=null;
-    model.value = [...model.options].some(o=>o.value===root.dataset.default) ? root.dataset.default : 'builtin';
+    selectModel(root.dataset.default);
+    effort.value = 'medium';
     currentMode = null;
     choices = {local:defaultSources('local'),ai:defaultSources('ai')};
     if (conversation) {
-      const last = conversation.messages?.filter(m => m.role==='assistant').at(-1)?.model;
+      const reply = conversation.messages?.filter(m => m.role==='assistant').at(-1);
+      const last = reply?.model;
       // A model change must be deliberate on an existing thread.
-      if (last && last !== model.value) model.value = external() && [...model.options].some(o=>o.value===last) ? last : 'builtin';
+      if (last && last !== model.value) selectModel(external() ? last : 'builtin');
+      if (effortLevels.has(reply?.effort)) effort.value = reply.effort;
       try {
         const saved = JSON.parse(store.get(settingsKey()));
         // Older chats stored "auto" plus the resolved target. A chat can
         // explicitly pin an available model even if the default is Built-in.
         const target = saved?.model === 'auto' ? saved.target : saved?.model;
-        const option = [...model.options].find(o=>o.value===target);
+        const option = modelOptions.get(target);
         if (option && target === last && (saved.recipient || '') === (option.dataset.recipient || '')) {
-          model.value = target;
+          selectModel(target);
+          if (effortLevels.has(saved.effort)) effort.value = saved.effort;
           if (saved.sources?.local) choices.local = saved.sources.local;
           if (saved.sources?.ai && JSON.stringify(saved.defaults)===JSON.stringify(choices.ai)) choices.ai = saved.sources.ai;
         }
@@ -153,10 +204,12 @@
     updateEngine(false);
   }
   model.onchange = () => {
+    modelOptions.set(model.value, destination());
     approvedTransfer=null;
     closeTransfer();
     updateEngine();
   };
+  effort.onchange = () => updateEngine();
   $('chatSources').onchange = event => {
     if (event.target===sourceToggle) for(const check of checks) check.checked=sourceToggle.checked;
     updateEngine();
@@ -872,7 +925,7 @@
     primaryAction();
     voiceShortcut.disabled=on;
     dictation.disabled=on;
-    model.disabled=on;
+    model.disabled=effort.disabled=on;
     $('newChat').disabled=on; $('chatComposer').setAttribute('aria-busy',String(on));
   }
   function pendingTurn() {
@@ -989,7 +1042,7 @@
       render(text);
       const payload={
         request_id:id,message:text,model_id:model.value,proposal_edit,context:{...sourceOptions(),today:localDateISO(),
-          providerOptIn:external(),expectedModel:model.value,expectedRecipient:recipient(),live,
+          providerOptIn:external(),expectedModel:model.value,expectedRecipient:recipient(),effort:modelEffort(),live,
           shareThread:transferring() && approvedTransfer===transferKey() ? lastReply().id : null}
       };
       // keepalive lets the browser finish uploading a normal message during
@@ -1072,10 +1125,12 @@
   };
   $('freshThread').onclick=()=>{
     const target=model.value;
+    const level=effort.value;
     const carry=input.value;
     const asIngredients=!ingredientsBox.hidden;
     $('newChat').click();
-    model.value=target;
+    selectModel(target);
+    effort.value=level;
     updateEngine(false);
     if (carry && !input.value) {
       input.value=carry;

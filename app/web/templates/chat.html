@@ -56,11 +56,21 @@
           <label class="model-picker" title="Choose model">
             <span aria-hidden="true" id="engineLabel">{{ (models|selectattr('id','equalto',default_model)|map(attribute='name')|first)|default('Built-in') }}</span>{{ icon('chevron-down') }}
             <select id="chatModel" name="chat_model" aria-label="Model">
-              <option value="builtin" {% if default_model=='builtin' %}selected{% endif %}>Built-in</option>
+              <option value="builtin" data-curated="1" {% if default_model=='builtin' %}selected{% endif %}>Built-in</option>
               {% for model in models %}
               <option value="{{ model.id }}" {% if model.id == default_model %}selected{% endif %}
+                      {% if not model.curated and model.id != default_model %}hidden{% endif %}
+                      data-curated="{{ 1 if model.curated else 0 }}" data-effort="{{ 1 if model.effort else 0 }}"
                       data-recipient="{{ model.recipient|default('') }}" data-private-model="{{ 1 if model.is_custom or model.included else 0 }}"
                       data-provider="{{ {'google':'Google','openai':'OpenAI','anthropic':'Anthropic','xai':'xAI'}.get(model.provider, 'Your provider') }}">{{ model.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="model-picker effort-picker" id="effortControl" title="Effort · Medium" hidden>
+            {{ icon('gauge') }}<span aria-hidden="true" id="effortLabel">Medium</span>
+            <select id="chatEffort" name="effort" aria-label="Effort">
+              {% for level in efforts %}
+              <option value="{{ level }}" {% if level=='medium' %}selected{% endif %}>{{ level|capitalize }} effort</option>
               {% endfor %}
             </select>
           </label>

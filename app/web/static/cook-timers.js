@@ -19,7 +19,7 @@
     const chip=document.createElement('button');
     chip.type='button';
     chip.append(document.createElement('span'),document.createElement('b'));
-    tray.append(chip);
+    tray?.append(chip);
     const label=$('[data-timer-name]',card), editor=$('[name=rename]',card);
     const pause=$('[data-timer-pause]',card), extend=$('[data-timer-extend]',card);
     const cancel=$('[data-timer-stop]',card), alert=$('[data-timer-alert]',card);
@@ -84,7 +84,7 @@
     }
     stack.hidden=!items.length;
     add.hidden=items.length<2;
-    tray.hidden=items.length<2;
+    if (tray) tray.hidden=items.length<2;
     for(const item of items) {
       if(!cards.has(item)) cards.set(item,create(item));
       cards.get(item).update();
@@ -113,6 +113,10 @@
     }
     $('.status',form).textContent='';
     hide();
-    if(RB.startCookingTimer(seconds,form.elements.label.value)) form.reset();
+    const label=form.elements.label.value;
+    const item=RB.startCookingTimer
+      ? RB.startCookingTimer(seconds,label)
+      : timer.start(seconds,{hub:true},label);
+    if(item) form.reset();
   };
 })();

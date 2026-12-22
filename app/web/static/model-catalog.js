@@ -8,10 +8,12 @@
 
   function updateChoices(models) {
     const available = new Set(models.map(model => model.id));
-    const defaultModel = $('#chatWorkspace')?.dataset.default;
-    for (const select of $$('#chatModel, #assistantSettings select')) {
+    $('#chatModel')?.dispatchEvent(new CustomEvent('arby:models', {
+      detail:models.map(model => ({...model, providerName:providers[model.provider] || 'Your provider'}))
+    }));
+    for (const select of $$('#assistantSettings select')) {
       for (const option of [...select.options]) {
-        if (option.selected || ['auto', 'builtin', defaultModel].includes(option.value)) continue;
+        if (option.selected || ['auto', 'builtin'].includes(option.value)) continue;
         if (!available.has(option.value)) option.remove();
       }
       const known = new Set([...select.options].map(option => option.value));

@@ -41,7 +41,7 @@ require('./flow.cjs')('Owner decision studio previews',async({assert,page,visit,
   await visit('/calendar')
   await capture('plan',true)
   await visit('/cooking')
-  await q('#cookSaved a').first().waitFor()
+  await q('#cookingHub section .menu-item').first().waitFor()
   await capture('cooking')
   await visit('/library')
   await capture('list')

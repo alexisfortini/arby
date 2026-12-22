@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from app.core.storage import read_json, write_json, file_lock
 from app.core.document_store import WriteConflict
 from app.core.cookbook_manager import Recipe
-from app.core.model_manager import MAX_INPUT_BYTES
+from app.core.model_manager import CHAT_EFFORTS, MAX_INPUT_BYTES
 from app.core.plan_commands import copy_for_plan
 from app.core.quick_suggestions import clean_ideas, remember_topics, should_request_ideas
 from app.core.recipe_choices import asks_for_other_choices, choice_card, is_recipe_discovery, is_saved_recipe, recipe_choices
@@ -365,13 +365,19 @@ class AssistantWorkspace:
 
     def _respond(self, conversation, message, model_id, selection, proposal_edit):
         messages = self._context_messages(conversation, proposal_edit)
-        model_id = self.agent.model_manager.choose(model_id)
+        manager = self.agent.model_manager
+        model_id = manager.choose_chat(model_id)
         prefs = read_json(self.agent.pref_file, {})
         requested_model = selection.get('expectedModel')
         if requested_model and requested_model != model_id:
             raise ValueError('Your connection changed. Reload this page to check the selected model.')
-        destination = next((m for m in self.agent.model_manager.get_available_models()
+        destination = next((m for m in manager.get_available_models()
                             if m['id'] == model_id), {}) if model_id != 'builtin' else {}
+        effort = selection.get('effort')
+        if effort is not None and effort not in CHAT_EFFORTS:
+            raise ValueError('Choose Low, Medium or High effort.')
+        effort = (effort or 'medium') if manager.supports_effort(destination) else None
+        settings = {'effort': effort} if effort else {}
         recipient = destination.get('recipient')
         if recipient and selection.get('expectedRecipient') != recipient:
             raise ValueError('Your provider changed. Reload this page to review the destination.')
@@ -390,7 +396,7 @@ class AssistantWorkspace:
             copy, cards, query = discovery
             assistant = {'id': str(uuid.uuid4()), 'role': 'assistant', 'content': copy,
                          'created_at': stamp(), 'model': model_id, 'discovery': bool(query),
-                         'discovery_query': query, 'choices': cards}
+                         'discovery_query': query, 'choices': cards, **settings}
             if recipient:
                 assistant['recipient'] = recipient
             return assistant, None
@@ -489,9 +495,9 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
             if oversized():
                 raise ValueError('This request is long. Import the recipe as text or start a fresh chat.')
             try:
-                result = self.agent.model_manager.generate(
+                result = manager.generate(
                     model_id=model_id, system_instruction=instructions, user_prompt=prompt(),
-                    schema=WireReplyWithIdeas if offer_ideas else WireReply)
+                    schema=WireReplyWithIdeas if offer_ideas else WireReply, **settings)
             except ValueError as error:
                 if type(error) is ValueError:
                     raise ValueError(f'{destination.get("name", "The selected model")}: {error}') from None
@@ -526,7 +532,8 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
             raise ValueError('Split this request into smaller batches.')
         for action in actions:
             self.validate_action(action)
-        assistant = {'id': str(uuid.uuid4()), 'role': 'assistant', 'content': result.reply, 'created_at': stamp(), 'model': model_id}
+        assistant = {'id': str(uuid.uuid4()), 'role': 'assistant', 'content': result.reply,
+                     'created_at': stamp(), 'model': model_id, **settings}
         if next_ideas:
             assistant['next_chat_ideas'] = next_ideas
         if recipient:

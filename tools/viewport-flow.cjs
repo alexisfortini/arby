@@ -2,6 +2,8 @@
 require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',async({assert,page,q,button,shot,visit})=>{
   await q('#chatWorkspace[data-ready=true]').waitFor()
   await page.evaluate(()=>document.fonts.ready)
+  assert.equal((await q('.desktop-nav a[href="/"]').textContent()).trim(),'Agent')
+  assert.equal((await q('.ios-tab-bar a[href="/"]').textContent()).trim(),'Agent')
   for (const [width,height] of [[320,568],[393,667],[390,844],[568,320],[1366,768]]){
     await page.setViewportSize({width,height})
     const box=await page.evaluate(()=>{
@@ -46,7 +48,7 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
     }
     if(width===390)await shot('home-composer')
     if(width===1366)await shot('ask-desktop')
-    const model=q('#chatComposer .model-picker')
+    const model=q('#chatComposer .model-picker:has(#chatModel)')
     const fits=await model.evaluate(row=>{
       const label=row.querySelector('#engineLabel'),saved=label.textContent
       label.textContent='Gemini 4 Hydrogen Preview Extended Name'

@@ -30,7 +30,10 @@ require('./flow.cjs')('Registration, account gate, connections, export, login an
       window.catalogCalls.push(JSON.parse(options.body))
       return Promise.resolve(Response.json({
         status:'ok',results:[{id:'openai',status:'ok'}],changed:true,
-        models:[{id:'gpt-fixture',name:'GPT fixture',provider:'openai',recipient:'model-fixture'}]
+        models:[
+          {id:'gpt-fixture',name:'GPT fixture',provider:'openai',recipient:'model-fixture',curated:true,effort:true},
+          {id:'gpt-spare',name:'GPT spare',provider:'openai',recipient:'model-spare'}
+        ]
       }))
     }
   })
@@ -42,6 +45,7 @@ require('./flow.cjs')('Registration, account gate, connections, export, login an
   assert.ok(!(await page.content()).includes(secret))
   await visit('/settings?tab=models')
   await q('#assistantSettings select[name=core_model] option[value=gpt-fixture]').waitFor({state:'attached'})
+  assert.equal(await q('#assistantSettings select[name=core_model] option[value=gpt-spare]').count(),1)
   assert.ok(await page.evaluate(()=>window.catalogCalls.some(call=>call.automatic)))
   assert.ok(await q('#assistantSettings select[name=core_model] option').count()>=3)
   await q('#assistantSettings select[name=core_model]').selectOption('builtin')
@@ -69,6 +73,21 @@ require('./flow.cjs')('Registration, account gate, connections, export, login an
   assert.equal(await q('#chatModel').inputValue(),'builtin')
   assert.equal(await q('#chatModel option[value=gpt-fixture]').getAttribute('data-provider'),'OpenAI')
   assert.equal(await q('#chatModel option[value=auto]').count(),0)
+  assert.equal(await q('#chatModel option[value=gpt-spare]').count(),0)
+  assert.equal(await q('#chatEffort').isVisible(),false)
+  await q('#chatModel').selectOption('gpt-fixture')
+  assert.ok(await q('#chatEffort').isVisible())
+  assert.equal(await q('#chatEffort').inputValue(),'medium')
+  await q('#chatEffort').selectOption('high')
+  assert.equal(await q('#effortControl').getAttribute('title'),'Effort · High')
+  const viewport=page.viewportSize()
+  await page.setViewportSize({width:320,height:568})
+  const effort=await q('#chatEffort').boundingBox()
+  const voice=await q('#voiceChat').boundingBox()
+  assert.ok(effort.width>=44 && effort.height>=44 && effort.x+effort.width<=voice.x && voice.x+voice.width<=320)
+  await page.setViewportSize(viewport)
+  await q('#chatModel').selectOption('builtin')
+  assert.equal(await q('#chatEffort').isVisible(),false)
   await visit('/settings?tab=data')
   await q('[name=household_size]').fill('3')
   await q('[name=default_servings]').fill('4')

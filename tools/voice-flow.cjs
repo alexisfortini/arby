@@ -141,8 +141,13 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   await q('#voiceChat').waitFor()
   assert.equal(await q('#stopChat').isVisible(),false)
   // Simulated option to check the transfer UI. No credential and no AI call.
-  await q('#chatModel').evaluate(menu => menu.add(new Option('Another provider','test-connection')))
+  await q('#chatModel').evaluate(menu => {
+    const option=new Option('Another provider','test-connection')
+    option.dataset.effort='1'
+    menu.add(option)
+  })
   await q('#chatModel').selectOption('test-connection')
+  await q('#chatEffort').selectOption('high')
   assert.equal(await q('dialog[open]').count(),0)
   assert.equal(await q('#chatTransfer').isVisible(),false)
   await button('Preferences').click()
@@ -172,6 +177,7 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   assert.ok(!await q('#voiceRoom').isVisible())
   await q('#freshThread').click()
   assert.equal(await q('#chatModel').inputValue(),'test-connection')
+  assert.equal(await q('#chatEffort').inputValue(),'high')
   assert.equal(await q('.chat-message').count(),0)
   await visit('/settings?tab=data')
   assert.equal(await q('#foodPreferences').inputValue(),'I like garlic on toast.')

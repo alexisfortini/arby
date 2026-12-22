@@ -399,6 +399,28 @@ progress::-webkit-progress-value{background:var(--pine);border-radius:12px;trans
 #runningTimer output{font-size:3rem;font-variant-numeric:tabular-nums;text-align:center}
 #cookClock{font-variant-numeric:tabular-nums}
 #currentStep:has(+ #stepTimers:not([hidden])){padding-bottom:0}
+
+/* The Kitchen timers sheet can open from any tab. */
+#runningTimer:not([hidden]) + #timerForm {padding-top:18px;border-top:var(--hair)}
+.timer-card {min-width:0;padding:8px 15px 13px;border:var(--hair);border-radius:18px;background:var(--paper)}
+.timer-card .actions {gap:5px 10px}
+.timer-card .timer-name {flex:1 1 116px;text-align:left;padding-block:4px;font-weight:680}
+.timer-name svg {width:15px;height:15px;color:var(--muted)}
+.timer-card output {line-height:1.2;letter-spacing:-.03em;font-weight:620;font-size:1.55rem;overflow-wrap:anywhere}
+.timer-card.finished {background:var(--apricot);border-color:transparent}
+.timer-card.finished output {color:var(--tomato-ink)}
+.timer-card label {display:block;font-size:.83rem;font-weight:580;color:var(--muted);padding-block:4px}
+.timer-card label input {margin-top:6px}
+.timer-buttons {margin-top:8px}
+.timer-buttons .button {padding:10px 14px;min-height:44px;font-size:.89rem}
+.timer-buttons [data-timer-stop] {margin-left:auto}
+.timer-phone {margin-top:8px;border-top:var(--hair)}
+.timer-phone .caption {font-size:.82rem}
+@media(hover:hover){.timer-card .timer-name:hover {color:var(--tomato-ink)}}
+@media(max-width:355px){
+  .timer-card {padding-inline:12px}
+  .timer-buttons .button {padding-inline:12px}
+}
 #stepTimers{margin-bottom:10px}
 #stepTimers button{min-height:44px;padding:10px 14px;color:var(--pine);font-size:.89rem}
 @media(max-width:480px){#cookTabs{width:100%}#cookTabs button{padding-inline:9px}.cook-top .text-action{font-size:.865rem}.cook-top .actions{gap:14px}.cook-foot .button,#focusStep .button{padding-inline:15px}}

@@ -21,7 +21,7 @@ from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
 from app.core.recipe_choices import is_pdf_recipe, is_saved_recipe
 
-VERSION = '2.7.0'
+VERSION = '2.7.1'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 
@@ -500,6 +500,7 @@ def settings_page():
         assistant_config={key: agent.model_manager.load_config().get(key, 'auto')
                           for key in ('core_model', 'sous_chef_model', 'librarian_model')},
         assistant_current=agent.model_manager.choose(),
+        assistant_current_chat=agent.model_manager.choose_chat(),
         pdf_library_path=agent.cookbook_manager.library_path,
         state_folder_path=agent.user_state_dir,
         env_file_path=os.path.join(base_dir, '.env'),
@@ -1081,17 +1082,13 @@ def grocery_plan_page():
 def cooking():
     agent = get_agent()
     today = kitchen_today()
-    meals = agent.calendar_manager.get_upcoming_meals(today, days_ahead=14)
+    meals = agent.calendar_manager.get_upcoming_meals(today, days_ahead=None)
     active = [meal for meal in meals if not meal['completed'] and not meal['meal'].get('history_only')]
     checked = set(get_progress('checked_cooking_steps'))
     for meal in active:
         meal['steps_done'] = sum(meal_item_key(meal, i, 'instructions') in checked
                                  for i in range(len(meal['instructions'] or [])))
-    # Keep in-progress meals handy even when other entries come first in the plan.
-    active.sort(key=lambda meal: not meal['steps_done'])
-    return render_template('cooking.html', planned=active[:3], today=today,
-                           tomorrow=today + timedelta(days=1),
-                           recipes=agent.cookbook_manager.load_recipes())
+    return render_template('cooking.html', planned=active, today=today, tomorrow=today + timedelta(days=1))
 
 
 @app.route('/plan/cook')
@@ -1917,7 +1914,7 @@ def refresh_models_endpoint():
     agent = get_agent()
     data = request.get_json(silent=True) or {}
     res = agent.model_manager.discover_and_refresh_models(automatic=data.get('automatic') is True)
-    return jsonify(status='ok', models=engine_options(agent.model_manager), **res)
+    return jsonify(status='ok', models=engine_options(agent.model_manager, for_chat=True), **res)
 
 @app.route('/settings/core_model', methods=['POST'])
 @login_required

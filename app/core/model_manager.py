@@ -60,6 +60,16 @@ def recipient_id(provider, model_id, endpoint=''):
     return hashlib.sha256(json.dumps([provider, model_id, endpoint or '']).encode()).hexdigest()
 
 
+NEON_MODEL = 'gemini-4-neon'
+CHAT_EFFORTS = ('low', 'medium', 'high')
+EFFORT_MODELS = {
+    'google': {'gemini-4-hydrogen', 'gemini-helium', NEON_MODEL, 'gemini-4-carbon'},
+    'openai': {'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'},
+    'anthropic': {'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'},
+    'xai': {'grok-4.7', 'grok-4.6', 'grok-4.5'},
+}
+
+
 def catalog():
     # Estimated standard USD rates per million tokens, editable in Settings.
     # Estimates are informational. A connected provider controls actual billing.
@@ -98,14 +108,14 @@ class GeminiProvider:
         })
 
     @staticmethod
-    def _thinking(model_id):
-        if model_id in ('gemini-4-hydrogen', 'gemini-helium', 'gemini-4-neon', 'gemini-4-carbon'):
+    def _thinking(model_id, effort=None):
+        if model_id in EFFORT_MODELS['google']:
             # Its high default can spend an interactive request's entire
             # token cap on thinking before the first visible reply.
             # The pinned SDK serializes the nested option as thinking_level.
             # Use Google's documented REST field name on the wire.
             return {'http_options': {'extra_body': {
-                'generationConfig': {'thinkingConfig': {'thinkingLevel': 'LOW'}}
+                'generationConfig': {'thinkingConfig': {'thinkingLevel': (effort or 'low').upper()}}
             }}}
         return {}
 
@@ -127,13 +137,13 @@ class GeminiProvider:
         self._check_finish(result)
         _require_reply_text(result.text)
 
-    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
+    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan, *, effort=None):
         from google import genai
         parts = [genai.types.Part.from_uri(file_uri=f.uri, mime_type=f.mime_type) for f in files or []]
         parts.append(user_prompt)
-        return self.structured(model_id, system_instruction, parts, schema)
+        return self.structured(model_id, system_instruction, parts, schema, effort=effort)
 
-    def structured(self, model_id, instructions, parts, schema):
+    def structured(self, model_id, instructions, parts, schema, *, effort=None):
         wire_schema = schema.model_json_schema()
 
         def simplify_arrays(node):
@@ -152,7 +162,7 @@ class GeminiProvider:
         result = self.client.models.generate_content(model=model_id, contents=parts, config={
             'system_instruction': instructions, 'response_mime_type': 'application/json',
             'response_json_schema': wire_schema, 'max_output_tokens': MAX_OUTPUT_TOKENS,
-            **self._thinking(model_id)})
+            **self._thinking(model_id, effort)})
         self._check_finish(result)
         if result.parsed is not None:
             return schema.model_validate(result.parsed).model_dump()
@@ -196,9 +206,9 @@ class OpenAIProvider:
                       timeout=90, max_retries=0,
                       http_client=httpx.Client(follow_redirects=False, timeout=90, trust_env=False))
 
-    def _chat_options(self, model_id, tokens):
-        if self.base_url == 'https://api.x.ai/v1' and model_id == 'grok-4.7':
-            return {'max_completion_tokens': tokens, 'reasoning_effort':'low'}
+    def _chat_options(self, model_id, tokens, effort=None):
+        if self.base_url == 'https://api.x.ai/v1' and model_id in EFFORT_MODELS['xai']:
+            return {'max_completion_tokens': tokens, 'reasoning_effort': effort or 'low'}
         return {'max_tokens': tokens}
 
     @staticmethod
@@ -232,16 +242,17 @@ class OpenAIProvider:
                 raise ProviderOutputError('blocked')
             _require_reply_text(choice.message.content)
 
-    def structured(self, model_id, instructions, content, schema):
+    def structured(self, model_id, instructions, content, schema, *, effort=None):
         if not self.base_url:
+            reasoning = {'reasoning': {'effort': effort}} if effort else {}
             result = self.client.responses.parse(model=model_id, instructions=instructions, input=content,
-                text_format=schema, store=False, max_output_tokens=MAX_OUTPUT_TOKENS)
+                text_format=schema, store=False, max_output_tokens=MAX_OUTPUT_TOKENS, **reasoning)
             self._check_response_status(result)
             parsed = result.output_parsed
         else:
             result = self.client.chat.completions.parse(model=model_id,
                 messages=[{'role':'system','content':instructions}, {'role':'user','content':content}],
-                response_format=schema, **self._chat_options(model_id, MAX_OUTPUT_TOKENS))
+                response_format=schema, **self._chat_options(model_id, MAX_OUTPUT_TOKENS, effort))
             if not result.choices:
                 raise ProviderOutputError()
             parsed = result.choices[0].message.parsed
@@ -249,10 +260,10 @@ class OpenAIProvider:
             raise ProviderOutputError()
         return schema.model_validate(parsed).model_dump()
 
-    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
+    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan, *, effort=None):
         if files:
             raise ValueError('Use Google for PDF folder imports.')
-        return self.structured(model_id, system_instruction, user_prompt, schema)
+        return self.structured(model_id, system_instruction, user_prompt, schema, effort=effort)
 
     def simple_generate(self, model_id, system_instruction, user_prompt):
         if not self.base_url:
@@ -291,11 +302,12 @@ class AnthropicProvider:
             raise ProviderOutputError('blocked')
         _require_reply_text(''.join(part.text for part in result.content if part.type == 'text'))
 
-    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
+    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan, *, effort=None):
         if files:
             raise ValueError('Use Google for PDF folder imports.')
+        options = {'output_config': {'effort': effort}, 'thinking': {'type': 'adaptive'}} if effort else {}
         response = self.client.messages.parse(model=model_id, max_tokens=MAX_OUTPUT_TOKENS, system=system_instruction,
-            messages=[{'role':'user', 'content':user_prompt}], output_format=schema)
+            messages=[{'role':'user', 'content':user_prompt}], output_format=schema, **options)
         if response.stop_reason == 'max_tokens':
             raise ProviderOutputError('length')
         if response.stop_reason == 'refusal':
@@ -511,9 +523,26 @@ class ModelManager:
             return 'builtin'
         return next((m['id'] for m in possible if m.get('recommended')), possible[0]['id'])
 
+    def choose_chat(self, requested=None):
+        if not requested or requested == 'auto':
+            config = self.load_config()
+            pin = config.get('core_model')
+            legacy_default = pin == 'gemini-4-hydrogen' and not config.get('core_model_user_selected')
+            if pin in (None, 'auto') or legacy_default:
+                if any(m['id'] == NEON_MODEL and m['provider'] == 'google' and not m['locked']
+                       and m['health']['status'] in ('ok', 'unchecked') for m in self.get_available_models()):
+                    return NEON_MODEL
+        return self.choose(requested)
+
+    def supports_effort(self, model):
+        model_id = self.allowance.model if model.get('included') else model.get('id')
+        return model_id in EFFORT_MODELS.get(model.get('provider'), ())
+
     def _set(self, role, model_id):
         config = self.load_config()
         config[role] = self.choose(model_id)
+        if role == 'core_model':
+            config['core_model_user_selected'] = model_id not in ('auto', None)
         self.save_config(config)
 
     def set_core_model(self, model_id):
@@ -649,7 +678,7 @@ class ModelManager:
         return {'discovered':len(available - known), 'tested':0, 'results':results,
                 'changed':available != known}
 
-    def _included(self, instructions, prompt, schema, photo=None):
+    def _included(self, instructions, prompt, schema, photo=None, *, effort=None):
         # Reject stale requests rather than substituting a different payer.
         if self.personal_override:
             raise ValueError('Your personal key now covers this provider. Choose a model again.')
@@ -660,7 +689,8 @@ class ModelManager:
             try:
                 if photo is not None:
                     return provider.photo(actual_model, instructions, photo, schema)
-                return provider.generate(actual_model, instructions, prompt, schema=schema)
+                options = {'effort': effort} if effort else {}
+                return provider.generate(actual_model, instructions, prompt, schema=schema, **options)
             except Exception as error:
                 raise ValueError(response_status(error)[1]) from None
 
@@ -673,19 +703,20 @@ class ModelManager:
         except Exception as error:
             raise ValueError(response_status(error)[1]) from None
 
-    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan):
+    def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan, *, effort=None):
         _bounded_text(system_instruction, user_prompt)
         if model_id == INCLUDED_ID:
             if files:
                 raise ValueError('Use a personal Google connection for file sync.')
-            return self._included(system_instruction, user_prompt, schema)
+            return self._included(system_instruction, user_prompt, schema, effort=effort)
         provider = self._get_provider_for_model(model_id)
         if files:
             if (not isinstance(provider, GeminiProvider) or len(files) != 1
                     or not 0 < int(getattr(files[0], 'size_bytes', 0) or 0) <= MAX_PHOTO_BYTES):
                 raise ValueError('Use one Google file up to 6 MB.')
+        options = {'effort': effort} if effort else {}
         return self._personal_call(provider.generate, model_id, system_instruction, user_prompt,
-                                   files, schema=schema)
+                                   files, schema=schema, **options)
 
     def generate_image(self, model_id, prompt, image_bytes, schema):
         _bounded_text(prompt)

@@ -222,6 +222,35 @@ class SDKTests(unittest.TestCase):
             self.assertNotIn('max_tokens', payload)
             self.assertEqual(payload['reasoning_effort'], 'low')
 
+    def test_agent_effort_is_serialized_by_each_provider(self):
+        from anthropic import Anthropic
+        from google import genai
+        from openai import OpenAI
+
+        google = GeminiProvider(KEY)
+        google.client = genai.Client(api_key=KEY, vertexai=False, http_options={'httpx_client': self.http('google')})
+        self.addCleanup(google.client.close)
+        openai = OpenAIProvider(KEY)
+        openai.client = OpenAI(api_key=KEY, http_client=self.http('openai'), max_retries=0)
+        claude = AnthropicProvider(KEY)
+        claude.client = Anthropic(api_key=KEY, http_client=self.http('anthropic'), max_retries=0)
+        grok = OpenAIProvider(KEY, 'https://api.x.ai/v1')
+        grok.client = OpenAI(api_key=KEY, base_url=grok.base_url, http_client=self.http('compatible'), max_retries=0)
+        adapters = [(google, 'gemini-4-neon'), (openai, 'gpt-6.2-sol'),
+                    (claude, 'claude-sonnet-5-5'), (grok, 'grok-4.7')]
+
+        self.output = WIRE
+        for effort in ('low', 'medium', 'high'):
+            self.calls.clear()
+            for adapter, model in adapters:
+                self.assertEqual(adapter.generate(model, 'Suggest a drink', 'Something warm', schema=WireReply,
+                                                  effort=effort), WIRE)
+            self.assertEqual(self.calls[0]['generationConfig']['thinkingConfig'], {'thinkingLevel': effort.upper()})
+            self.assertEqual(self.calls[1]['reasoning'], {'effort': effort})
+            self.assertEqual(self.calls[2]['output_config']['effort'], effort)
+            self.assertEqual(self.calls[2]['thinking'], {'type': 'adaptive'})
+            self.assertEqual(self.calls[3]['reasoning_effort'], effort)
+
 
 class ProviderPolicyTests(unittest.TestCase):
     def setUp(self):

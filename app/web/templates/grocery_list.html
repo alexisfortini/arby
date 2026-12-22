@@ -8,7 +8,7 @@
     <button type="button" class="round outline-btn" aria-label="Shopping options" data-open="listOptions">{{ icon('ellipsis') }}</button>
   {% endcall %}
   <form class="quick-line" id="addGrocery">
-    <textarea name="items" id="shoppingInput" aria-label="Add shopping items" rows="1" required autocomplete="off" placeholder="Milk, berries, coffee…" enterkeyhint="done" maxlength="40000"></textarea>
+    <textarea name="items" id="shoppingInput" aria-label="Shopping list items" rows="1" required autocomplete="off" enterkeyhint="done" maxlength="40000"></textarea>
     {{ field_mic('shoppingInput','Dictate shopping items') }}
     <button type="submit" class="round primary" aria-label="Add to list">{{ icon('plus') }}</button>
   </form>

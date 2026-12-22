@@ -121,6 +121,9 @@
         {% for m in connected %}<option value="{{ m.id }}" {% if assistant_config.core_model == m.id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
       </select></label>
       <p class="caption">Now using {{ chosen }}</p>
+      {% if assistant_current_chat != assistant_current %}
+      <p class="caption">New Agent chats start with {{ (connected|selectattr('id','equalto',assistant_current_chat)|map(attribute='name')|first)|default('Built-in') }}.</p>
+      {% endif %}
       <details class="fold">
         <summary>Advanced choices {{ icon('chevron-down') }}</summary>
         <div class="form-stack">

@@ -13,6 +13,7 @@ from flask_login import current_user, login_required
 from app.core.capture import pantry_items, pantry_item
 from app.core.cookbook_manager import Recipe
 from app.core.inspiration import starter
+from app.core.model_manager import CHAT_EFFORTS, NEON_MODEL
 from app.core.quick_suggestions import QUICK_PROMPTS, ranked_prompts
 from app.core.storage import read_json, write_json
 
@@ -32,9 +33,28 @@ def digest(item):
     return hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
 
 
-def engine_options(manager):
-    return [{key: m.get(key) for key in ('name', 'provider', 'id', 'recipient', 'included', 'is_custom')}
-            for m in manager.get_available_models() if not m['locked']]
+CHAT_MODELS = {
+    'google': (NEON_MODEL, 'gemini-4-hydrogen'),
+    'openai': ('gpt-6-luna', 'gpt-6.2-sol'),
+    'anthropic': ('claude-sonnet-5-5',),
+    'xai': ('grok-4.7',),
+}
+
+
+def engine_options(manager, *, for_chat=False):
+    connected = [m for m in manager.get_available_models() if not m['locked']]
+    options = [{key: m.get(key) for key in ('name', 'provider', 'id', 'recipient', 'included', 'is_custom')}
+               for m in connected]
+    if for_chat:
+        curated = {m['id'] for m in connected if m.get('included')}
+        for provider, preferred in CHAT_MODELS.items():
+            ready = [m['id'] for m in connected if m['provider'] == provider and not m.get('included')
+                     and m['health']['status'] in ('ok', 'unchecked')]
+            curated.update([mid for mid in preferred if mid in ready] or ready[:1])
+        for model, option in zip(connected, options):
+            option['curated'] = model['id'] in curated
+            option['effort'] = manager.supports_effort(model)
+    return options
 
 
 # Short greetings from the original Arby kitchen, plus a chef's sign-off.
@@ -59,8 +79,8 @@ def home(agent=None):
     models, engine, next_meal, has_pantry = [], 'builtin', None, False
     prompts, personal_count = QUICK_PROMPTS, 0
     if agent:
-        models = engine_options(agent.model_manager)
-        engine = agent.model_manager.choose()
+        models = engine_options(agent.model_manager, for_chat=True)
+        engine = agent.model_manager.choose_chat()
         upcoming = agent.calendar_manager.get_upcoming_meals(current_day, days_ahead=1)
         next_meal = next((meal for meal in upcoming if not meal['completed']), None)
         prefs = read_json(agent.pref_file, {})
@@ -68,7 +88,7 @@ def home(agent=None):
         context = prefs.get('data_context', {})
         if context.get('use_inventory', True):
             has_pantry = any(row.get('quantity', 1) for row in agent.inventory_manager.load_inventory())
-    return render_template('chat.html', models=models, default_model=engine, has_pantry=has_pantry,
+    return render_template('chat.html', models=models, default_model=engine, efforts=CHAT_EFFORTS, has_pantry=has_pantry,
                            greetings=CHEF_GREETINGS, quick_prompts=prompts, quick_personal_count=personal_count,
                            next_meal=next_meal, today_iso=current_day.isoformat())
 
@@ -503,6 +523,8 @@ def register_kitchen(app, get_agent):
                 config.pop(key, None)
             else:
                 config[key] = value
+            if key == 'core_model':
+                config['core_model_user_selected'] = value != 'auto'
         manager.save_config(config)
         return jsonify(status='ok')
 

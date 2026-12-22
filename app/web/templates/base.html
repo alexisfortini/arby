@@ -4,7 +4,7 @@
 {% set public_home = false %}
 {% set show_nav = (current_user.is_authenticated or public_home) and not path.startswith('/admin') and path not in ('/login','/register','/forgot-password','/reset-password') %}
 {% set tabs = [
-  ('/', 'Ask Arby', 'message-circle', workspace or path == '/ideas'),
+  ('/', 'Agent', 'message-circle', workspace or path == '/ideas'),
   ('/calendar', 'Plan', 'calendar-days', path.startswith('/calendar') or path in ('/plan/view','/history')),
   ('/library', 'Recipes', 'book-open', path.startswith(('/library','/inspiration')) and not path.startswith('/library/cook/')),
   ('/plan/grocery', 'Shopping', 'shopping-basket', path in ('/plan/grocery', '/pantry')),
@@ -34,7 +34,10 @@
   <script src="/static/security.js?v={{ asset_version }}" defer></script>
   <script src="/static/vendor/icons.js?v={{ asset_version }}" defer></script>
   <script src="/static/ios-ui.js?v={{ asset_version }}" defer></script>
-  {% if show_nav and current_user.is_authenticated %}<script src="/static/timer.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% if show_nav and current_user.is_authenticated %}
+    <script src="/static/timer.js?v={{ asset_version }}" defer></script>
+    <script src="/static/cook-timers.js?v={{ asset_version }}" defer></script>
+  {% endif %}
   {% block head %}{% endblock %}
 </head>
 <body data-scope="{{ phone_scope }}" data-page="{{ request.endpoint }}" data-account="{{ current_user.id if current_user.is_authenticated else '' }}" data-kitchen="{{ active_kitchen.id if active_kitchen else '' }}" data-role="{{ kitchen_role|default('') }}" class="arby-app{% if show_nav %} has-nav{% endif %}{% if public_home %} public-home{% endif %}{% if workspace %} ask-page{% endif %}{% if trial_mode %} guest-mode{% endif %}">
@@ -104,8 +107,8 @@
   {% if show_nav %}
   <nav class="ios-tab-bar" aria-label="Main navigation">
     {% for href, label, symbol, current in tabs %}
-    <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}{% if href == '/' %} aria-label="{{ label }}"{% endif %}>
-      <span class="nav-symbol">{{ icon(symbol) }}</span><span class="tab-label">{{ 'Ask' if href == '/' else label }}</span>
+    <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
+      <span class="nav-symbol">{{ icon(symbol) }}</span><span class="tab-label">{{ label }}</span>
     </a>
     {% endfor %}
   </nav>
@@ -151,6 +154,12 @@
       {{ setting('/settings', 'Settings', 'settings-2') }}
       {{ setting('/settings/pro','Arby Pro','sparkles') }}
       {{ setting('/pantry', 'Pantry', 'carrot') }}
+      {% if current_user.is_authenticated %}
+      <a href="/plan/cook?now=1" class="menu-item" id="resumeInstant" hidden>
+        {{ icon('cooking-pot') }}<span>Resume cooking<small></small></span>{{ icon('chevron-right') }}
+      </a>
+      <button class="menu-item" type="button" data-open="timerSheet" aria-haspopup="dialog" aria-controls="timerSheet">{{ icon('timer') }}<span>Kitchen timers</span>{{ icon('chevron-right') }}</button>
+      {% endif %}
       {{ setting('/history', 'Cooking history', 'history') }}
       {% if current_user.is_authenticated and not trial_mode %}{{ setting('/household', 'Shared kitchens', 'users') }}{% endif %}
       <button class="menu-item" type="button" data-phone="inbox" hidden>{{ icon('file-input') }}<span>Shared with Arby</span>{{ icon('chevron-right') }}</button>
@@ -161,6 +170,7 @@
     </div>
     {% if current_user.is_authenticated or public_home %}<form method="post" action="/logout" {% if trial_mode or public_home %}data-confirm="End this guest session? Your temporary kitchen will be deleted."{% endif %}><button class="menu-item danger">{{ icon('log-out') }}{{ 'End guest session' if trial_mode or public_home else 'Sign out' }}</button></form>{% endif %}
   {% endcall %}
+  {% if current_user.is_authenticated %}{% include 'timer_sheet.html' %}{% endif %}
   {% call sheet('quickMenu', 'Add anything') %}
     <div class="ios-grouped-list">
       {% if workspace %}

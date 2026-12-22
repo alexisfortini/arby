@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup
 
 from app.core import credentials
 from app.core.allowance import INCLUDED_ID, PersonalLimits
-from app.core.model_manager import ModelManager, OpenAIProvider
+from app.core.model_manager import GeminiProvider, ModelManager, OpenAIProvider
 
 if __package__:
     from .rb_database import KitchenTestCase
@@ -34,6 +34,40 @@ class PersonalControlTests(KitchenTestCase):
             self.assertNotIn(key.encode(), r.data)
         self.assertEqual(self.post('/settings', form={'openai_key': 'sk-example'}).status_code, 400)
         self.assertIn(b'Add API key', self.get('/settings?tab=connections').data)
+
+    def test_agent_defaults_to_neon_at_medium_and_honors_a_new_pin(self):
+        key = 'AIza-local-fixture'
+        response = self.post('/settings', form={'permission':'google', 'gemini_key':key})
+        self.assertEqual(response.status_code, 302)
+        self.assert_agent_models('gemini-4-neon')
+        manager = ModelManager(user_id=self.uid, base_dir=str(self.home), user_keys={'google':key})
+        manager.save_config({'core_model':'gemini-4-hydrogen'})
+        selected = self.assert_agent_models('gemini-4-neon')
+        context = {'providerOptIn': True, 'expectedRecipient': selected['data-recipient']}
+        with patch.object(GeminiProvider, 'generate', return_value={'reply':'Try mint tea.', 'actions':[]}) as send:
+            for effort in (None, 'low', 'high'):
+                reply = self.api('/api/conversations/new/messages', {
+                    'message':'Tell me a joke about mint.',
+                    'model_id':'gemini-4-neon', 'context':{**context, 'effort':effort},
+                })
+                self.assertEqual(send.call_args.kwargs['effort'], effort or 'medium')
+                self.assertEqual(reply['messages'][-1]['effort'], effort or 'medium')
+            self.assertEqual(self.post('/api/conversations/new/messages', {
+                'message':'Another joke', 'model_id':'gemini-4-neon', 'context':{**context, 'effort':['high']},
+            }).status_code, 400)
+            self.assertEqual(send.call_count, 3)
+        self.api('/settings/assistant', {'core_model':'gemini-4-hydrogen'})
+        self.assert_agent_models('gemini-4-hydrogen')
+
+    def assert_agent_models(self, default):
+        page = BeautifulSoup(self.get('/chat?new=1').data, 'html.parser')
+        menu = page.select_one('#chatModel')
+        self.assertEqual({o['value'] for o in menu.select('option:not([hidden])')},
+                         {'builtin', 'gemini-4-neon', 'gemini-4-hydrogen'})
+        self.assertEqual(page.select_one('#chatEffort option[selected]')['value'], 'medium')
+        selected = menu.select_one('option[selected]')
+        self.assertEqual(selected['value'], default)
+        return selected
 
     def test_personal_connection_uses_every_model_once_and_protects_shared_credits(self):
         with patch.dict(os.environ, ARBY_INCLUDED_PROVIDER='openai', ARBY_AI_FREE_KITCHENS=self.uid,
