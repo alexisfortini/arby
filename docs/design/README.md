@@ -1,0 +1,73 @@
+# Arby design brief
+
+[Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
+
+**The product direction is approved. The visual choice is open.** Review the concepts before changing the app. Download `index.html` and open it in a browser. It works offline. Switch between Home, Conversation and Cooking, then compare light and dark appearances. Select a phone to enlarge it. Use the heart to choose a favorite for each screen, then **Copy picks** to share your choices. Picks stay in that browser when local storage is available.
+
+![Three Arby Home concepts with hand-drawn orange, pear and strawberry illustrations](home.png)
+
+These are static iPhone mockups inside an interactive review tool. They use Arby’s original wordmark, produce illustrations and Jacques Pépin greeting. All three follow the same sample request for dinner for two in 20 minutes, using recipes from [Arby’s starter collection](../../app/core/inspiration.py). The cooking view shows a 10-minute sauce timer with 6:42 remaining.
+
+| Direction | What to look for |
+| --- | --- |
+| **Zest** · Quiet iOS | Can you spot the next action immediately and still recognize Arby? |
+| **Edition** · Personal cookbook | Does the illustrated recommendation help you choose? Is its source easy to find? |
+| **Ember** · Immersive color | Does the warmth hold up in dark mode? Can you read the step from across the counter? |
+
+The design recommendation is Zest for navigation and chat, Edition’s title typography for the cookbook and Ember’s countdown for a timed step. Record the chosen foundation and any exceptions in the [decision log](../../TODO.md#design-decision). Use one set of navigation, control and accessibility conventions throughout the app.
+
+## The experience to aim for
+
+Open Arby with an empty pantry, ask for dinner in 20 minutes and compare three choices. Cook one immediately or put it on any day. Adjust servings by hand or by voice. Check the shopping list during a simmer, then return to the exact step with the timer running. A single drink or snack should be just as easy.
+
+### Home
+
+Keep the orange gradient wordmark, rotating hand-drawn produce, chef quote and composer underneath. Let the illustration lead. Give the quote a lighter weight, balanced lines and a quiet credit. Try a faint orange glow near the bottom. Leave enough room for a long quote and larger text on a compact phone.
+
+Use a single header with history at the left, the wordmark centered and the account at the right. In a thread, put New chat on the right and keep account access in the sidebar. Keep titles in history and the wordmark out of replies.
+
+Replace the suggestion pills with two or three left-aligned text rows and small icons. A shared ingredient, a favorite or the time of day can suggest a useful starting point. For example, offer a familiar smoothie in the morning, help use fresh basil at dinner, or finish the shopping list on a planning day. Only mention kitchen details the person has chosen to share. Cache suggestions during ordinary conversations and offer local ideas for a first visit. Rotate on New chat. Tapping a suggestion prepares an editable message and preserves existing text.
+
+### Conversation
+
+Keep the input in place on focus. Follow the keyboard, grow with the text and offer full-screen editing for a long paste. Use removable attachment previews, an inline voice waveform, Send while typing and Stop while waiting. Keep the model name short. Open the full choice, provider and effort together. Keep Preferences close to the composer and kitchen sources inside Preferences.
+
+When someone asks for ideas, lead with one reason to choose a dish. Show comparable rows with name, duration, source and **Cook**. Open a preview for ingredients, servings and scheduling. Prefer real saved recipes. Honor a request limited to the cookbook. For a general search with no match, let the chosen provider offer clearly identified new ideas.
+
+For a plan, show a compact schedule with **Add to plan** and **Edit**. Keep selection, timing, bulk changes and advanced controls inside Edit. Revise the same draft in place, preserving manual edits and excluded items. After approval show the result and Undo. Suggested buttons can open relevant app screens or prepare follow-ups. Changes to the kitchen need review.
+
+### Cooking
+
+Keep unfinished items for today first, then upcoming dates. Give a ready-to-eat snack a checkmark, a guided recipe **Cook**, and work in progress **Resume**. In the full-screen view, put the current instruction and relevant quantities together, with tappable durations, large Back and Next targets, hands-free controls, and a way to keep the screen awake.
+
+Extend the existing countdown into a mini-player above the tabs. Show the dish, step and remaining time, for example **Rigatoni · Step 2 of 5 · 06:42**. One tap returns to that step, even with multiple timers or a paused session. A cook can start directly from Recipes and choose when to log the meal.
+
+## The rest of the kitchen
+
+| Area | Design direction |
+| --- | --- |
+| Navigation | Five labeled destinations, **Agent · Plan · Recipes · Shop · Cook**. Float the tabs at the bottom on iPhone and keep them at the top on desktop. Preserve each destination’s scroll position, filters and draft. The beta currently calls the last two Shopping and Cooking. |
+| Sidebar | A button or swipe opens full-height search, New chat, recent and pinned conversations, Pantry, cooking history, shared kitchens and Settings. Group account and preference controls into familiar settings lists. |
+| Recipes | Personal cookbook with favorites, collections, recent imports and recent meals. Search by ingredient, cuisine, time or plain language. Use verified photos, original sources and legible titles when a photo is missing. |
+| Plan | Swipe between dates or use visible controls. A timeline accepts any quantity of meals, drinks and snacks, including simultaneous entries and items without a time. |
+| Shop and Pantry | Fast list entry, grouped groceries and immediate checkmarks with Undo. Offer pantry quantities and an easy “on hand” option. Let the cook skip inventory entirely. |
+
+## Starting visual specifications
+
+| Element | Starting point |
+| --- | --- |
+| Surfaces | Warm off-white `#FAF9F7` and charcoal `#111110`. Keep reading surfaces solid. Reserve translucency for navigation, the composer, menus and active timers. |
+| Accent | Orange `#FF7842` and dark-mode `#FF9868` for illustration, selection and primary actions. Use contrast-tested variants for small text and button labels. |
+| Type | System typography, 17 pt body and 15 pt secondary text at default size. Allow Dynamic Type. Reserve editorial serif for cookbook content and recipe titles. |
+| Geometry | 20 pt phone margins, 44 × 44 pt minimum touch targets and 14, 22 or 28 pt radii. Use consistent lightweight symbols and subtle shadows on floating controls. |
+| Feedback | Interruptible transitions, gentle completion haptics, bottom sheets that track the finger and quick, reversible edits. Provide visible alternatives to swipes and long presses. Keep empty states short. |
+
+## Delivery
+
+Start from the [web workspace](../../DEVELOPMENT.md#find-your-way-around) and the existing [SwiftUI and WebKit app](../../ios/README.md#code-map). Test each phase with fictional data on a phone and desktop. Introduce native navigation, sheets, keyboard handling and cooking controls incrementally, sharing a single source of truth for the active chat, step and timer. The [checklist](../../TODO.md) tracks device reviews and TestFlight separately from the visual decision.
+
+### Suggested Codex workflow
+
+Use **GPT-6.3 Astra · Medium** for translating the chosen mockups into the first working screens and for the visual review of each phase. Use **GPT-6.2 Sol · Medium** to repeat approved patterns across screens, add regression checks and fix focused issues. When a problem spans several systems, such as restoring a live cooking session across a native app interruption, try **Astra · High**. These are development recommendations. The in-app model picker is a separate user preference. [OpenAI model selection](https://developers.openai.com/api/docs/guides/model-selection)
+
+For each phase, give the coding model the approved reference, a short list of interactions to preserve and a realistic test case. Compare the implementation to the reference at the same viewport and text size, check both themes, then record the outcome before expanding the pattern. Review the working Home screen with the keyboard open and closed before applying the design elsewhere.

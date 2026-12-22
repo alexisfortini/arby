@@ -19,15 +19,15 @@
 
 ## 👋 Start here
 
-Open the [beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/) and create a test account. Try **“What can I make with rice, mushrooms and ginger?”** or paste a recipe into Ask. You can start with an empty pantry and no API key.
+Open the [beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/) and create a test account. Try **“What can I make with rice, mushrooms and ginger?”** or paste a recipe into Agent. You can start with an empty pantry and no API key.
 
 | Tab | What to try |
 | --- | --- |
-| 💬 Ask | Type, paste, or tap the waveform to talk. Recent chats pick up where you left off for six hours. Open History to start fresh with a [kitchen illustration](docs/screens/produce.png) and new ideas. |
+| 💬 Agent | Type, paste, or tap the waveform to talk. Recent chats pick up where you left off for six hours. Open History to start fresh with a [kitchen illustration](docs/screens/produce.png) and new ideas. |
 | 📅 Plan | Put two drinks at the same time, move one, then undo. |
 | 📖 [Recipes](docs/screens/recipes.webp) | Import a cookbook PDF, choose recipes to keep and cook from their original steps. |
 | 🛒 Shopping | Build a list from the plan, check off items and open Pantry. |
-| 🍳 Cooking | Jump into a planned meal or saved recipe, follow each step and set timers. |
+| 🍳 Cooking | Start or resume an unfinished meal from today’s plan, see what’s coming up and set timers. You can also cook directly from Recipes. |
 
 ## 🚀 Run locally
 
@@ -54,5 +54,7 @@ Tap your profile → **Settings → Connections** to add your own key. One key c
 Providers may charge for tests and chat. Set a provider budget and review [Arby’s request limits](docs/API_KEYS.md#connect-and-test) first. Keep keys and private recipes out of commits, issues and screenshots.
 
 ## 🧑‍💻 Build with us
+
+Explore the [design brief and three iPhone concepts](docs/design/README.md) and follow the [redesign checklist](TODO.md).
 
 Start with the [developer guide](DEVELOPMENT.md) for the code map, test commands and how to open a pull request. The [iPhone guide](ios/README.md) covers Xcode, the Share extension and device checks. The web app uses Flask, Jinja and JavaScript. Local development uses SQLite.
