@@ -1,0 +1,6 @@
+// Copy to TestFlight.local.xcconfig after Apple activates the team.
+DEVELOPMENT_TEAM = YOURTEAMID
+// Set this only if you registered a different beta identifier with Apple.
+// RB_BUNDLE_ID = com.yourcompany.arby.beta
+// Set the next unused number for subsequent uploads of the same version.
+// RB_TESTFLIGHT_BUILD_NUMBER = 2
