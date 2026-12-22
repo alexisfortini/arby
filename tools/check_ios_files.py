@@ -42,9 +42,18 @@ for ref in xml.iter('BuildableReference'):
     assert re.fullmatch('[A-F0-9]{24}', identifier) and identifier in pbx
 assert xml.find('ArchiveAction').get('buildConfiguration') == 'Release'
 assert xml.find('LaunchAction/StoreKitConfigurationFileReference').get('identifier').endswith('/RBTest.storekit')
+testflight = ElementTree.parse(scheme.with_name('Arby TestFlight.xcscheme'))
+assert testflight.find('ArchiveAction').get('buildConfiguration') == 'TestFlight'
+assert testflight.find('LaunchAction').get('buildConfiguration') == 'TestFlight'
+assert testflight.find('LaunchAction/StoreKitConfigurationFileReference') is None
+assert pbx.count('name = TestFlight;') == 4
+config = (root / 'Config' / 'TestFlight.xcconfig').read_text(encoding='utf-8')
+assert 'RB_BUNDLE_ID = com.alexisfortini.arby.beta' in config
+assert 'RB_HOST = rb2-preview---arby-7om57xrfla-uc.a.run.app' in config
+assert 'Release.local.xcconfig' not in config and 'DEBUG' not in config
 products = json.loads((root / 'RBTest.storekit').read_text(encoding='utf-8'))['subscriptionGroups']
 assert len(products) == 1
 assert {s['productID']: s['displayPrice'] for s in products[0]['subscriptions']} == {
     'rb.plus.monthly': '4.99', 'rb.plus.personal': '2.99', 'rb.plus.annual': '49.99'}
 assert 'DEBUG' not in (root / 'Config' / 'Release.xcconfig').read_text(encoding='utf-8')
-print('Bundle metadata, test products, shared scheme, app group, privacy manifests and opaque icon checked.')
+print('Bundle metadata, test products, shared schemes, app group, privacy manifests and opaque icon checked.')

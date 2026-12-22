@@ -1,0 +1,36 @@
+name: iPhone builds
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - "tools/check_ios_files.py"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: TestFlight archive and simulator tests
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Check bundle metadata
+        run: python3 tools/check_ios_files.py
+      - name: Build and inspect unsigned TestFlight archive
+        run: |
+          xcodebuild -quiet -project ios/RBKitchen.xcodeproj -scheme "Arby TestFlight" \
+            -destination "generic/platform=iOS" -archivePath ios/build/ArbyBeta.xcarchive \
+            CODE_SIGNING_ALLOWED=NO archive
+          python3 ios/check_testflight_archive.py ios/build/ArbyBeta.xcarchive
+      - name: Run iPhone simulator tests
+        run: python3 ios/preview.py test

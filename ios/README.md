@@ -2,25 +2,38 @@
 
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 
-**Build status** · Prepared and statically checked on Windows. A Mac build, signing, a device pass and Apple review are still outstanding. The default Debug scheme talks to the isolated online beta. Its accounts are separate from the existing release. The beta requires an account. Use fictional information and a separate test password. The project keeps internal `RB` identifiers for compatibility. Verify the public Arby name, icon and Share extension label on a real device.
+The [iPhone build workflow](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) checks an unsigned TestFlight archive and runs the simulator tests on macOS. The default Debug scheme and the **Arby TestFlight** scheme connect to the [isolated web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/). Create a separate beta account with fictional kitchen data. Verify the Arby name, icon and Share extension on an iPhone before inviting testers.
 
 The first audience is a small group of adult household and friend testers in US English. The beta is free. Coordinate device signing with the project owner. Keep personal signing settings out of source control.
 
 ## First TestFlight build
 
-**December 21, 2026 · Setup target.** Start with the owner’s iPhone. The goal is a signed build installed through TestFlight that opens the isolated beta. Apple enrollment, signing and upload remain unverified.
+### Get ready while enrollment is pending
 
-### On the iPhone
+Install [Xcode](https://apps.apple.com/app/xcode/id497799835) on a Mac and open it once to install its iOS tools. Install [TestFlight](https://testflight.apple.com/) on the iPhone. The first upload uses the iOS SDK required by Apple. Arby’s deployment target is iOS 17. [Apple’s SDK requirements](https://developer.apple.com/support/upcoming-requirements/)
 
-1. Check the existing Apple developer team and its membership before [enrolling in the Apple Developer app](https://developer.apple.com/help/account/membership/enrolling-in-the-app/). Confirm the seller first. An individual’s legal name or the organization’s legal name appears on the App Store. [Apple lists membership at US$99 per year](https://developer.apple.com/programs/enroll/).
-2. Install [TestFlight](https://testflight.apple.com/). Confirm access to [App Store Connect](https://appstoreconnect.apple.com/) and have the Account Holder check pending agreements. Keep credentials and verification codes private.
+The shared **Arby TestFlight** scheme archives the optimized `TestFlight` configuration and opens the isolated beta. It uses build 1 by default. The following values are ready to use when the developer team is active and Apple confirms identifier and name availability.
 
-### On a Mac or hosted macOS builder
+| App Store Connect or Developer Portal field | Value |
+| --- | --- |
+| App record | Arby Beta, iOS, English (U.S.) |
+| App bundle ID | `com.alexisfortini.arby.beta` |
+| Share extension bundle ID | `com.alexisfortini.arby.beta.share` |
+| App Group for both targets | `group.com.alexisfortini.arby.beta` |
+| SKU | `arby-ios-beta` |
+| Beta description | Ask Arby what to cook, save recipes, plan meals, and build a shopping list for your kitchen. |
+| What to test | Sign in to a test kitchen, ask for dinner ideas, share a recipe from Safari, and try voice chat. Report anything unexpected through TestFlight. |
+| Privacy and support pages | [Privacy](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/privacy) · [Help & support](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/help) |
 
-1. **Set the beta destination.** Archive uses Release. Its default `kitchen.example` opens setup instructions. In a dedicated beta checkout, set `RB_HOST` to `rb2-preview---arby-7om57xrfla-uc.a.run.app` and `RB_BUNDLE_ID` to the beta app ID in `Config/Release.local.xcconfig`. Confirm the [isolated beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/) opens and the server’s `ARBY_PUBLIC_URL` matches that HTTPS origin. Keep this configuration separate from production.
-2. **Configure signing.** Follow the [device setup](#configure-an-owned-device-build) for the beta app, Share extension, shared App Group and Associated Domains. [Create the app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/) with the matching beta bundle ID. From Windows, a [hosted macOS runner](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications) is an option. Store signing credentials outside Git.
-3. **Build and upload.** Run [the simulator tests](#fast-mac-test), increment the build number for both targets, archive `RBKitchen` and verify the host and identifiers in the archive. Validate and [upload to App Store Connect](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/). Wait for processing and answer any [export compliance questions](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/).
-4. **Invite the owner.** In App Store Connect, open the app’s TestFlight tab, [create an internal group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/), add the build and invite the owner. An internal tester needs eligible App Store Connect access. A GitHub invitation grants no Apple access.
+### After Apple activates the team
+
+1. Sign in with the enrolled Apple Account in **Xcode → Settings → Accounts**. The Account Holder can check for agreements in [App Store Connect](https://appstoreconnect.apple.com/).
+2. Register the two beta identifiers, enable [App Groups](https://developer.apple.com/documentation/xcode/configuring-app-groups) for both, and enable Associated Domains for the app. Create the shared group and assign it to both identifiers. [Register an App ID](https://developer.apple.com/help/account/identifiers/register-an-app-id/)
+3. Copy `Config/TestFlight.local.xcconfig.example` to `Config/TestFlight.local.xcconfig`. Enter the active Team ID. Override `RB_BUNDLE_ID` if you registered a different beta ID. Xcode uses automatic signing for the two targets. Confirm the signing team and capabilities, then [create the iOS app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/) with the main app identifier.
+4. Select **Arby TestFlight** and the **Any iOS Device** destination, then choose **Product → Archive**. In Organizer, validate the archive and upload it to App Store Connect. Set `RB_TESTFLIGHT_BUILD_NUMBER` in the local xcconfig for subsequent uploads. Use the standard App Store Connect upload to keep external testing available. [Apple’s upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
+5. After the build finishes processing, complete any [export compliance questions](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/). Add the build in TestFlight to a group of [internal testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/) and install it on the owner’s phone.
+
+To inspect a local archive before upload, run `python3 ios/check_testflight_archive.py /path/to/Arby.xcarchive` from the repo root. Pass `--bundle-id` if you registered a different beta identity. The checker confirms the beta host, both bundles and build numbers, the app group name in their metadata, and privacy manifests. Organizer validates the signature and provisioning.
 
 ### On the installed build
 
@@ -48,10 +61,10 @@ Use Xcode’s Run command with the shared scheme to test simulated subscriptions
 
 1. Copy `Config/Owner.xcconfig.example` to `Config/Owner.xcconfig`. Enter the verified team ID and a unique reverse-DNS bundle ID. The sample identifiers in Debug and Release are placeholders. Keep signing certificates, .p8 files and server keys out of this project.
 2. In Certificates, Identifiers & Profiles register the main identifier and its `.share` extension identifier. Give both targets access to the same group named `group.<main bundle ID>`. Enable App Groups in each target. Both Info.plist files and entitlements read `RB_BUNDLE_ID`. See [App Groups](https://developer.apple.com/documentation/xcode/configuring-app-groups).
-3. For Beta devices, use distinct bundle IDs and groups from Release. Set `RB_BUNDLE_ID` in `Config/Debug.local.xcconfig` to the beta ID. Set `RB_HOST` there only if running against a different HTTPS beta hostname. Use a hostname without a path, scheme, port or query.
-4. For a TestFlight archive, follow the [beta destination setup](#first-testflight-build). For a public App Store release, set `RB_HOST` to the permanent production hostname in `Config/Release.local.xcconfig`. Never publish a placeholder or a tagged test host on the public App Store. Verify `Site.base` resolves and `Site.accepts` matches only your app origin.
-5. Enable Associated Domains on the main identifier. For native passkeys, set the **server** `ARBY_APPLE_APP_ID` to the matching application identifier, typically `TEAMID.bundle.id`. Check `https://<host>/.well-known/apple-app-site-association` directly. Expect JSON `webcredentials.apps` containing that identifier with no redirect. Match the server’s `ARBY_PUBLIC_URL` and entitlements. Reinstall and test on a device after Apple has fetched the file. See [associated domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains) and [passkeys](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys).
-6. Check the marketing version and increment the build number before each upload. Confirm app and extension versions agree. Review purpose strings and both privacy manifests against the actual archive. Use Organizer to validate a signed Release archive for Any iOS Device. Upload only when approved. See [Apple distribution](https://developer.apple.com/documentation/xcode/distribution).
+3. For Debug device testing, set the beta identifier in `Config/Debug.local.xcconfig`. For an archive built for beta distribution, select the [Arby TestFlight scheme](#first-testflight-build) and set its local signing team separately.
+4. For public App Store distribution, use the **RBKitchen** scheme and set `RB_HOST` to the permanent production hostname in `Config/Release.local.xcconfig`. Verify `Site.base` resolves and `Site.accepts` matches the production origin.
+5. For native passkeys, set the **server** `ARBY_APPLE_APP_ID` to the registered identifier Apple signs, typically `TEAMID.bundle.id`. Check `https://<host>/.well-known/apple-app-site-association` directly for JSON `webcredentials.apps` containing that identifier. Test password sign-in first. Reinstall and test passkeys on a device after Apple has fetched the file. [Associated domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains) · [Passkeys](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys)
+6. Review the app and extension versions, purpose strings, and privacy manifests against the archive. Use Organizer to validate the signed archive. [Apple distribution](https://developer.apple.com/documentation/xcode/distribution)
 
 ## What to check on hardware
 
