@@ -1,5 +1,4 @@
 {% extends 'base.html' %}
-{% block title %}Ask Arby · Your kitchen{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/chat.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
 <section id="chatWorkspace" data-pantry="{{ 1 if has_pantry else 0 }}" data-user="{{ current_user.id if current_user.is_authenticated else '' }}" data-default="{{ default_model }}">

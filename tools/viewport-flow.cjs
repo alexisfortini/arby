@@ -1,12 +1,12 @@
 /* Short phones, landscape and a simulated iOS visual viewport. No hardware claims. */
-require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',async({assert,page,q,button,shot,visit})=>{
+require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard geometry',async({assert,page,q,button,shot,visit,nav})=>{
   await q('#chatWorkspace[data-ready=true]').waitFor()
   await page.evaluate(()=>document.fonts.ready)
   assert.equal((await q('.desktop-nav a[href="/"]').textContent()).trim(),'Agent')
   assert.equal((await q('.ios-tab-bar a[href="/"]').textContent()).trim(),'Agent')
   const touch=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)
   const layouts=[[320,568,false],[393,667,false],[390,844,false],[568,320,false],
-    [730,700,!touch],[932,430,!touch],[1366,768,true]]
+    [700,700,!touch],[730,700,!touch],[932,430,!touch],[1366,768,true]]
   for (const [width,height,topTabs] of layouts){
     await page.setViewportSize({width,height})
     const box=await page.evaluate(topTabs=>{
@@ -81,6 +81,32 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
     assert.ok(await q('#quickActions').isVisible())
     await q('#chatInput').blur()
   }
+  const navigation=touch?'.ios-tab-bar':'.desktop-nav'
+  const measureNavigation=()=>page.evaluate(selector=>{
+    const header=document.querySelector('.ios-navbar')
+    const bounds=element=>{
+      const {left,top,width,height}=element.getBoundingClientRect()
+      return [left,top,width,height].map(Math.round)
+    }
+    const style=getComputedStyle(header)
+    return {
+      header:bounds(header),
+      surface:[style.backgroundColor,style.borderBottomColor,style.borderBottomWidth],
+      brand:bounds(header.querySelector('.brand')),
+      tools:bounds(header.querySelector('.right-tools')),
+      tabs:[...document.querySelectorAll(selector+' a')].map(bounds)
+    }
+  },navigation)
+  for(const width of touch?[390]:[730,1366]){
+    await page.setViewportSize({width,height:768})
+    const initial=await measureNavigation()
+    for(const path of ['/calendar','/library','/plan/grocery','/cooking','/']){
+      await nav(()=>q(`${navigation} a[href="${path}"]`).click())
+      assert.equal(await q(`${navigation} [aria-current=page]`).getAttribute('href'),path)
+      assert.deepEqual(await measureNavigation(),initial,`Navigation shifted on ${path} at ${width}px`)
+    }
+  }
+  assert.equal(await page.title(),'Agent · Arby')
   await page.setViewportSize({width:390,height:844})
   const input=q('#chatInput')
   await input.press('Tab')

@@ -21,7 +21,7 @@
   <meta name="description" content="Ask Arby for ideas, save recipes, plan any meal or drink, and turn it into a shopping list.">
   <meta name="apple-mobile-web-app-title" content="Arby">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>{% block title %}{% if workspace %}Ask Arby{% elif show_nav %}{{ path.split('/')[1]|replace('-', ' ')|title }} · Arby{% else %}Arby{% endif %}{% endblock %}</title>
+  <title>{% block title %}{% if workspace %}Agent · Arby{% elif show_nav %}{{ path.split('/')[1]|replace('-', ' ')|title }} · Arby{% else %}Arby{% endif %}{% endblock %}</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/static/rb-192.png?v={{ asset_version }}" type="image/png">
   <link rel="apple-touch-icon" href="/static/rb-180.png?v={{ asset_version }}">
@@ -46,7 +46,7 @@
     <div class="navbar-in">
       <a class="brand" href="/" aria-label="Arby home" translate="no"><img src="/static/rb-mark.svg?v={{ asset_version }}" alt="Arby" width="88" height="36" fetchpriority="high"></a>
       {% if show_nav %}
-      <nav class="desktop-nav" aria-label="Kitchen">
+      <nav class="desktop-nav" aria-label="Main navigation">
         {% for href, label, symbol, current in tabs %}
         <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}><span class="nav-symbol">{{ icon(symbol) }}</span><span>{{ label }}</span></a>
         {% endfor %}
@@ -54,12 +54,7 @@
       {% endif %}
       <div class="right-tools">
         {% if show_nav and current_user.is_authenticated %}
-        {% if workspace %}
         <button type="button" class="round quiet" id="askHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Chat history" title="Chat history">{{ icon('history') }}</button>
-        {% else %}
-        {% if path not in ('/ideas','/calendar','/pantry','/plan/grocery','/library','/cooking','/plan/cook') and not path.startswith('/library/cook/') %}<button type="button" class="round quiet" aria-label="Quick add" aria-haspopup="dialog" aria-controls="quickMenu" title="Quick add" data-open="quickMenu">{{ icon('plus') }}</button>{% endif %}
-        {% if trial_mode %}<a href="/register" class="small-save">Save kitchen</a>{% endif %}
-        {% endif %}
         <button class="avatar round" type="button" data-open="accountSheet" aria-haspopup="dialog" aria-controls="accountSheet" title="Your kitchen">{{ icon('user-round') if trial_mode else current_user.name[:1]|upper }}<span class="sr-only"> Your kitchen and settings</span></button>
         {% else %}
         <button type="button" aria-label="Dark mode" aria-pressed="false" data-theme-toggle class="round quiet">{{ icon('moon') }}{{ icon('sun') }}</button>
@@ -151,6 +146,7 @@
     {% endif %}
     <div class="ios-grouped-list">
       <button class="menu-item" type="button" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet">{{ icon('message-circle') }}<span>Chat history</span>{{ icon('chevron-right') }}</button>
+      <button class="menu-item" type="button" data-open="quickMenu" aria-haspopup="dialog" aria-controls="quickMenu">{{ icon('plus') }}<span>Quick add</span>{{ icon('chevron-right') }}</button>
       {{ setting('/settings', 'Settings', 'settings-2') }}
       {{ setting('/settings/pro','Arby Pro','sparkles') }}
       {{ setting('/pantry', 'Pantry', 'carrot') }}
