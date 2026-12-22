@@ -75,6 +75,17 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.match(await shortlist.innerText(), /PDF · 20 min/);
   assert.match(await shortlist.innerText(), /20 min · Serves 2/);
   assert.equal(await q('.proposal').count(), 0);
+  assert.equal(await q('.thread-head h2, article[aria-label="Assistant response"] img[alt="Arby"]').count(), 0);
+  assert.equal(await q('#askHistory').isVisible(), false);
+  assert.ok((await q('#threadHistory').boundingBox()).x < (await q('#newChat').boundingBox()).x);
+  await q('#threadHistory').click();
+  await q('#conversationList [aria-current=page]').waitFor();
+  await q('#historySheet [data-close]').click();
+  const sendsBeforeFollowUp = sends;
+  await button('Suggest new ideas').click();
+  assert.match(await field.inputValue(), /^Suggest new ideas outside my saved recipes/);
+  assert.equal(sends, sendsBeforeFollowUp);
+  await field.fill('');
   const cookLink = shortlist.getByRole('link', {name:'Cook ' + saved[2].name, exact:true});
   assert.equal(new URL(await cookLink.getAttribute('href')).pathname, '/library/cook/' + saved[2].id);
   await shot('ask-library-choices');
@@ -105,7 +116,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
     await field.fill('Make me a '+fruit+' smoothie');
     await button('Send message').click();
     await q('.chat-message[data-role=assistant]').waitFor();
-    await q('#askHistory').click();
+    await q('#threadHistory').click();
     await q('#conversationList [aria-current=page]').waitFor();
     await q('#historySheet [data-close]').click();
     assert.ok(await q('#chatComposer #engineLabel').isVisible());
@@ -124,15 +135,23 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   }
   // An idea that was just visible may be skipped for one rotation.
   assert.ok(ideas.includes('Smoothie'),JSON.stringify(ideas));
-  // Use a mocked suggestion payload to check the user interface without a provider key.
+  // Check suggestion and reply button rendering without spending provider credits.
   await page.addInitScript(()=>{
     const fetchRequest=window.fetch;
     window.fetch=async(url,options)=>{
       const response=await fetchRequest(url,options);
-      if (String(url)!=='/api/quick-suggestions' || !response.ok) return response;
-      const preferences=await response.json();
-      preferences.ideas=['Prep pesto grain bowls','Make ginger lemonade','Plan crispy chickpea wraps'];
-      return new Response(JSON.stringify(preferences),{headers:response.headers});
+      if (!response.ok) return response;
+      if (String(url)==='/api/quick-suggestions') {
+        const preferences=await response.json();
+        preferences.ideas=['Prep pesto grain bowls','Make ginger lemonade','Plan crispy chickpea wraps'];
+        return Response.json(preferences);
+      }
+      if (String(url)==='/api/conversations/new/messages') {
+        const chat=await response.json();
+        chat.messages.at(-1).buttons=[{label:'Search recipes',search:'Weeknight'}];
+        return Response.json(chat);
+      }
+      return response;
     };
   });
   await visit('/chat?new=1');
@@ -142,4 +161,13 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   await uniqueIdea.click();
   assert.match(await field.inputValue(),/Make ginger lemonade/);
   assert.equal(sends,previousSends);
+
+  await field.fill('What can I make tonight?');
+  await button('Send message').click();
+  const search=button('Search recipes');
+  await search.waitFor();
+  await nav(()=>search.click());
+  assert.equal(await q('#recipeSearch').inputValue(),'Weeknight');
+  assert.equal(await q('.library-recipe:visible').count(),1);
+  assert.equal(new URL(page.url()).search,'');
 });

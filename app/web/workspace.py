@@ -297,7 +297,7 @@ def register_workspace(app, get_agent):
     def chat_message(conversation_id):
         data = request.get_json() or {}
         try:
-            reply = AssistantWorkspace(get_agent()).chat(
+            reply = AssistantWorkspace(get_agent(), can_edit=g.get('kitchen_role') != 'viewer').chat(
                 conversation_id, data.get('message'), data.get('model_id'),
                 data.get('context'), data.get('proposal_edit'), data.get('request_id'))
             return jsonify(reply), 202 if reply.get('status') == 'pending' else 200

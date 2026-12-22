@@ -10,10 +10,12 @@
       <p id="quoteCredit" {% if not greeting[2] %}hidden{% endif %}>{{ greeting[2]|default('') }}</p>
     </header>
     <div class="chat-live" id="chatLive" hidden>
-      <div class="thread-head">
-        <button class="round quiet" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
-        <h2 id="conversationTitle">New chat</h2>
-        <button class="round quiet" type="button" data-open="chatMenu" aria-label="Conversation options">{{ icon('ellipsis') }}</button>
+      <div class="thread-head" role="group" aria-label="Conversation controls">
+        <button class="thread-control" id="threadHistory" type="button" data-open="historySheet" aria-label="Chat history" aria-haspopup="dialog" aria-controls="historySheet">{{ icon('history') }}<span>History</span></button>
+        <div class="thread-tools">
+          <button class="round quiet" type="button" data-open="chatMenu" aria-label="Conversation options" aria-haspopup="dialog" aria-controls="chatMenu">{{ icon('ellipsis') }}</button>
+          <button class="thread-control" type="button" id="newChat">{{ icon('message-circle-plus') }}<span>New chat</span></button>
+        </div>
       </div>
       <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
     </div>

@@ -63,7 +63,7 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   assert.equal(page.url(),thread);
   assert.equal(await q('.chat-message').count(),4);
   assert.equal(sends,2);
-  await q('#askHistory').click();
+  await q('#threadHistory').click();
   await q('#historySheet a[href="/chat?new=1"]').click();
   await ready();
   assert.equal(await q('.chat-message').count(),0);

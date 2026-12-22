@@ -18,6 +18,12 @@
       if([...select.options].some(o=>o.value===choice))select.value=choice;
     }
   }
+  const chatSearchKey='rb-recipe-search:'+scope;
+  const fromChat=store.get(chatSearchKey);
+  if(fromChat) {
+    query.value=fromChat;
+    store.remove(chatSearchKey);
+  }
   // Keep private search text in this tab's history entry, out of server URLs.
   function remember() {
     clearTimeout(rememberTimer);

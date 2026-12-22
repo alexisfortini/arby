@@ -190,15 +190,28 @@
 .chatting .composer-dock:before{content:'';position:absolute;inset:-11px 0 100%;background:linear-gradient(transparent,var(--bg));pointer-events:none}
 .chatting .composer{padding:14px 14px 12px 16px;border-radius:22px}
 .chatting textarea#chatInput{min-height:30px;height:30px;max-height:min(31vh,280px);margin-bottom:5px;font-size:1.03rem}
-.thread-head{display:flex;min-width:0;align-items:center;position:sticky;top:calc(var(--nav-h) + env(safe-area-inset-top));z-index:13;background:var(--bg);border-bottom:var(--hair);padding:10px 0}
-.thread-head h2{font:595 1.07rem var(--body);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-inline:5px;letter-spacing:-.025em}
+.chatting #askHistory{visibility:hidden}
+.thread-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  position:sticky;top:calc(var(--nav-h) + env(safe-area-inset-top));z-index:13;
+  background:var(--bg);border-bottom:var(--hair);padding:4px 0
+}
+.thread-tools{display:flex;align-items:center;gap:4px}
+.thread-control{
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;
+  padding:0 9px;border-radius:12px;color:var(--muted);font:600 .85rem/1.2 var(--ui)
+}
+.thread-control svg{width:17px;height:17px}
+@media(hover:hover){.thread-control:hover{color:var(--text);background:var(--ask-field)}}
 .chat-messages{display:grid;gap:28px;padding:28px 0 18px}
 .chat-message{max-width:100%;min-width:0;overflow-wrap:anywhere;scroll-margin-top:78px}
 .chat-message[data-role=user]{justify-self:end;max-width:min(86%,580px);background:var(--tint);color:var(--text);border-radius:23px 23px 5px 23px;padding:12px 18px}
 .chat-message[data-role=assistant]{padding-inline:3px}
-.chat-message-label{display:flex;align-items:center;gap:8px;font-weight:750;font-size:.96rem;margin:0 0 6px}
-.chat-message-label>img{width:57px;height:auto;display:block}
-.chat-message-label .message-copy{margin-left:auto;display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--muted);border-radius:40px}
+.chat-response-tools{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
+.chat-response-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
+.chat-response-actions .button{min-height:44px;max-width:100%;text-align:start;overflow-wrap:anywhere}
+.chat-response-tools .message-copy{display:grid;place-items:center;flex:none;width:44px;height:44px;color:var(--muted);border-radius:50%}
+.chat-response-tools:has(.chat-response-actions) .message-copy{margin-inline-start:auto}
 .chat-message[data-role=user] .message-body{white-space:pre-wrap}
 .pasted-message>summary{font-size:.96rem;gap:12px;min-height:28px}
 .pasted-message[open]>summary{margin-bottom:10px}
@@ -212,7 +225,6 @@
 .message-body pre,.message-table{overflow-x:auto;background:var(--wash);border-radius:14px;padding:12px}
 .message-table :is(th,td){padding:7px;border:var(--hair)}
 .saved-options{margin-top:13px}
-.saved-options-fallback{margin-top:12px;min-height:44px}
 .saved-options-list{
   list-style:none;padding:0;margin:0;border-radius:18px;
   border:var(--hair);background:var(--paper)
@@ -315,8 +327,6 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
   .chatting.keyboard .composer-dock{bottom:var(--keyboard-inset,0px)}
 }
 @media(max-width:690px){
-  .thread-head{padding:5px 0}
-  .thread-head h2{font-size:.99rem}
   .chat-messages{gap:20px;padding:22px 0}
   .chat-message[data-role=user]{padding:11px 15px}
   .proposal{padding:14px}

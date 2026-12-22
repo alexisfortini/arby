@@ -390,6 +390,46 @@
       return url.origin === location.origin && allowed.test(url.pathname) ? url : null;
     } catch { return null; }
   }
+  const replyButtonPath = /^\/(?:library(?:\/(?:add|import-review|(?:view|cook)\/[\w-]{1,100}))?|calendar|plan\/grocery|pantry|cooking|settings)$/;
+  function responseTools(message, hasRecipes) {
+    const tools = el('div', 'chat-response-tools');
+    const actions = el('div', 'chat-response-actions');
+    actions.setAttribute('role', 'group');
+    actions.setAttribute('aria-label', 'Suggested actions');
+    // Older chats stored only the discovery flag for this shortcut.
+    const choices = Array.isArray(message.buttons) ? message.buttons : (message.discovery && !hasRecipes ?
+      [{label:'Browse recipes', url:'/library'}] : []);
+    for (const choice of choices.slice(0,4)) {
+      if (!choice || typeof choice.label!=='string' || !choice.label.trim()) continue;
+      if (choice.requires_edit && document.body.dataset.role==='viewer') continue;
+      const url = localURL(choice.url, replyButtonPath);
+      if (url) {
+        actions.append(link(choice.label, url.href));
+      } else if (['chatSources','foodPreferences','timerSheet'].includes(choice.sheet)) {
+        const control = button(choice.label, () => show(choice.sheet), 'button soft small');
+        control.setAttribute('aria-haspopup', 'dialog');
+        control.setAttribute('aria-controls', choice.sheet);
+        actions.append(control);
+      } else if (typeof choice.search==='string' && choice.search) {
+        actions.append(button(choice.label, () => {
+          store.set('rb-recipe-search:'+userScope(), choice.search);
+          location.assign('/library');
+        }, 'button soft small'));
+      } else if (typeof choice.prompt==='string' && choice.prompt) {
+        const control = el('button', 'button soft small', choice.label);
+        control.type = 'button';
+        control.dataset.prompt = choice.prompt;
+        actions.append(control);
+      }
+    }
+    if (actions.childElementCount) tools.append(actions);
+    const copyButton = button('', () => copy(message.content), 'message-copy');
+    copyButton.innerHTML = icon('copy');
+    copyButton.setAttribute('aria-label', 'Copy response');
+    copyButton.title = 'Copy response';
+    tools.append(copyButton);
+    return tools;
+  }
   const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
   function recipePhoto(path, className) {
     // A saved message can still refer to an old generic cover.
@@ -822,24 +862,16 @@
     if (active) root.classList.remove('editing');
     document.body.classList.toggle('chatting',active);
     if (queued) $('toastContainer').querySelector('.rb-toast:not(:has(a,button))')?.remove();
-    $('conversationTitle').textContent=conversation?.title || 'New chat';
     messages.replaceChildren();
     for (const msg of [...items,...(queued?[{role:'user',content:queued}]:[])]) {
       const article = el('article','chat-message');
       article.dataset.role=msg.role;
       if (msg.role==='assistant') {
-        const head = el('div','chat-message-label');
-        head.append(document.querySelector('.brand img').cloneNode(false));
-        const b = button('',()=>copy(msg.content),'message-copy');
-        b.innerHTML=icon('copy'); b.setAttribute('aria-label','Copy response'); head.append(b);
-        article.append(head,markdown(msg.content));
+        article.setAttribute('aria-label', 'Assistant response');
+        article.append(markdown(msg.content));
         const options = savedChoices(msg.choices);
         if (options) article.append(options);
-        else if (msg.discovery) {
-          const browse = link('Browse recipes', '/library');
-          browse.classList.add('saved-options-fallback');
-          article.append(browse);
-        }
+        article.append(responseTools(msg, !!options));
       } else if(msg.content.length>320 || /^[\[{]/.test(msg.content) || msg.content.split('\n').length>5){
         const folded=el('details','pasted-message');
         const label=/^[\[{]/.test(msg.content)?'Pasted recipe data':msg.content.split('\n')[0].slice(0,60);
@@ -964,7 +996,7 @@
     const prompt = e.target.closest('[data-prompt]');
     if(prompt && !busy) {
       hide();
-      if (prompt.closest('#quickActions')) {
+      if (prompt.closest('#quickActions,.chat-response-actions')) {
         const existing = input.value === lastSuggestion?.combined ? lastSuggestion.original : input.value;
         const text = prompt.dataset.prompt;
         const combined = existing ? text + '\n' + existing : text;

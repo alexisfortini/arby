@@ -59,6 +59,66 @@ class SelectedFields(unittest.TestCase):
 
 
 class ModelRequestTests(KitchenTestCase):
+    def test_general_dinner_request_reaches_model_when_saved_recipes_do_not_fit(self):
+        self.register()
+        self.api('/api/kitchen/recipe', {'recipe':{'name':'Slow beans', 'category':'Dinner', 'source':'pdf',
+                 'ingredients':['beans'], 'instructions':['Simmer the beans.'], 'cook_minutes':45}})
+        body = {'model_id':'model', 'context':{'providerOptIn':True, 'library':True}}
+        path = '/api/conversations/new/messages'
+        with (
+            patch.object(ModelManager, 'choose', return_value='model'),
+            patch.object(ModelManager, 'generate', return_value={
+                'reply':'Here are three new dinner ideas.', 'actions':[]}) as provider,
+        ):
+            question = 'Give me three dinner ideas I can make in 20 minutes.\nWhat should I m'
+            messages = self.api(path, {**body, 'message':question})['messages']
+            self.assertEqual(messages[-1]['content'], 'Here are three new dinner ideas.')
+            self.assertEqual(json.loads(provider.call_args.kwargs['user_prompt'])['request'], question)
+
+            strict = self.api(path, {**body, 'message':
+                'Give me three dinner ideas from my PDFs that I can make in 20 minutes.'})['messages'][-1]
+            self.assertEqual(strict['choices'], [])
+            self.assertEqual(strict['buttons'][0]['url'], '/library')
+
+            fast = self.api('/api/kitchen/recipe', {'recipe':{'name':'Quick beans', 'category':'Dinner',
+                'source':'pdf', 'ingredients':['beans'], 'instructions':['Warm the beans.'], 'cook_minutes':15}})
+            saved = self.api(path, {**body, 'message':question})['messages'][-1]
+            self.assertEqual([card['id'] for card in saved['choices']], [fast['id']])
+            provider.assert_called_once()
+
+    def test_reply_buttons_resolve_app_actions_and_require_visible_recipe_ids(self):
+        self.register()
+        saved = self.api('/api/kitchen/recipe', {'recipe':{'name':'Ginger rice', 'ingredients':['rice'],
+                 'instructions':['Steam the rice.']}})
+        result = {'reply':'Here are some options.', 'actions':[], 'buttons':[
+            {'action':'external', 'value':'https://example.test/'},
+            {'action':'view_recipe', 'value':'unknown'},
+            {'action':'browse_recipes', 'label':'Untrusted label', 'url':'https://example.test/'},
+            {'action':'browse_recipes'},
+            {'action':'cook_recipe', 'value':saved['id']},
+            {'action':'search_recipes', 'value':'ginger rice'},
+            {'action':'follow_up', 'label':'Make it quicker', 'value':'How could I make this in 15 minutes?'},
+        ]}
+        path = '/api/conversations/new/messages'
+        body = {'message':'Help me figure out where to start.', 'model_id':'model'}
+        with (
+            patch.object(ModelManager, 'choose', return_value='model'),
+            patch.object(ModelManager, 'generate', return_value=result) as provider,
+        ):
+            answer = self.api(path, {**body, 'context':{'providerOptIn':True, 'library':True}})['messages'][-1]
+            self.assertEqual(answer['buttons'], [
+                {'label':'Browse recipes', 'url':'/library'},
+                {'label':'Cook Ginger rice', 'url':'/library/cook/' + saved['id']},
+                {'label':'Search recipes', 'search':'ginger rice'},
+                {'label':'Make it quicker', 'prompt':'How could I make this in 15 minutes?'},
+            ])
+            self.assertIn('cook_recipe', provider.call_args.kwargs['system_instruction'])
+            self.assertNotIn('proposal', answer)
+            self.assertEqual(self.calendar(), {})
+            private = self.api(path, body)['messages'][-1]
+            self.assertNotIn('/library/cook/', json.dumps(private['buttons']))
+            self.assertNotIn('Ginger rice', provider.call_args.kwargs['user_prompt'])
+
     def test_same_model_redirect_requires_refresh_and_explicit_transfer(self):
         self.register()
         option = {'id':'model', 'name':'My model', 'locked':False, 'is_custom':True,

@@ -46,7 +46,7 @@ require('./flow.cjs')('No-key drafts, cook from chat, timing, repeats, log and p
   await q('#chatInput').fill('Rice, mushrooms and ginger')
   await shot('ingredients')
   await nav(()=>page.reload())
-  assert.ok(await q('#fromIngredients').isVisible())
+  await q('#fromIngredients').waitFor()
   assert.equal(await q('#chatInput').inputValue(),'Rice, mushrooms and ginger')
   await button('Send message').click()
   await q('.chat-message[data-role=assistant]').waitFor()

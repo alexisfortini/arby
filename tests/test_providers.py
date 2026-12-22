@@ -20,7 +20,8 @@ from app.core.schemas import FlexiblePlan
 
 KEY = 'test-credential-never-used-on-network'
 WIRE = {'reply':'Tea for one.', 'actions':[{'tool':'add_meal','summary':'Tea',
-        'payload':json.dumps({'date':'2026-12-15','meal_data':{'name':'Tea','time':'14:10'}})}]}
+        'payload':json.dumps({'date':'2026-12-15','meal_data':{'name':'Tea','time':'14:10'}})}],
+        'buttons':[{'action':'follow_up','label':'Another tea','value':'Suggest another tea for one.'}]}
 DISH = {'name':'Tea','category':'Drink','instructions':['Steep.'],'ingredients':['1 cup water'],'id':'draft'}
 PLAN = {'summary_message':'Tea break','meals':[{'date':'2026-12-15','meal_type':'item_1','recipe':DISH}]}
 

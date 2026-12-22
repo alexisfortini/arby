@@ -49,6 +49,16 @@ _EXCLUDE = re.compile(
     re.I,
 )
 _PDF_REQUEST = re.compile(r"\bpdfs?\b", re.I)
+_SAVED_REQUEST = re.compile(
+    r"\b(?:saved recipes?|(?:my|our) (?:recipes?|cookbook|(?:recipe )?library)"
+    r"|(?:from|in|using) (?:the )?(?:recipe library|cookbook|library))\b",
+    re.I,
+)
+_NEW_IDEAS = re.compile(
+    r"\boutside (?:my |our |the )?saved recipes\b"
+    r"|^(?:please )?(?:generate|invent) (?:me )?(?:a |some |new )?(?:recipes?|meal ideas|dinner ideas)\b",
+    re.I,
+)
 _MOMENT = re.compile(r"\b(breakfast|brunch|lunch|dinner|supper|snack|side|dessert|drinks?|beverage)\b")
 _EXTRA_STOP = set(
     "about absolute actually anyone anything ask based best can choose choices could cookbook "
@@ -99,6 +109,14 @@ def is_recipe_discovery(message, *, following_choices=False):
 
 def asks_for_other_choices(message):
     return bool(_OTHER_CHOICES.fullmatch(message.strip()))
+
+
+def asks_for_saved_recipes(message):
+    return bool(_PDF_REQUEST.search(message) or _SAVED_REQUEST.search(message))
+
+
+def asks_for_new_ideas(message):
+    return bool(_NEW_IDEAS.search(message))
 
 
 def is_saved_recipe(row):
