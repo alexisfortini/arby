@@ -4,25 +4,34 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
   await page.evaluate(()=>document.fonts.ready)
   assert.equal((await q('.desktop-nav a[href="/"]').textContent()).trim(),'Agent')
   assert.equal((await q('.ios-tab-bar a[href="/"]').textContent()).trim(),'Agent')
-  for (const [width,height] of [[320,568],[393,667],[390,844],[568,320],[1366,768]]){
+  const touch=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)
+  const layouts=[[320,568,false],[393,667,false],[390,844,false],[568,320,false],
+    [730,700,!touch],[932,430,!touch],[1366,768,true]]
+  for (const [width,height,topTabs] of layouts){
     await page.setViewportSize({width,height})
-    const box=await page.evaluate(()=>{
+    const box=await page.evaluate(topTabs=>{
       const rect=s=>[...document.querySelectorAll(s)].find(el=>el.getClientRects().length)?.getBoundingClientRect()
       const field=rect('#chatInput'), composer=rect('#chatComposer'), bar=rect('.ios-tab-bar')
       const voice=rect('#voiceChat'), add=rect('#chatComposer [data-open=quickMenu]'), picks=rect('#quickActions')
       const prefs=rect('.home-preferences'), model=rect('#chatModel'), history=rect('#askHistory')
       const header=[...document.querySelectorAll('.ios-navbar a,.ios-navbar button')].filter(el=>el.getClientRects().length)
-      const desktop=innerWidth>900
+      const nav=rect('.desktop-nav'), brand=rect('.brand'), tools=rect('.right-tools')
+      const buttons=[...document.querySelectorAll('#quickPicks button')].filter(el=>el.getClientRects().length)
+        .map(el=>el.getBoundingClientRect())
       return {width:composer.width,height:composer.height,field:field.height,
-        simpleHeader:header.length===(desktop?8:3) && header[0].matches('.brand') && header.at(-1).matches('.avatar[data-open=accountSheet]'),
-        navigation:desktop ? !!rect('.desktop-nav') && !bar : !rect('.desktop-nav') && !!bar,
+        simpleHeader:header.length===(topTabs?8:3) && header[0].matches('.brand') && header.at(-1).matches('.avatar[data-open=accountSheet]'),
+        navigation:topTabs ? !!nav && !bar && brand.right<=nav.left && nav.right<=tools.left : !!bar && !nav,
         fits:[voice,add,prefs,model,history].every(r=>r && r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
         preferencesInComposer:prefs.top>=composer.top && prefs.bottom<=composer.bottom,
         aboveTabBar:composer.bottom<=(bar?.height?bar.top:innerHeight)+1,
         actionsAbove:picks.bottom<=composer.top+1 && picks.top>=0 && picks.height>0,
+        actionsFit:buttons.length>=2 && buttons.every(r=>r.width>=44 && r.height>=44 &&
+          r.left>=composer.left-1 && r.right<=composer.right+1),
+        actionsWidth:buttons.at(-1).right-buttons[0].left,
         writable:document.elementFromPoint(field.left+10,field.bottom-10)?.id==='chatInput'}
-    })
-    assert.ok(box.simpleHeader && box.navigation && box.fits && box.preferencesInComposer && box.aboveTabBar && box.writable && box.actionsAbove,JSON.stringify({width,...box}))
+    },topTabs)
+    assert.ok(box.simpleHeader && box.navigation && box.fits && box.preferencesInComposer &&
+      box.aboveTabBar && box.writable && box.actionsAbove && box.actionsFit,JSON.stringify({width,...box}))
     if(height>500){
       assert.ok(box.width>=Math.min(620,width-52),JSON.stringify(box))
       assert.ok(box.height>=108 && box.height<=height*.32 && box.field>=42,JSON.stringify(box))
@@ -47,6 +56,10 @@ require('./flow.cjs')('Short screens, landscape and onscreen-keyboard geometry',
       assert.deepEqual(clipped,[],JSON.stringify({width,height,clipped}))
     }
     if(width===390)await shot('home-composer')
+    if(width===730 && topTabs){
+      assert.ok(box.actionsWidth<box.width-40,'Short suggestions should size to their labels')
+      await shot('ask-compact-desktop')
+    }
     if(width===1366)await shot('ask-desktop')
     const model=q('#chatComposer .model-picker:has(#chatModel)')
     const fits=await model.evaluate(row=>{

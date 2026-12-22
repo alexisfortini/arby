@@ -245,23 +245,30 @@ dialog::backdrop{background:rgba(12,24,17,.38);backdrop-filter:blur(4px);-webkit
 }
 @media(pointer:fine){html{overscroll-behavior:none}}
 @media(max-width:1000px){
-  .desktop-nav a{padding:0 9px;gap:6px;font-size:min(.875rem,1.55vw)}
+  .desktop-nav{gap:0}
+  .desktop-nav a{padding:0 8px;gap:5px;font-size:.8125rem}
+  .desktop-nav [data-lucide]{width:16px;height:16px}
   .right-tools{gap:5px}
   .right-tools .small-save{font-size:min(.82rem,5.2vw);max-width:6.7em;line-height:1.2;text-align:center;justify-content:center}
   .navbar-in{gap:10px}
 }
 @media(max-width:900px){
+  :root{--nav-h:64px;--gutter:clamp(17px,5vw,36px);--r:18px}
+  .brand img{width:63px;margin-bottom:-4px}
+  .ask-page.has-nav .navbar-in{padding-top:6px}
+  .arby-content{padding-bottom:34px}
+  .avatar.round{min-height:44px;width:44px;height:44px;font-size:.96rem}
+  .page-heading{gap:13px;margin-bottom:20px}
+  .ios-back-button{margin:-13px 0 10px -5px}
+}
+@media(max-width:699px), (max-width:900px) and (pointer:coarse), (max-height:520px) and (pointer:coarse){
   :root{
-    --nav-h:64px;--gutter:clamp(17px,5vw,36px);--r:18px;
     --tab-top:9px;--tab-edge:max(14px,env(safe-area-inset-bottom));
     --tab-target:max(48px,calc(24px + 1.5rem));
     --tab-space:calc(1px + var(--tab-top) + var(--tab-target) + var(--tab-edge));
   }
   html:has(.has-nav:not(.keyboard,.chat-focus)){scroll-padding-bottom:calc(var(--tab-space) + 20px)}
   .has-nav{--bar:var(--tab-space);padding-bottom:var(--bar)}
-  .brand img{width:63px;margin-bottom:-4px}
-  .ask-page.has-nav .navbar-in{padding-top:6px}
-
   .desktop-nav{display:none}
   .ios-tab-bar{
     display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
@@ -279,10 +286,6 @@ dialog::backdrop{background:rgba(12,24,17,.38);backdrop-filter:blur(4px);-webkit
   .ios-tab-bar [data-lucide]{width:23px;height:23px;stroke-width:1.8}
   .ios-tab-bar [aria-current] svg{stroke-width:2.1}
   .keyboard .ios-tab-bar{display:none}
-  .arby-content{padding-bottom:34px}
-  .avatar.round{min-height:44px;width:44px;height:44px;font-size:.96rem}
-  .page-heading{gap:13px;margin-bottom:20px}
-  .ios-back-button{margin:-13px 0 10px -5px}
 }
 @media(max-width:640px){
   .page-heading .actions{gap:6px}
@@ -309,18 +312,18 @@ dialog::backdrop{background:rgba(12,24,17,.38);backdrop-filter:blur(4px);-webkit
   .button{padding-inline:14px}
 }
 @media(max-height:520px){
-  :root{--nav-h:52px}
+  :root{
+    --nav-h:52px;--tab-top:2px;--tab-target:max(46px,calc(21px + 1.5rem));
+    --tab-edge:max(5px,env(safe-area-inset-bottom))
+  }
   .ios-navbar{position:relative}
   html{scroll-padding-top:10px}
   .ios-sheet .sheet-top{padding-block:8px 5px}
   .sheet-top:before{display:none}
-}
-@media(max-height:520px) and (max-width:900px){
-  :root{--tab-top:2px;--tab-target:max(46px,calc(21px + 1.5rem));--tab-edge:max(5px,env(safe-area-inset-bottom))}
   .ios-tab-bar a{gap:2px}
   .ios-tab-bar [data-lucide]{width:20px;height:20px}
 }
-@media(max-width:900px){
+@media(max-width:900px), (pointer:coarse) and (max-height:520px){
   body.keyboard{--bar:0px}
   body.keyboard dialog.ios-sheet{bottom:var(--keyboard-inset,0px)}
   body.keyboard .sheet-content{padding-bottom:18px}

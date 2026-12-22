@@ -85,14 +85,20 @@
 #chatWorkspace:not([data-ready]) .composer:has(:placeholder-shown) #sendChat,
 #chatWorkspace:not([data-ready]) .composer:has(textarea:not(:placeholder-shown)) #voiceChat{display:none}
 .composer-row .mic[aria-pressed=true]{color:var(--tomato-ink);background:var(--apricot)}
-#quickActions,#quickPicks,#quickPicks button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0}
-#quickActions{margin-bottom:10px}
-#quickPicks{flex:1}
+#quickActions{margin-bottom:5px}
+#quickPicks{display:flex;justify-content:center;gap:8px}
 #quickPicks button{
-  flex:1;min-height:44px;align-self:stretch;gap:6px;padding:5px 4px;border:1px solid var(--ask-rule);
-  border-radius:14px;font:500 clamp(.8125rem,3.6vw,.94rem)/1.2 var(--ui);text-align:center;text-wrap:balance
+  position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:6px;
+  min-width:44px;min-height:44px;padding:8px 13px;border-radius:999px;
+  color:var(--muted);font:550 .875rem/1.2 var(--ui);text-align:center;text-wrap:balance
 }
-#quickPicks svg{height:17px;width:17px;color:var(--tomato-ink)}
+#quickPicks button::before{
+  content:"";position:absolute;inset:4px 0;z-index:-1;border-radius:inherit;
+  background:color-mix(in srgb,var(--text) 6%,transparent)
+}
+#quickPicks button:focus-visible,#quickPicks button:active{color:var(--text)}
+#quickPicks button:active::before{background:color-mix(in srgb,var(--text) 13%,transparent)}
+#quickPicks svg{height:16px;width:16px;color:var(--tomato-ink)}
 #quickPicks button span{min-width:0;overflow-wrap:anywhere}
 @media(min-width:901px) and (min-height:660px){
   .ask-page:not(.chatting,.keyboard) #chatWorkspace:not(.editing,.voicing) .chat-flow{
@@ -103,7 +109,9 @@
   }
 }
 @media(hover:hover){
-  #quickPicks button:hover,.composer-suggestion:hover{background:var(--ask-field);color:var(--tomato-ink)}
+  #quickPicks button:hover{color:var(--text)}
+  #quickPicks button:hover::before{background:color-mix(in srgb,var(--text) 10%,transparent)}
+  .composer-suggestion:hover{background:var(--ask-field);color:var(--tomato-ink)}
   .composer-row :is(.voice-launch,.primary,[data-open]):hover{filter:brightness(.92)}
 }
 @media(max-width:900px){
@@ -113,8 +121,6 @@
 }
 @media(max-width:620px){
   #quickPicks>:nth-child(n+3){display:none}
-  #quickPicks{gap:7px}
-  #quickPicks button{font-size:clamp(.8125rem,3.6vw,.875rem)}
 }
 @media(max-width:350px){#quickPicks svg{display:none}}
 .editing .composer-dock{display:flex;flex:1;flex-direction:column}
@@ -272,7 +278,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:0px;padding-top:env(sa
 @media(hover:hover){
   .message-copy:hover{background:var(--wash);color:var(--text);border-color:var(--dim)}
 }
-@media(max-width:900px){
+@media(max-width:900px), (pointer:coarse) and (max-height:520px){
   .chatting.keyboard .composer-dock{bottom:var(--keyboard-inset,0px)}
 }
 @media(max-width:690px){
