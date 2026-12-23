@@ -1,0 +1,30 @@
+name: Arby TestFlight status
+on:
+  workflow_dispatch:
+    inputs:
+      release_build_3:
+        description: Complete approved compliance and enable 2.9.4 (3) for Arby Internal
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: arby-testflight
+  cancel-in-progress: false
+jobs:
+  status:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: arby-testflight
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Check Arby Beta in App Store Connect
+        env:
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          RELEASE_BUILD_3: ${{ inputs.release_build_3 }}
+        run: node ios/testflight-status.mjs
