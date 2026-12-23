@@ -25,7 +25,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check bundle metadata
-        run: python3 tools/check_ios_files.py
+        run: |
+          python3 tools/check_ios_files.py
+          bash -n ios/testflight-upload.sh
       - name: Build and inspect unsigned TestFlight archive
         run: |
           xcodebuild -quiet -project ios/RBKitchen.xcodeproj -scheme "Arby TestFlight" \

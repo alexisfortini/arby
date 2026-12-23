@@ -356,6 +356,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID)";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				CODE_SIGN_ENTITLEMENTS = "Kitchen/Kitchen.entitlements";
+				PROVISIONING_PROFILE_SPECIFIER = "$(RB_APP_PROFILE)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Kitchen/Info.plist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -503,6 +504,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(RB_BUNDLE_ID).share";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				CODE_SIGN_ENTITLEMENTS = "Share/Share.entitlements";
+				PROVISIONING_PROFILE_SPECIFIER = "$(RB_SHARE_PROFILE)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Share/Info.plist";
 				SKIP_INSTALL = YES;

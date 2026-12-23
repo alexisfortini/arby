@@ -35,6 +35,18 @@ The shared **Arby TestFlight** scheme archives the optimized `TestFlight` config
 
 To inspect a local archive before upload, run `python3 ios/check_testflight_archive.py /path/to/Arby.xcarchive` from the repo root. Pass `--bundle-id` if you registered a different beta identity. The checker confirms the beta host, both bundles and build numbers, the app group name in their metadata, and privacy manifests. Organizer validates the signature and provisioning.
 
+### Upload from GitHub Actions
+
+Use this path when working from Windows. Create the Arby Beta record in App Store Connect first. Configure the `arby-testflight` environment on GitHub for the main branch. The upload job uses the two beta identifiers in the table above.
+
+| Environment variables | Environment secrets |
+| --- | --- |
+| `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` | `ASC_PRIVATE_KEY` with the contents of the App Store Connect upload key |
+| | `DISTRIBUTION_P12_B64` with the base64-encoded Apple Distribution certificate and private key, plus `DISTRIBUTION_P12_PASSWORD` |
+| | `APP_PROFILE_B64` and `SHARE_PROFILE_B64` with the base64-encoded App Store Connect distribution profiles for the two targets |
+
+Run [Upload Arby Beta to TestFlight](https://github.com/alexisfortini/arby/actions/workflows/testflight.yml) from `main` with the next unused build number. The macOS runner signs both targets, verifies the archive and sends the package to Apple. After processing, add the build to the internal testing group in App Store Connect. [Apple upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [GitHub signing guide](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)
+
 ### On the installed build
 
 Open the invitation on the iPhone and install Arby through TestFlight. Sign in to a test kitchen, share a recipe link from Safari and check the draft before saving. Try two voice turns, interrupt a reply, then check typing with microphone access denied. Switch apps mid-reply and check for one response. Record the build, device, iOS version and results before expanding the group. See the [hardware checks](#what-to-check-on-hardware).
