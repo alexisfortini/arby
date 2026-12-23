@@ -7,6 +7,11 @@ on:
         description: Next unused TestFlight build number
         required: true
         type: string
+      upload:
+        description: Send the verified build to App Store Connect
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -25,9 +30,10 @@ jobs:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
-      - name: Sign, validate and upload
+      - name: Sign and verify the archive
         env:
           BUILD_NUMBER: ${{ inputs.build_number }}
+          UPLOAD_TO_TESTFLIGHT: ${{ inputs.upload }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}

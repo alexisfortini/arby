@@ -5,15 +5,19 @@ cd "$(dirname "$0")/.."
 
 : "${RUNNER_TEMP:?Run this on the macOS release runner}"
 : "${APPLE_TEAM_ID:?Set APPLE_TEAM_ID in the arby-testflight environment}"
-: "${ASC_KEY_ID:?Set ASC_KEY_ID in the arby-testflight environment}"
-: "${ASC_ISSUER_ID:?Set ASC_ISSUER_ID in the arby-testflight environment}"
-: "${ASC_PRIVATE_KEY:?Add the App Store Connect upload key to the release environment}"
 : "${DISTRIBUTION_P12_B64:?Add the Apple Distribution certificate and private key}"
 : "${DISTRIBUTION_P12_PASSWORD:?Add the distribution certificate password}"
 : "${APP_PROFILE_B64:?Add the App Store Connect profile for Arby Beta}"
 : "${SHARE_PROFILE_B64:?Add the App Store Connect profile for the Share extension}"
 [[ "${BUILD_NUMBER:-}" =~ ^[1-9][0-9]*$ ]] || { echo 'Enter a positive integer build number.' >&2; exit 2; }
-[[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ && "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || exit 2
+[[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || exit 2
+
+if [[ "${UPLOAD_TO_TESTFLIGHT:-true}" == true ]]; then
+    : "${ASC_KEY_ID:?Set ASC_KEY_ID in the arby-testflight environment}"
+    : "${ASC_ISSUER_ID:?Set ASC_ISSUER_ID in the arby-testflight environment}"
+    : "${ASC_PRIVATE_KEY:?Add the App Store Connect upload key to the release environment}"
+    [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || exit 2
+fi
 
 bundle_id=com.alexisfortini.arby.beta
 scratch="$(mktemp -d "$RUNNER_TEMP/arby-signing.XXXXXX")"
@@ -109,6 +113,11 @@ xcodebuild -quiet -exportArchive -archivePath "$archive" -exportPath "$export_di
 shopt -s nullglob
 packages=("$export_dir"/*.ipa)
 [[ "${#packages[@]}" == 1 ]] || { echo 'Expected one signed Arby IPA.' >&2; exit 2; }
+echo 'Verified one signed Arby Beta IPA.'
+
+if [[ "${UPLOAD_TO_TESTFLIGHT:-true}" == false ]]; then
+    exit 0
+fi
 
 mkdir -p "$scratch/private_keys"
 printf '%s\n' "$ASC_PRIVATE_KEY" > "$scratch/private_keys/AuthKey_$ASC_KEY_ID.p8"
