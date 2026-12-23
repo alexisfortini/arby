@@ -51,6 +51,24 @@ test('wait for processing and confirm exact group membership and testing after j
   assert.deepEqual(writes,[{path:target,id:buildId}])
 })
 
+test('retry temporary read failures without ever repeating an assignment',async()=>{
+  const delays = []
+  let reads = 0
+  const simulate = status => checkInternal({
+    version:'2.9.4', number:'3', wait:async ms=>{delays.push(ms)},
+    request:async (path, id)=>{
+      assert.equal(id,undefined)
+      reads++
+      throw Object.assign(new Error('GET unavailable'),{status})
+    }
+  })
+  await assert.rejects(simulate(503),/GET unavailable/)
+  assert.equal(reads,3)
+  assert.deepEqual(delays,[15000,30000])
+  await assert.rejects(simulate(403),/GET unavailable/)
+  assert.equal(reads,4)
+})
+
 test('status mode never distributes, even when Apple is ready',async()=>{
   const {run,writes}=scenario([{}])
   await assert.rejects(run(false),/not confirmed/)

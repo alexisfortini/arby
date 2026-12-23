@@ -44,6 +44,8 @@ def _verify_app(app, bundle_id, expected_build, expected_version):
     ):
         if metadata.get("CFBundleIdentifier") != identity or metadata.get("RBAppGroup") != group:
             raise ValueError(f"{folder.name} must use identifier {identity} and app group {group}.")
+        if metadata.get("ITSAppUsesNonExemptEncryption") is not False:
+            raise ValueError(f"{folder.name} requires review of ITSAppUsesNonExemptEncryption before upload.")
         sdk = metadata.get("DTSDKName")
         match = re.fullmatch(r"iphoneos([1-9][0-9]*)\.[0-9]+(?:\.[0-9]+)?", sdk) if isinstance(sdk, str) else None
         if not match or int(match[1]) < 27:

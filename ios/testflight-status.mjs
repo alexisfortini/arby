@@ -61,25 +61,37 @@ export async function checkInternal({version, number, distribute=false, request=
   if (!/^\d+\.\d+\.\d+$/.test(version ?? '') || !/^[1-9]\d*$/.test(number ?? '')) {
     throw Error('Check the release version and build number')
   }
+  // Short App Store Connect outages can happen while processing. Only retry reads.
+  const read = async path => {
+    for (let retry=0; ; retry++) {
+      try {
+        return await request(path)
+      } catch (error) {
+        if (retry>=2 || !([429,500,502,503,504].includes(error.status) ||
+            ['TimeoutError','TypeError'].includes(error.name))) throw error
+        await wait(15000 * (retry+1))
+      }
+    }
+  }
   let submitted = false
   let buildId, groupId
   for (let i=0; i<(distribute ? attempts : 1); i++) {
     if (i) await wait(15000)
-    const build = await readBuild(request, version, number)
+    const build = await readBuild(read, version, number)
     if (!build) {
       console.log('Waiting for Apple to process this build')
       continue
     }
     if (buildId && build.id!==buildId) throw Error('Build identity changed')
     buildId = build.id
-    const groups = await request('apps/'+app+'/betaGroups?limit=200')
+    const groups = await read('apps/'+app+'/betaGroups?limit=200')
     if (groups.links?.next) throw Error('Check group pagination')
     const group = only(groups.data.filter(g=>g.attributes.isInternalGroup===true &&
       g.attributes.name===groupName), 'internal group')
     if (groupId && group.id!==groupId) throw Error('Group identity changed')
     groupId = group.id
     const path = 'betaGroups/'+group.id+'/relationships/builds'
-    const links = await request(path+'?limit=200')
+    const links = await read(path+'?limit=200')
     if (links.links?.next) throw Error('Check group build pagination')
     const assigned = links.data.some(b=>b.type==='builds' && b.id===build.id)
     console.log(groupName,'assigned',assigned)

@@ -29,23 +29,33 @@ concurrency:
 
 jobs:
   check:
-    name: TestFlight archive and simulator tests
-    runs-on: xcode-27
-    timeout-minutes: 20
+    name: Check release metadata and distribution logic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
       - name: Check bundle metadata
         run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
           python3 tools/check_ios_files.py
           python3 -m unittest discover -s tests -p 'test_testflight_archive.py'
           node --test ios/testflight-status.test.mjs
           bash -n ios/testflight-upload.sh
+
+  archive:
+    name: TestFlight archive and simulator tests
+    needs: check
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
       - name: Build and inspect unsigned TestFlight archive
         run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
           xcodebuild -quiet -project ios/RBKitchen.xcodeproj -scheme "Arby TestFlight" \
             -destination "generic/platform=iOS" -archivePath ios/build/ArbyBeta.xcarchive \
             CODE_SIGNING_ALLOWED=NO archive

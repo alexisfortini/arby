@@ -17,6 +17,8 @@ for name in ('Kitchen', 'Share'):
     assert entitlement[group_key] == group == [info['RBAppGroup']]
     assert info['CFBundleIdentifier'] == '$(PRODUCT_BUNDLE_IDENTIFIER)'
     assert info['CFBundleVersion'] == '$(CURRENT_PROJECT_VERSION)'
+    if info.get('ITSAppUsesNonExemptEncryption') is not False:
+        raise SystemExit(f'{name} needs an export compliance review before upload.')
     assert 'NSAppTransportSecurity' not in info
     assert privacy['NSPrivacyTracking'] is False
     assert not any(row['NSPrivacyCollectedDataTypeTracking'] for row in privacy['NSPrivacyCollectedDataTypes'])
@@ -37,6 +39,24 @@ assert icon == Path('app/web/static/rb-1024.png').read_bytes()
 scheme = root / 'RBKitchen.xcodeproj' / 'xcshareddata' / 'xcschemes' / 'RBKitchen.xcscheme'
 xml = ElementTree.parse(scheme)
 pbx = (root / 'RBKitchen.xcodeproj' / 'project.pbxproj').read_text(encoding='utf-8')
+# The approved declaration covers system-provided encryption only. Flag
+# dependency changes for review, including code shared with the extension.
+reviewed_imports = {
+    'Foundation', 'StoreKit', 'SwiftUI', 'UIKit', 'UniformTypeIdentifiers',
+    'UserNotifications', 'Vision', 'VisionKit', 'WebKit',
+}
+for directory in ('Kitchen', 'Share', 'Shared'):
+    for source in (root / directory).rglob('*.swift'):
+        imports = re.findall(r'^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|package|fileprivate)\s+)?'
+                             r'import\s+(?:(?:class|struct|func|enum|protocol|var|let|typealias)\s+)?(\w+)',
+                             source.read_text(encoding='utf-8'), re.MULTILINE)
+        added = sorted(set(imports) - reviewed_imports)
+        if added:
+            raise SystemExit(f'Review export compliance for {source} before approving new imports {added}.')
+if (re.search(r'XC(?:Remote|Local)SwiftPackageReference|XCSwiftPackageProductDependency|OTHER_LDFLAGS', pbx)
+        or re.search(r'isa = PBXFrameworksBuildPhase;[^}]*?files\s*=\s*\(\s*[^)\s]', pbx)):
+    raise SystemExit('Review new linked dependencies against the approved export declaration before release.')
+
 for ref in xml.iter('BuildableReference'):
     identifier = ref.get('BlueprintIdentifier')
     assert re.fullmatch('[A-F0-9]{24}', identifier) and identifier in pbx

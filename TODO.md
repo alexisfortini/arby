@@ -39,7 +39,7 @@
 - [x] Confirm Apple processed build 3 as VALID. The owner approved “None of the algorithms mentioned above” for this build only.
 - [x] Apple accepted the owner’s export answer and [confirmed 2.9.4 (3) is in testing for Arby Internal](https://github.com/alexisfortini/arby/actions/runs/51419436120/attempts/2). No external testers added.
 - [x] Automate build numbering, processing checks and Arby Internal assignment. Add a [resume option](https://github.com/alexisfortini/arby/actions/workflows/testflight-status.yml) for existing builds. Keep normal web updates independent of native signing.
-- [ ] Get standing owner approval before including Apple’s export answer in the native build. Review again if Arby’s use of encryption changes.
+- [x] Include the owner-approved [export setting](ios/README.md#export-review) for both targets while encryption remains limited to Apple’s built-in features. Check the source, archive and exported IPA. Revisit the decision if that changes.
 - [ ] Verify build 3 in TestFlight on a physical iPhone. Check a cold start, background and resume, offline list, timer notifications, import review and VoiceOver. Check external testing separately.
 - [ ] Try a known crab cake recipe. Compare quantities, binder, chilling and instructions against the original through Shop and Cook. Observe two other cooks without coaching.
 - [ ] Start with private imports and a small reviewed collection. Compare uncited suggestions with sourced ones before adding any free API. Defer paid licenses.

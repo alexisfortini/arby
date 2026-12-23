@@ -3,10 +3,12 @@ import contextlib
 import io
 from pathlib import Path
 import plistlib
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from ios.check_testflight_archive import verify_archive
@@ -28,7 +30,7 @@ class TestFlightArchiveTests(unittest.TestCase):
         self.share = self.app / "PlugIns" / "RBShare.appex"
         self.share.mkdir(parents=True)
         base = dict(CFBundleVersion="4", CFBundleShortVersionString="2.9.6",
-                    RBAppGroup=f"group.{BUNDLE}", DTSDKName="iphoneos27.0", MinimumOSVersion="17.0")
+                    ITSAppUsesNonExemptEncryption=False, RBAppGroup=f"group.{BUNDLE}", DTSDKName="iphoneos27.0", MinimumOSVersion="17.0")
         self.app_info = dict(base, CFBundleIdentifier=BUNDLE, RBHost=HOST, CFBundleExecutable="RBKitchen")
         self.share_info = dict(base, CFBundleIdentifier=BUNDLE + ".share", CFBundleExecutable="RBShare",
                                NSExtension={"NSExtensionPointIdentifier": "com.apple.share-services"})
@@ -56,6 +58,38 @@ class TestFlightArchiveTests(unittest.TestCase):
                 self.assertIn("Arby 2.9.6 (4)", result.stdout)
                 self.assertIn("iphoneos27.2", result.stdout)
         self.assertFalse((self.ipa.parent / "Payload").exists())
+
+    def test_source_check_flags_unreviewed_dependencies_before_signing(self):
+        read = Path.read_text
+        checker = CHECKER.parents[1] / "tools" / "check_ios_files.py"
+        for target, extra in (
+            ("KitchenWebView.swift", "@preconcurrency import NewModule"),
+            ("KitchenFiles.swift", "import NewDependency"),
+            ("ShareViewController.swift", "import struct SomePackage.Option"),
+            ("project.pbxproj", "isa = XCRemoteSwiftPackageReference;"),
+            ("project.pbxproj", "isa = PBXFrameworksBuildPhase;\n files = (NEWLIB,);"),
+        ):
+            def changed(path, *args, **kwargs):
+                source = read(path, *args, **kwargs)
+                return source + "\n" + extra if path.name == target else source
+            with self.subTest(target=target, dependency=extra), patch.object(Path, "read_text", changed):
+                with self.assertRaisesRegex(SystemExit, "Review .*export"):
+                    runpy.run_path(str(checker))
+
+    def test_export_setting_must_be_boolean_false_in_both_targets(self):
+        key = "ITSAppUsesNonExemptEncryption"
+        for info in (self.app_info, self.share_info):
+            for value in (True, "false", 0, None):
+                if value is None:
+                    info.pop(key)
+                else:
+                    info[key] = value
+                self.package()
+                for product in (self.archive, self.ipa):
+                    with self.subTest(target=info["CFBundleExecutable"], file=product.suffix, setting=value):
+                        with self.assertRaisesRegex(ValueError, key):
+                            verify_archive(product, BUNDLE)
+            info[key] = False
 
     def test_both_products_require_device_sdk_27_or_later(self):
         for info in (self.app_info, self.share_info):
