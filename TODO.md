@@ -14,7 +14,7 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
-## 2.10.0 · Agent, cards and cooking refinement
+## 2.10 · Agent, cards and cooking refinement
 
 [Full plan and acceptance criteria](docs/design/CRAB_CAKE_REVIEW.md)
 

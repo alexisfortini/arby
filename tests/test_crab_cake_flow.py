@@ -85,3 +85,16 @@ class CrabCakeFlowTests(KitchenTestCase):
                         dict(message='Add a tea at 4 pm',model_id='builtin',context=context))
         self.assertEqual([m['proposal']['status'] for m in thread['messages'] if 'proposal' in m],
                          ['pending','pending'])
+
+    def test_removing_a_choice_retires_the_original_batch(self):
+        self.register()
+        context={'today':self.day}
+        first=self.api('/api/conversations/new/messages',
+                       dict(message='Plan three dinners',model_id='builtin',context=context))
+        original=first['messages'][-1]['proposal']
+        thread=self.api('/api/conversations/'+first['id']+'/messages',
+                        dict(message='Skip the second one',model_id='builtin',context=context))
+        self.assertEqual(thread['messages'][1]['proposal']['status'],'superseded')
+        self.assertEqual(len(thread['messages'][-1]['proposal']['actions']),2)
+        obsolete=f'/api/conversations/{first["id"]}/proposals/{original["id"]}'
+        self.assertEqual(self.post(obsolete, {'decision':'apply'}).status_code,400)

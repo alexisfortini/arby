@@ -71,13 +71,23 @@ def supersede_prior(messages):
                     # Each earlier action needs its own matching revised action.
                     # A new or unrelated operation stays actionable in its own card.
                     remaining = list(actions)
-                    for old in previous.get('actions', []):
+                    old_actions = previous.get('actions', [])
+                    matched = 0
+                    for old in old_actions:
                         index = next((i for i, candidate in enumerate(remaining)
                                       if same_destination(old, candidate, rename=True, reschedule=moving)), None)
-                        if index is None:
-                            break
-                        remaining.pop(index)
-                    else:
+                        if index is not None:
+                            matched += 1
+                            remaining.pop(index)
+                    # A targeted deletion or replacement inside the latest
+                    # plan can leave a smaller set. Require shared entries so
+                    # an independently requested plan remains available.
+                    revises_batch = (
+                        previous is pending[-1] and len(old_actions)>1 and matched>0 and
+                        all(a.get('tool')=='add_meal' for a in [*old_actions, *actions]) and
+                        bool(re.search(r'\b(?:skip|replace|remove|leave out)\b', request, re.I))
+                    )
+                    if old_actions and (matched == len(old_actions) or revises_batch):
                         previous.update(status='superseded', superseded_by=proposal['id'])
                         pending.remove(previous)
                         break

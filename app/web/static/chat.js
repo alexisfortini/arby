@@ -650,6 +650,7 @@
     const prior=pending?readEdit(proposal):null;
     const actions = prior?.actions || JSON.parse(JSON.stringify(proposal.actions));
     const skipped = new Set(prior?.skipped);
+    if (skipped.size) box.classList.add('selecting');
     const recipeIndex=actions.findIndex(a=>a.tool==='save_recipe');
     const dinnerIndex=actions.findIndex(a=>['add_meal','set_meal'].includes(a.tool));
     const pairedName = recipeIndex>=0 && dinnerIndex>=0 && actions.length===2 &&
@@ -729,6 +730,7 @@
           });
           sync();
           const replacement=proposalView(proposal);
+          replacement.classList.add('selecting');
           const open=[...box.querySelectorAll('.choice-content')].map(d=>d.open);
           box.replaceWith(replacement);
           replacement.querySelectorAll('.choice-content').forEach((d,i)=>d.open=open[i]);
