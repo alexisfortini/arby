@@ -1,5 +1,7 @@
 # Arby 2.9.0 for iPhone
 
+**Internal beta · 2.9.0 (2)** is available in [Arby Internal](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios). Open TestFlight, select Arby Beta, tap **Update**, then try the [iPhone walkthrough](../docs/design/README.md#iphone-review). The app and Share extension were signed together in [the upload workflow](https://github.com/alexisfortini/arby/actions/runs/51226539810). The isolated web service is revision `arby-00069-zar`. Production traffic is unchanged.
+
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 
 The [iPhone build workflow](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) checks an unsigned TestFlight archive and runs the simulator tests on macOS. The default Debug scheme and the **Arby TestFlight** scheme connect to the [isolated web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/). Create a separate beta account with fictional kitchen data. Verify the Arby name, icon and Share extension on an iPhone before inviting testers.

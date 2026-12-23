@@ -114,4 +114,52 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   assert.ok(question);
   assert.equal(await q('#chatInput').inputValue(),question);
   assert.equal(sends,3);
+
+  // Fake an external model locally. Split a preview line across reads, then
+  // deliver the full response with controls only after the preview is visible.
+  await visit('/chat?new=1');
+  await ready();
+  await q('#chatModel').evaluate(menu=>menu.dispatchEvent(new CustomEvent('arby:models',{
+    detail:[{id:'demo',name:'Test stream',providerName:'Fixture',recipient:'demo',curated:true}]
+  })));
+  await q('#modelPicker').click();
+  await q('#modelChoices [data-model=demo]').click();
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{
+    const fetchOriginal=window.fetch;
+    window.previewPosts=0;
+    window.fetch=async(path,options)=>{
+      if(String(path).endsWith('/messages')) {
+        const body=JSON.parse(options.body);
+        window.previewPosts++;
+        if(!body.preview) throw new Error('Preview was not requested');
+        window.previewURL='/api/conversations/turns/'+body.request_id+'/preview';
+        await new Promise(resolve=>{window.finishPreview=resolve});
+        return Response.json({id:crypto.randomUUID(),messages:[
+          {role:'user',content:body.message},
+          {id:crypto.randomUUID(),role:'assistant',model:'demo',content:'Stir slowly until thick.',
+           buttons:[{label:'Search recipes',search:'Sauce'}]}
+        ]});
+      }
+      if(path===window.previewURL) {
+        const stream=new ReadableStream({start(controller) {
+          for(const chunk of ['"Stir"\n" sl','owly"\n']) controller.enqueue(new TextEncoder().encode(chunk));
+          controller.close();
+        }});
+        return new Response(stream,{headers:{'Content-Type':'application/x-ndjson'}});
+      }
+      return fetchOriginal(path,options);
+    };
+  });
+  await q('#chatInput').fill('How do I thicken this sauce?');
+  await button('Send message').click();
+  await q('.pending-reply.receiving').waitFor();
+  assert.equal(await q('.pending-reply').textContent(),'Stir slowly');
+  assert.equal(await button('Search recipes').count(),0);
+  await page.evaluate(()=>window.finishPreview());
+  await button('Search recipes').waitFor();
+  assert.equal(await page.evaluate(()=>window.previewPosts),1);
+  assert.equal(await q('.pending-reply').count(),0);
+  assert.equal(await q('.chat-message[data-role=assistant]').count(),1);
+  assert.match(await q('#chatMessages').innerText(),/Stir slowly until thick/);
 });

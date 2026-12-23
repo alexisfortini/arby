@@ -34,9 +34,13 @@ The owner chose the five kitchen destinations over a combined Groceries tab. Age
 
 - [x] Implement the eleven items above for the internal beta. Keep the same kitchen routes in the web app and iPhone shell.
 - [x] Check the Python suite, Chrome and WebKit flows, accessibility and native project settings. Verify recovery of pending replies without a duplicate send and isolation between signed-in users during streaming.
-- [ ] Verify the signed archive and Apple processing, then confirm the build is available to the internal group.
+- [x] Push [the release](https://github.com/alexisfortini/arby/commit/b17b6ca36e6c6f080c882fc1464141b4b9c43607) and deploy the [isolated beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/). Verify sign-in, plan editing, saved recipe suggestions, account limits and persistence in WebKit and Chrome. Remove the fictional accounts.
+- [x] [Sign the app and Share extension and upload build 2](https://github.com/alexisfortini/arby/actions/runs/51226539810).
+- [x] Verify the signed archive and Apple processing. Apple lists **2.9.0 (2) · Testing** in [Arby Internal](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios). The owner-approved export declaration applies to build 2 only. No external testing or App Store submission.
 - [ ] Test the on-device keyboard, larger text, cooking interruptions, passkeys, haptics and voice. Check a live model title, a manual rename, a generated draft and an explicitly fresh chat.
 - [ ] Configure a transactional email sender and verify delivery separately. Passkey recovery needs a passkey already enrolled on the account.
+- [ ] Monitor calendar Undo for a Firestore commit error. The first hosted run returned HTTP 500 on `kitchen.undo` with `InvalidArgument`. The next three runs passed, including five additional create, reopen and Undo cycles. Repeat with `RB_VERIFY_UNDO=1` on the disposable beta test only. Capture a sanitized failure category if it recurs.
+- [ ] Upgrade the signing runner to Xcode 27 and the iOS 27 SDK before April 2027. Apple accepted build 2 with SDK notice 90725. Recheck the archive and Share extension while keeping the iOS 17 minimum if supported.
 
 **Device gate** · Test the new flow on build 2 before wider distribution. Use the [iPhone walkthrough](docs/design/README.md#iphone-review). Record device-only results separately from local tests. Live Activities and Dynamic Island remain follow-up investigations.
 

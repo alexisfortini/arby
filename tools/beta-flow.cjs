@@ -154,6 +154,21 @@ const password=randomBytes(24).toString('hex')
     assert.equal(await q('.ios-tab-bar [aria-current="page"]').innerText(),'Cook')
     assert.deepEqual(await q('#cookingHub .menu-item strong').allTextContents(),['Ginger rice'])
     await page.evaluate(token=>RB.request('/api/kitchen/undo',{token}),scheduled.undo)
+    // Verify that deleting the last entry and recreating the calendar both
+    // work in the hosted store, including the empty document case.
+    if (process.env.RB_VERIFY_UNDO==='1') {
+      for (let i=0;i<5;i++) {
+        await visit('/cooking')
+        assert.equal(await q('#cookingHub .menu-item strong').count(),0)
+        const entry=await page.evaluate(()=>RB.request('/api/kitchen/entry',{date:localDateISO(),name:'Ginger rice'}))
+        await visit('/cooking')
+        assert.deepEqual(await q('#cookingHub .menu-item strong').allTextContents(),['Ginger rice'])
+        await page.evaluate(token=>RB.request('/api/kitchen/undo',{token}),entry.undo)
+      }
+      await visit('/cooking')
+      assert.equal(await q('#cookingHub .menu-item strong').count(),0)
+      console.log('Five additional create, reopen and Undo cycles verified')
+    }
     await q('.ios-navbar .avatar').click()
     await q('#accountSheet [data-open=historySheet]').click()
     await q('#conversationList a').first().waitFor()
