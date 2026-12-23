@@ -1,0 +1,40 @@
+/* Keep touch scrolling native. Only the active row needs a clipping layer. */
+.row-actions{position:relative;min-width:0;touch-action:pan-y pinch-zoom}
+.row-actions:has(.row-tray){overflow:clip}
+.row-actions.dragging{user-select:none;-webkit-user-select:none}
+.row-actions>.row-tray{translate:var(--offset,0) 0}
+.row-actions:is(.dragging,.revealed)>:first-child{
+  /* Leave the name in view, even on a narrow phone. */
+  mask-image:linear-gradient(to right,#000 calc(100% + var(--offset) - 16px),transparent calc(100% + var(--offset)))
+}
+.row-actions:is(.dragging,.revealed)>:first-child:is(.pantry-row,.shop-row,.plan-row)>:last-child,
+.row-actions:is(.dragging,.revealed)>.history-row>button,
+.row-actions:is(.dragging,.revealed)>.cook-row :is(button,b){opacity:0}
+.row-tray[inert]{pointer-events:none}
+.row-actions :focus-visible{outline-offset:-3px}
+.row-actions+.row-actions,.row-actions+.plan-row,.plan-row+.row-actions{border-top:var(--hair)}
+#conversationList .row-actions,#myRecipes .row-actions{border-top:none}
+#myRecipes:not(.list-mode) .row-actions{display:contents}
+#myRecipes:not(.list-mode) .row-tray{display:none}
+#myRecipes.list-mode .row-actions:has([hidden].library-recipe){display:none}
+#myRecipes.list-mode .row-actions:has(.library-recipe:not([hidden]))~.row-actions{border-top:var(--hair)}
+.row-tray{
+  position:absolute;top:0;left:100%;height:100%;display:flex;align-items:center;
+  gap:5px;padding-left:8px
+}
+.row-tray button{
+  display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;
+  min-width:68px;height:calc(100% - 8px);min-height:44px;max-height:64px;
+  padding:2px 8px;border-radius:14px;font:570 .78rem/1.14 var(--ui);
+  color:var(--text);background:var(--wash)
+}
+.row-tray button svg{width:18px;height:18px}
+.row-tray button.destructive{background:#bc2635;color:white}
+.row-tray button:focus-visible{outline:2px solid currentColor}
+@media(prefers-reduced-motion:no-preference){
+  .row-actions:not(.dragging)>.row-tray{transition:translate .2s cubic-bezier(.22,.75,.25,1)}
+}
+@media print{
+  .row-tray{display:none}
+  .row-actions:has(.row-tray)>:first-child{mask-image:none}
+}

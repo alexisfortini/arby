@@ -188,4 +188,36 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(await q('#recipeSearch').inputValue(),'Weeknight');
   assert.equal(await q('.library-recipe:visible').count(),1);
   assert.equal(new URL(page.url()).search,'');
+
+  // A row's More button must offer the same actions as a swipe. Rename
+  // without leaving Recipes, cancel a deletion, then delete the open chat.
+  await q('.ios-navbar .avatar').click();
+  await q('#accountSheet [data-open=historySheet]').click();
+  const firstChat=q('#conversationList .history-row a').first();
+  const chatURL=await firstChat.getAttribute('href');
+  const rowActions=q('#conversationList .row-actions').filter({has:q('a[href="'+chatURL+'"]')});
+  const more=rowActions.locator('.history-more');
+  const renamed='Quick supper options';
+  await more.press('Enter');
+  await shot('chat-history-actions');
+  page.once('dialog',d=>d.accept(renamed));
+  await rowActions.getByRole('button',{name:/Rename/}).click();
+  await rowActions.getByRole('link',{name:renamed}).waitFor();
+  assert.equal(new URL(page.url()).pathname,'/library');
+  await more.click();
+  page.once('dialog',d=>d.dismiss());
+  await rowActions.getByRole('button',{name:/Delete/}).click();
+  await nav(()=>rowActions.getByRole('link',{name:renamed}).click());
+  await q('#chatWorkspace[data-ready=true]').waitFor();
+  await field.fill('Draft only for this chat');
+  await q('#threadHistory').click();
+  await more.click();
+  page.once('dialog',d=>d.accept());
+  await nav(()=>rowActions.getByRole('button',{name:/Delete/}).click());
+  await q('#chatWorkspace[data-ready=true]').waitFor();
+  assert.equal(await field.inputValue(),'');
+  assert.equal(await q('.chat-message').count(),0);
+  await q('#askHistory').click();
+  await q('#conversationList .history-row a').first().waitFor();
+  assert.equal(await rowActions.count(),0);
 });

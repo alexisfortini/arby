@@ -10,7 +10,7 @@ html:has(.has-player:not(.keyboard,.chat-focus)){
 #kitchenTimer{
   position:fixed;z-index:32;bottom:calc(var(--tab-space,0px) + 8px);
   left:max(var(--player-edge),env(safe-area-inset-left));right:max(var(--player-edge),env(safe-area-inset-right));
-  margin-inline:auto;max-width:540px;height:var(--player-height);padding:4px 6px 4px 14px;
+  margin-inline:auto;max-width:var(--dock-width);height:var(--player-height);padding:4px 6px 4px 14px;
   display:flex;align-items:center;gap:4px;border:1px solid var(--rim);border-radius:22px;
   box-shadow:var(--float);background:var(--pane);color:var(--text);font:500 .95rem/1.25 var(--ui);
   -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)

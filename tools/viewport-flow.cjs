@@ -27,7 +27,8 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
         navigation:topTabs ? !!nav && !bar && brand.right<=nav.left && nav.right<=tools.left : !!bar && !nav,
         fits:[voice,add,prefs,model,history].every(r=>r && r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
         preferencesInComposer:prefs.top>=composer.top && prefs.bottom<=composer.bottom,
-        aboveTabBar:composer.bottom<=(bar?.height?bar.top:innerHeight)+1,
+        aboveTabBar:composer.bottom<=(bar?.height?bar.top:innerHeight)+1 && (!bar ||
+          (Math.abs(bar.left-composer.left)<1 && Math.abs(bar.right-composer.right)<1)),
         actionsAbove:picks.bottom<=composer.top+1 && picks.top>=0 && picks.height>0,
         actionsFit:buttons.length>=2 && buttons.every(r=>r.width>=44 && r.height>=44 &&
           r.left>=composer.left-1 && r.right<=composer.right+1),
@@ -241,6 +242,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
       }
       const composer=document.querySelector('.composer').getBoundingClientRect()
       const nav=document.querySelector('.ios-tab-bar').getBoundingClientRect()
+      if(nav.height && (Math.abs(nav.left-composer.left)>1 || Math.abs(nav.right-composer.right)>1))issues.push(['dock width',nav.width,composer.width])
       if(composer.bottom>(nav.height>0?nav.top:window.innerHeight)+.5)issues.push(['composer position',composer.bottom,nav.top])
       const rect=document.querySelector('.proposal-actions .primary').getBoundingClientRect()
       const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)

@@ -21,7 +21,8 @@ from app.core.model_manager import CHAT_EFFORTS, MAX_INPUT_BYTES
 from app.core.plan_commands import copy_for_plan
 from app.core.quick_suggestions import clean_ideas, remember_topics, should_request_ideas
 from app.core.recipe_choices import (asks_for_new_ideas, asks_for_other_choices, asks_for_saved_recipes,
-                                     choice_card, is_recipe_discovery, is_saved_recipe, recipe_choices)
+                                     choice_card, is_recipe_discovery, is_saved_recipe, recipe_choices,
+                                     starter_choices)
 from app.core.model_context import (for_provider, draft_for_provider, carry_sources, choose_sources,
                                     style, instructions_for_provider)
 
@@ -257,22 +258,33 @@ class AssistantWorkspace:
                     break
                 seen.update(option['id'] for option in prior_reply.get('choices', []))
         saved_only = asks_for_saved_recipes(query) or asks_for_saved_recipes(message)
-        if not local['library']:
-            if saved_only:
-                return ('Turn on Saved recipes in Kitchen sources to search your library.', [], query,
-                        [{'action':'kitchen_sources'}])
+        if not local['library'] and saved_only:
+            return ('Turn on Saved recipes in Kitchen sources to search your library.', [], query,
+                    [{'action':'kitchen_sources'}])
+        if not local['library'] and not builtin:
             return None
-        library = self.agent.cookbook_manager.load_recipes()
-        if not any(is_saved_recipe(row) for row in library):
-            # Built-in can still use its explicit starter prompts in an empty kitchen.
-            used_saved_lookup = builtin and re.match(
-                r"^(?:what (?:else )?(?:can|should|could|shall) (?:i|we)|what(?:'s| is) for)\b", message, re.I)
-            if not saved_only and not used_saved_lookup:
+        library = self.agent.cookbook_manager.load_recipes() if local['library'] else []
+        empty = not any(is_saved_recipe(row) for row in library)
+        if empty:
+            if saved_only:
+                return ('Add a recipe from a PDF, a link or your notes and I can find matches from your library.',
+                        [], query, [{'action':'import_pdf'}, {'action':'paste_recipe'}, {'action':'browse_recipes'}])
+            if not builtin:
                 return None
-            return ('Add a recipe from a PDF, a link or your notes and I can find matches from your library.',
-                    [], query, [{'action':'import_pdf'}, {'action':'paste_recipe'}, {'action':'browse_recipes'}])
         data = self.context({**local, 'library': False, 'calendar': False, 'ideas': False,
                              'today': selection.get('today')}, builtin=True)
+        if empty:
+            choices = starter_choices(query, data, exclude=seen, limit=4)
+            cards = [choice_card(row, '/inspiration/' + row['starter']) for row in choices[:3]]
+            if not cards:
+                copy = ('Those are all my matching starter recipes.' if seen else
+                        'I don’t have a starter recipe for that. Try a different ingredient or paste a recipe.')
+                return copy, [], query, [{'action':'paste_recipe'}, {'action':'model_connections'}]
+            buttons = []
+            if len(choices) > len(cards):
+                buttons.append({'action':'follow_up', 'label':'More ideas', 'value':'More options'})
+            return ('Try this starter recipe.' if len(cards) == 1 else 'A few ideas from Arby’s starter recipes.',
+                    cards, query, buttons)
         choices = recipe_choices(query, {**data, 'recipes': library}, exclude=seen, limit=4)
         cards = [choice_card(row, '/library/view/' + row['id']) for row in choices[:3]]
         buttons = []

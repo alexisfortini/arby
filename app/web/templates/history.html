@@ -5,7 +5,7 @@
 <div class="narrow-page">
   {{ page('Cooking history') }}
   {% if history %}
-    <label class="search-wrap">{{ icon('search') }}<input type="search" id="historySearch" name="search" placeholder="Search meals or notes…" aria-label="Search history"></label>
+    <label class="search-wrap">{{ icon('search') }}<input type="search" id="mealHistorySearch" name="search" placeholder="Search meals or notes…" aria-label="Search history"></label>
     <div class="stack" id="historyList">
     {% for index, entry in history %}
       <article class="panel stack tight" data-history-entry>

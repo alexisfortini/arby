@@ -473,7 +473,7 @@
     const list = el('ul', 'saved-options-list');
     for (const recipe of rows.slice(0, 6)) {
       if (!recipe || typeof recipe.name !== 'string' || !recipe.name.trim()) continue;
-      const recipeURL = localURL(recipe.recipe_url, /^\/library\/view\/[^/]+$/);
+      const recipeURL = localURL(recipe.recipe_url, /^\/(?:library\/view\/[^/]+|inspiration\/[\w-]+)$/);
       if (!recipeURL) continue;
       const card = el('li', 'saved-option'), open = el('a', 'saved-option-open');
       open.href = recipeURL.href;
@@ -503,7 +503,7 @@
     }
     if (!list.childElementCount) return null;
     const group = el('section', 'saved-options');
-    group.setAttribute('aria-label', 'Saved recipes');
+    group.setAttribute('aria-label', list.querySelector('a[href*="/inspiration/"]') ? 'Starter recipes' : 'Saved recipes');
     group.append(list);
     return group;
   }
@@ -1112,6 +1112,7 @@
     dictation.disabled=on;
     if (on && modelPopover.matches(':popover-open')) modelPopover.hidePopover();
     modelPicker.disabled=model.disabled=effort.disabled=on;
+    for (const id of ['renameChat','exportChat','undoChat','deleteChat']) $(id).disabled=on || !conversation;
     $('newChat').disabled=on; $('chatComposer').setAttribute('aria-busy',String(on));
   }
   function pendingTurn() {
@@ -1460,12 +1461,23 @@
       focus(false);
     }
   });
+  document.addEventListener('rb-chat-updated',({detail})=>{
+    if (conversation?.id!==detail.id) return;
+    if (detail.title) {
+      conversation.title=detail.title;
+      conversation.title_source=detail.title_source;
+    }
+    if (typeof detail.pinned==='boolean') conversation.pinned=detail.pinned;
+  });
+  document.addEventListener('rb-chat-deleted',({detail})=>{
+    if (conversation?.id!==detail) return;
+    for(const row of conversation.messages) if(row.proposal)forgetEdit(row.proposal);
+    location.replace('/chat?new=1');
+  });
   $('renameChat').onclick=async()=>{
     if(!conversation || busy) return;
-    const title=prompt('Name this conversation',conversation.title);
-    if(!title?.trim()) return;
     await submit($('renameChat'),async()=>{
-      conversation=await request('/api/conversations/'+conversation.id,{title},{method:'PATCH'});hide();render();
+      if (await window.RB.renameConversation(conversation)) hide();
     },'');
   };
   $('exportChat').onclick=()=>{
@@ -1475,12 +1487,8 @@
     setTimeout(()=>URL.revokeObjectURL(url),1000);hide();
   };
   $('deleteChat').onclick=async()=>{
-    if(!conversation || busy || !confirm('Delete this conversation? Your saved kitchen changes will stay.')) return;
-    await submit($('deleteChat'),async()=>{
-      await request('/api/conversations/'+conversation.id,undefined,{method:'DELETE'});
-      for(const row of conversation.messages) if(row.proposal)forgetEdit(row.proposal);
-      store.remove(draftKey());store.remove(settingsKey());location.replace('/chat');
-    },'');
+    if(!conversation || busy) return;
+    await submit($('deleteChat'),()=>window.RB.deleteConversation(conversation),'');
   };
   async function undo(id){
     if(busy) return;

@@ -59,6 +59,43 @@ class SelectedFields(unittest.TestCase):
 
 
 class ModelRequestTests(KitchenTestCase):
+    def test_empty_kitchen_discovery_offers_real_starters_without_writes_or_model_calls(self):
+        self.register()
+        with patch.object(ModelManager, 'generate', side_effect=AssertionError('Unexpected provider call')):
+            def ask(text, thread='new', **context):
+                return self.api(f'/api/conversations/{thread}/messages', {
+                    'message': text, 'model_id': 'builtin', 'context': context})
+
+            first = ask('Give me three dinner ideas I can make in 20 minutes.')
+            reply = first['messages'][-1]
+            self.assertNotIn('proposal', reply)
+            self.assertEqual(len(reply['choices']), 3)
+            for card in reply['choices']:
+                self.assertLessEqual(card['prep_minutes'] + card['cook_minutes'], 20)
+                self.assertEqual(card['source_label'], 'Starter recipe')
+                self.assertTrue(card['recipe_url'].startswith('/inspiration/'))
+                self.assertIsNone(card['cook_url'])
+                page = self.get(card['recipe_url'])
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(b'Starter recipe', page.data)
+                self.assertIn(b'id="cookNow"', page.data)
+            again = ask('More options', first['id'])['messages'][-1]['choices']
+            self.assertTrue(again)
+            self.assertFalse({c['id'] for c in again} & {c['id'] for c in reply['choices']})
+            for question in ('I’m not sure what to make', 'I don’t know what to cook',
+                             'What can I make for breakfast?', 'What can I make tonight?'):
+                self.assertEqual(len(ask(question)['messages'][-1]['choices']), 3)
+            rice = ask('What can I make with rice, mushrooms and ginger?')['messages'][-1]
+            self.assertEqual([row['name'] for row in rice['choices']], ['Ginger mushroom rice'])
+            self.assertEqual(rice['choices'][0]['recipe_url'], '/inspiration/rice')
+            for question in ('Only from my PDFs', 'What can I make from my saved recipes?'):
+                restricted = ask(question)['messages'][-1]
+                self.assertEqual(restricted['choices'], [])
+                self.assertIn('Import PDF', [b['label'] for b in restricted['buttons']])
+            off = ask('What can I make from my PDFs?', library=False)['messages'][-1]
+            self.assertEqual(off['choices'], [])
+            self.assertEqual(off['buttons'][0]['sheet'], 'chatSources')
+
     def test_general_dinner_request_reaches_model_when_saved_recipes_do_not_fit(self):
         self.register()
         self.api('/api/kitchen/recipe', {'recipe':{'name':'Slow beans', 'category':'Dinner', 'source':'pdf',

@@ -13,7 +13,7 @@
     <button type="submit" class="round primary" aria-label="Add to list">{{ icon('plus') }}</button>
   </form>
   <div class="actions quick-extras">
-    <button type="button" id="shopPeriod" data-open="listOptions" class="text-action">{{ icon('calendar-days') }} <span>Next 2 weeks</span> {{ icon('chevron-down') }}</button>
+    <button type="button" id="shopPeriod" data-open="shoppingDates" aria-haspopup="dialog" class="text-action">{{ icon('calendar-days') }} <span>Next 2 weeks</span> {{ icon('chevron-down') }}</button>
     <a href="/chat" class="text-action" id="askShopping" data-ask="What groceries should I buy?">{{ icon('sparkles') }} Ask Arby</a>
     <button type="button" id="shareList" class="round quiet" aria-label="Share list" title="Share list">{{ icon('share') }}</button>
   </div>
@@ -42,19 +42,21 @@
     <a href="/calendar" class="text-action">See plan {{ icon('arrow-right') }}</a>
   </div>
 </div>
-{% call sheet('listOptions','Shopping options') %}
+{% call sheet('shoppingDates','Shopping dates') %}
   <label class="field">Recipes to include<select name="period" id="period">
     <option value="0">Today</option>
     <option value="2">Next 3 days</option><option value="6">Next 7 days</option><option value="14">Next 2 weeks</option><option value="all">Every upcoming meal</option>
     <option value="custom">Only my own items</option>
   </select></label>
-  <p class="caption">Excludes leftovers and completed meals.</p>
+  <p class="caption">Your own items stay on the list. Leftovers and finished meals are excluded.</p>
+{% endcall %}
+{% call sheet('listOptions','Shopping options') %}
   <div class="ios-grouped-list">
     {{ setting('/pantry','Pantry','carrot') }}
     {% if kitchen_role!='viewer' %}<button type="button" class="menu-item" id="pasteReceipt">{{ icon('scan-line') }} Scan or paste a receipt</button>{% endif %}
     <button type="button" class="menu-item" id="copyList">{{ icon('copy') }} Copy list</button>
-    <button type="button" class="menu-item" id="checkAll">{{ icon('check-check') }} Check all</button>
-    <button type="button" class="menu-item" id="uncheckAll">{{ icon('rotate-ccw') }} Uncheck all</button>
+    <button type="button" class="menu-item" id="checkAll">{{ icon('check-check') }} <span>Check all</span></button>
+    <button type="button" class="menu-item" id="uncheckAll">{{ icon('rotate-ccw') }} <span>Uncheck all</span></button>
     <button type="button" class="menu-item" data-phone="offline" hidden>{{ icon('smartphone') }} Take this list offline</button>
     <button type="button" class="menu-item" id="printList">{{ icon('printer') }} Print list</button>
   </div>

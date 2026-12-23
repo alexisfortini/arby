@@ -47,6 +47,19 @@
   const selected=()=>cards.filter(c=>$('input',c).checked).map(c=>c.dataset.id);
   const viewKey='rb-recipes-layout';
   let list=store.get(viewKey,book.dataset.defaultView)==='list', selecting=false;
+  const canEdit = document.body.dataset.role!=='viewer';
+  function prepareCard(card) {
+    if (!canEdit) return;
+    RB.rowActions(card,[
+      {label:'Edit',icon:'pen-line',run:()=>location.assign('/library/edit/'+encodeURIComponent(card.dataset.id))},
+      {label:'Delete',icon:'trash-2',danger:true,run:button=>submit(button,async()=>{
+        if (!confirm('Move “'+card.dataset.name+'” to Recently deleted?')) return;
+        await request('/library/batch/delete',{ids:[card.dataset.id]});
+        done('Moved to Recently deleted.',null,'reload');
+      },'')}
+    ],null,()=>!list || selecting);
+  }
+  cards.forEach(prepareCard);
   const count=()=>{
     const n=selected().length;
     $('#selectedRecipes').textContent=n+' selected';
@@ -80,7 +93,7 @@
       cards.sort((a,b)=>sort==='alpha'?a.dataset.name.localeCompare(b.dataset.name):
         sort==='rating'?Number(b.dataset.rating)-Number(a.dataset.rating):Number(a.dataset.order)-Number(b.dataset.order));
       const fragment=document.createDocumentFragment();
-      for(const card of cards) fragment.append(card);
+      for(const card of cards) fragment.append(card.closest('.row-actions') || card);
       book.append(fragment);
       appliedSort=sort;
     }
@@ -146,6 +159,8 @@
     }
     appliedSort='';
     if($('#exportAll'))$('#exportAll').hidden=false;
+    book.prepend(copy);
+    prepareCard(copy);
     cards.unshift(copy);
     setView();display();
   });

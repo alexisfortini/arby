@@ -62,24 +62,31 @@
   </div>
   <div class="panel stack top-gap" id="defaults">
     <h2>Weekly defaults</h2>
-    <p class="muted">Apply these only when you select “Use my weekly defaults”.</p>
     <form method="post" class="form-stack">
       <input type="hidden" name="action" value="slots">
       <label>Shortcuts, separated by commas<input name="slots" value="{{ slots|join(', ') }}" placeholder="Breakfast, lunch, dinner, snack…"></label>
       <div><button class="button outline-btn">Save shortcuts</button></div>
     </form>
     {% if slots %}
-    <form method="post" action="/calendar/settings" class="form-stack">
+    <form method="post" action="/calendar/settings" class="form-stack" id="weeklyDefaults" data-start="{{ today }}">
       <input type="hidden" name="view_mode" value="week">
       {% for day in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}
-      <fieldset class="defaults-line"><legend>{{ day }}</legend><div class="actions">{% for slot in slots %}
-        <label class="check"><input name="{{ day }}_{{ slot }}" type="checkbox" {% if config.get('schedule',{}).get(day,{}).get(slot) %}checked{% endif %}>{{ slot|capitalize }}</label>
+      <fieldset class="defaults-line" data-day="{{ day }}"><legend>{{ day }}</legend><div class="actions">{% for slot in slots %}
+        <label class="check"><input name="{{ day }}_{{ slot }}" type="checkbox" data-slot="{{ slot }}" {% if config.get('schedule',{}).get(day,{}).get(slot) %}checked{% endif %}>{{ slot|capitalize }}</label>
       {% endfor %}</div></fieldset>
       {% endfor %}
-      <label>Default number of days<input name="duration_days" type="number" min="1" max="84" required value="{{ config.duration_days|default(3) }}"></label>
-      <div><button class="button green">Save defaults</button></div>
+      <label>Default number of days<input name="duration_days" type="number" min="1" max="84" required value="{{ [84, config.duration_days|default(3)|int]|min }}"></label>
+      <p class="caption">Draft in Agent opens an editable request starting {{ today }}. Nothing is saved or sent.</p>
+      <p role="status" id="draftWeekStatus" class="status"></p>
+      <div class="actions spread">
+        <button class="button green">Save defaults</button>
+        <button type="button" class="text-action" id="draftWeek">{{ icon('message-circle') }} Draft in Agent</button>
+      </div>
     </form>
     {% endif %}
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+  {% if slots %}<script src="/static/planning-defaults.js?v={{ asset_version }}" defer></script>{% endif %}
 {% endblock %}

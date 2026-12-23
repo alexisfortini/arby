@@ -3,7 +3,7 @@ from copy import deepcopy
 from unittest import TestCase
 
 from app.core.recipe_choices import (
-    asks_for_other_choices, choice_card, is_recipe_discovery, is_saved_recipe, recipe_choices,
+    asks_for_other_choices, choice_card, is_recipe_discovery, is_saved_recipe, recipe_choices, starter_choices,
 )
 
 
@@ -68,6 +68,21 @@ class RecipeChoicesTests(TestCase):
         fast = recipe_choices('What can we make with eggs in 15 minutes?', context)
         self.assertEqual([row['id'] for row in fast], ['p4'])
         self.assertEqual(recipe_choices('What can we make with asparagus?', context), [])
+
+    def test_starters_honor_meal_time_food_preferences_and_search_scope(self):
+        context = {'preferences': {'long_term_preferences': 'vegan'}}
+        choices = starter_choices('What can I make for dinner under 20 minutes without garlic?', context)
+        self.assertTrue(choices)
+        for row in choices:
+            self.assertLess(row['prep_minutes'] + row['cook_minutes'], 20)
+            self.assertIn('vegan', row['tags'])
+            self.assertNotIn('garlic', ' '.join(row['ingredients']).casefold())
+        self.assertEqual(starter_choices('What can I make in 1 minute?', context), [])
+        self.assertEqual(starter_choices('What can I make from my PDFs?', context), [])
+        self.assertEqual(starter_choices('What can I make with lobster and rice?', context), [])
+        pots = starter_choices('Suggest three dinners I can make in one pot.', {})
+        self.assertTrue(pots)
+        self.assertTrue(all('one-pot' in row['tags'] for row in pots))
 
     def test_pdf_filter_and_previous_choices(self):
         pdf = recipe('from-pdf', 'Garlic Soup', 'garlic')

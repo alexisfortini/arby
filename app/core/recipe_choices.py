@@ -1,20 +1,21 @@
-"""Rank saved recipes for open-ended meal questions without rewriting the recipes."""
+"""Rank saved recipes and clearly separate starter ideas for open-ended questions."""
 import re
 
-from app.core.inspiration import ingredients_in, matches_preferences, pantry_terms, words
+from app.core.inspiration import RECIPES, ingredients_in, matches_preferences, pantry_terms, words
 
 
 _DISCOVERY = re.compile(
     r"\b(?:"
     r"what (?:else )?(?:can|should|could|shall) (?:i|we) (?:make|cook|eat|have)"
-    r"|what(?:'s| is) (?:a good|something|for (?:dinner|lunch|breakfast))"
-    r"|(?:don't know|not sure|undecided) (?:what|about what) to (?:make|cook|eat|have)"
+    r"|what(?:['’]s| is) (?:a good|something|for (?:dinner|lunch|breakfast))"
+    r"|(?:don['’]t know|not sure|undecided) (?:what|about what) to (?:make|cook|eat|have)"
     r"|(?:ideas?|suggestions?|options?|recommendations?) (?:for|using|from|with|of)\b"
-    r"|(?:show|suggest|recommend|find|pick|give) (?:me )?(?:a |some |several |a few )?"
+    r"|(?:show|suggest|recommend|find|pick|give) (?:me )?(?:a |some |several |a few |three |3 )?"
     r"(?:recipes?|meals?|ideas?|suggestions?|options?|dinners?|lunch(?:es)?|breakfasts?|snacks?|desserts?|drinks?|something|anything)\b"
     r"|(?:use|cook with) what (?:i|we) have\b"
     r"|(?:what|which) (?:one|recipe|meal) (?:from|in) (?:my|our|the)\b"
     r"|(?:check|look|search|pick) (?:in |through |from )?(?:my|our) (?:pdfs?|cookbook|recipe library)\b"
+    r"|^(?:only )?(?:from )?(?:my |our )?(?:pdfs?|saved recipes?)(?: only)?[.!? ]*$"
     r"|recipe for\b"
     r"|(?:dinner|lunch|breakfast|meal|recipe|food|snack|drink|dessert) (?:ideas|options|suggestions|recommendations)\b"
     r"|surprise me\b"
@@ -68,11 +69,11 @@ _EXTRA_STOP = set(
     "different another else surprise suggest suggestion uncertain undecided sure options option "
     "minutes mins maximum least served servings serving people guest vegan vegetarian gluten-free dairy-free "
     "gluten dairy allergics allergic paste source pdf file folder library recipe saved use using "
-    "morning afternoon evening could please bought tried don't know got you feel craving "
+    "morning afternoon evening could please bought tried don know got you feel craving "
     "think thinking looking unsure hungry need tell dinner option cafe other hoping "
     "minute minutes under within less than more only list few week weekend weekdays "
     "present available own produce around was were are what whatever works little "
-    "check browse through search pick scan cookbook recipes".split()
+    "not these check browse through search pick scan cookbook recipes".split()
 )
 _GENERATED = {
     'arby', 'rb', 'r.b.', 'ai', 'chef', 'ai generated', 'generated',
@@ -169,9 +170,22 @@ def _suitable_moment(moment, labels):
 
 def recipe_choices(message, context, *, exclude=(), limit=3):
     """Return the exact stored recipes that suit the request in ranked order."""
+    saved = (row for row in context.get('recipes', ()) if is_saved_recipe(row))
+    return _rank_choices(message, context, saved, exclude, limit)
+
+
+def starter_choices(message, context, *, exclude=(), limit=3):
+    """A separate source for Built-in on a fresh account. Never invent library IDs."""
+    if asks_for_saved_recipes(message):
+        return []
+    ideas = ({**row, 'id': 'starter:' + row['starter']} for row in RECIPES)
+    return _rank_choices(message, context, ideas, exclude, limit, starter=True)
+
+
+def _rank_choices(message, context, candidates, exclude, limit, *, starter=False):
     if limit <= 0:
         return []
-    query = message.casefold()
+    query = re.sub(r'\bone pot\b', 'one-pot', message.casefold())
     moment_match = _MOMENT.search(query)
     moment = _CATEGORY.get(moment_match[1], moment_match[1]) if moment_match else None
     if not moment and re.search(r'\b(?:tonight|this evening)\b', query):
@@ -179,6 +193,8 @@ def recipe_choices(message, context, *, exclude=(), limit=3):
     time = _RUNTIME.search(query)
     minutes_limit = int(time[2]) - int(time[1] in ('under', 'less than')) if time else None
     requested = _terms(_EXCLUDE.sub(' ', query))
+    if starter and not moment and not requested:
+        moment = 'main'
     forbidden = set().union(*(_terms(match[1]) for match in _EXCLUDE.finditer(query)))
     pantry, soon = pantry_terms(context)
     preference = (context.get('preferences', {}).get('long_term_preferences') or '').casefold()
@@ -188,9 +204,7 @@ def recipe_choices(message, context, *, exclude=(), limit=3):
     pdf_only = bool(_PDF_REQUEST.search(query))
 
     ranked = []
-    for row in context.get('recipes', ()):
-        if not is_saved_recipe(row):
-            continue
+    for row in candidates:
         name_key = _normalized_name(row['name'])
         if row['id'].casefold() in excluded or row['name'].casefold() in excluded:
             continue
@@ -209,6 +223,10 @@ def recipe_choices(message, context, *, exclude=(), limit=3):
         named = len(requested & names)
         ingredient = len(requested & (foods | tags))
         if requested and not (named or ingredient):
+            continue
+        # A shared word like ginger alone doesn't make a smoothie a match for
+        # a request to use rice, mushrooms and ginger.
+        if starter and not requested.issubset(names | foods | tags):
             continue
         # The complete request comes first. Favor matching PDFs, then pantry
         # fit, dishes that use up ingredients soon, and variety across meals.
@@ -242,7 +260,8 @@ def recipe_photo(url):
 def choice_card(row, recipe_url):
     """Expose only the fields needed to preview an existing recipe."""
     label = (
-        'From your PDF library' if is_pdf_recipe(row)
+        'Starter recipe' if row.get('starter')
+        else 'From your PDF library' if is_pdf_recipe(row)
         else 'From your saved links' if row.get('source_url')
         else 'From your recipes'
     )
@@ -250,6 +269,6 @@ def choice_card(row, recipe_url):
         'id':row['id'], 'name':row['name'], 'recipe_url':recipe_url, 'source_label':label,
         'servings':row.get('servings'), 'prep_minutes':row.get('prep_minutes', 0),
         'cook_minutes':row.get('cook_minutes', 0),
-        'cook_url':'/library/cook/' + row['id'],
+        'cook_url':None if row.get('starter') else '/library/cook/' + row['id'],
         'image_url':recipe_photo(row.get('image_url')),
     }

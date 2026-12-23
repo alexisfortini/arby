@@ -73,7 +73,40 @@
     $('.sheet-content',dialog)?.scrollTo(0,0);
     if (id==='historySheet') loadChatHistory(dialog);
   }
-  // Chat search is local to the open sidebar. Only titles and IDs are fetched.
+  // The thread menu and the history sidebar share the same commands. A
+  // background chat can be edited without opening it or losing a draft.
+  const chatURL = id => '/api/conversations/'+encodeURIComponent(id);
+  async function renameConversation(row) {
+    const title = prompt('Name this conversation',row.title)?.trim();
+    if (!title || title===row.title) return;
+    const result = await request(chatURL(row.id),{title},{method:'PATCH'});
+    document.dispatchEvent(new CustomEvent('rb-chat-updated',{detail:result}));
+    return result.title;
+  }
+  async function deleteConversation(row) {
+    if ($('#newChat')?.disabled && new URLSearchParams(location.search).get('id')===row.id) {
+      throw new Error('Wait for this reply or stop it before deleting the chat.');
+    }
+    if (!confirm('Delete “'+row.title+'”? Your saved kitchen changes will stay.')) return false;
+    await request(chatURL(row.id),undefined,{method:'DELETE'});
+    const scope = document.body.dataset.account+':'+document.body.dataset.kitchen;
+    const draft = 'arby-chat-draft:'+scope+':'+row.id;
+    store.remove(draft);
+    store.remove(draft+':ingredients');
+    store.remove('arby-chat-choices-v2:'+scope+':'+row.id);
+    const turn = 'arby-chat-turn:'+scope;
+    try { if (JSON.parse(store.get(turn))?.thread===row.id) store.remove(turn); } catch {}
+    // A tool's × must not return to a conversation deleted from its sidebar.
+    if (agentThread()===row.id) {
+      store.remove('arby-tab:'+scope+':/');
+      const fresh = 'arby-started-fresh:'+scope;
+      try { localStorage.setItem(fresh,String(Date.now())); }
+      catch { store.set(fresh,String(Date.now())); }
+    }
+    document.dispatchEvent(new CustomEvent('rb-chat-deleted',{detail:row.id}));
+    return true;
+  }
+  // Chat search is local to the open sidebar.
   async function loadChatHistory(dialog) {
     const list = $('#conversationList',dialog);
     const search = $('#historySearch',dialog);
@@ -92,30 +125,51 @@
         const line = document.createElement('div');
         line.className = 'history-row';
         const item = document.createElement('a');
-        item.textContent = row.title;
         item.href = '/chat?id=' + encodeURIComponent(row.id);
         if (row.id===current) item.setAttribute('aria-current','page');
         const pin = document.createElement('button');
         pin.type = 'button';
         pin.className = 'round quiet';
         pin.innerHTML = icon('pin');
-        line.append(item,pin);
-        pin.onclick = async () => {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'round quiet history-more';
+        more.innerHTML = icon('ellipsis');
+        more.title = 'Chat actions';
+        line.append(item,pin,more);
+        const change = async (action,trigger=more) => {
           if (pin.disabled) return;
-          pin.disabled = true;
+          const index = $$('.history-row',list).indexOf(line);
+          pin.disabled = more.disabled = true;
           try {
-            const result = await request('/api/conversations/'+encodeURIComponent(row.id),
-              {pinned:!row.pinned},{method:'PATCH'});
-            if (!line.isConnected || !dialog.open) return;
-            row.pinned = result.pinned;
+            await action();
+            if (!dialog.open || search.oninput!==draw) return;
             draw();
           } catch (error) { showToast(error.message,'error'); }
           finally {
-            pin.disabled = false;
-            if (dialog.open && line.isConnected) pin.focus();
+            pin.disabled = more.disabled = false;
+            if (dialog.open && search.oninput===draw && (document.activeElement===dialog || !dialog.contains(document.activeElement))) {
+              const links = $$('.history-row a',list);
+              const next = links[index] || links.at(-1) || $('.history-new',dialog);
+              (trigger.isConnected ? trigger : next).focus();
+            }
           }
         };
-        return {row,line,pin};
+        pin.onclick = () => change(async()=>{
+          const result = await request(chatURL(row.id),{pinned:!row.pinned},{method:'PATCH'});
+          row.pinned = result.pinned;
+          document.dispatchEvent(new CustomEvent('rb-chat-updated',{detail:result}));
+        },pin);
+        const wrapper = window.RB.rowActions(line,[
+          {label:'Rename',icon:'pen-line',run:()=>change(async()=>{
+            const title = await renameConversation(row);
+            if (title) row.title = title;
+          })},
+          {label:'Delete',icon:'trash-2',danger:true,run:()=>change(async()=>{
+            if (await deleteConversation(row)) entries.splice(entries.findIndex(entry=>entry.row===row),1);
+          })}
+        ],more,()=>more.disabled);
+        return {row,wrapper,item,pin,more};
       });
       function draw() {
         const term = search.value.trim().toLocaleLowerCase();
@@ -127,16 +181,18 @@
           const heading = document.createElement('h3');
           heading.textContent = pinned ? 'Pinned' : 'Recent';
           content.append(heading);
-          for (const {line,pin,row} of group) {
+          for (const {wrapper,item,pin,more,row} of group) {
+            item.textContent = item.title = row.title;
+            more.setAttribute('aria-label','Chat actions for '+row.title);
             const label = pinned ? 'Unpin' : 'Pin';
             pin.title = label + ' chat';
             pin.setAttribute('aria-label', label + ' ' + row.title);
             pin.classList.toggle('pinned', pinned);
-            content.append(line);
+            content.append(wrapper);
           }
         }
         if (!content.childNodes.length) {
-          status.textContent = 'No matching chats.';
+          status.textContent = entries.length ? 'No matching chats.' : 'Your chats will appear here.';
           content.append(status);
         }
         list.replaceChildren(content);
@@ -156,7 +212,7 @@
     let swipe;
     document.addEventListener('touchstart',event=>{
       swipe = null;
-      if (event.touches.length !== 1 || event.target.closest('input,textarea,select,button,a,.scroll-x,.ios-scroller,dialog:not(#historySheet)')) return;
+      if (event.touches.length !== 1 || event.target.closest('input,textarea,select,button,a,.row-actions,.scroll-x,.ios-scroller,dialog:not(#historySheet)')) return;
       const {clientX:x,clientY:y} = event.touches[0];
       if (sidebar.open || (x >= 24 && x < 68 && !document.querySelector('dialog[open],:popover-open'))) {
         swipe = {x,y,open:sidebar.open};
@@ -555,7 +611,8 @@
   function displayPick(card,visible) {
     card.hidden=!visible;
   }
-  window.RB = { $, $$, displayPick, icon, esc, request, submit, show, hide, done, ensureKitchen, addEntry, store, copyText, cookNow };
+  window.RB = { $, $$, displayPick, icon, esc, request, submit, show, hide, done, ensureKitchen, addEntry, store, copyText, cookNow,
+    renameConversation, deleteConversation };
   // Cache public assets only. No API data, photos, account pages or cross-origin resources.
   if (!window.webkit?.messageHandlers?.rbPhone && 'serviceWorker' in navigator && window.isSecureContext && !location.pathname.startsWith('/admin')) {
     window.addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js',{scope:'/'}).catch(()=>{}),{once:true});

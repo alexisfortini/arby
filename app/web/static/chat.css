@@ -33,7 +33,13 @@ html:has(.ask-page){overscroll-behavior-y:none}
 }
 .chatting:not(.first-turn-pending) .ember-wash{opacity:0;visibility:hidden;transition-delay:0s,.45s}
 :root[data-still] .ember-wash{transition:none}
-.ask-page .arby-content{padding-block:0;--size:720px}
+.ask-page .arby-content{padding-block:0;--size:var(--dock-width)}
+@media(max-width:699px), (max-width:900px) and (pointer:coarse), (max-height:520px) and (pointer:coarse){
+  .ask-page.has-nav .arby-content{
+    max-width:calc(var(--dock-width) + var(--dock-left) + var(--dock-right));
+    padding-inline:var(--dock-left) var(--dock-right)
+  }
+}
 .chat-flow{width:100%;margin-inline:auto}
 .ask-page:not(.chatting) :is(.arby-content,#chatWorkspace,.chat-flow){
   display:flex;flex:1 0 auto;flex-direction:column

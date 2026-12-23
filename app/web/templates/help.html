@@ -11,47 +11,53 @@
   </div>
   <h2>Using Arby</h2>
   <div class="help-questions">
+    <details class="fold"><summary>How do I use swipe actions? {{ icon('chevron-down') }}</summary>
+      <p>Swipe left on an item to see its shortcuts. Tap an action to use it or swipe back to close. You can also open the item or tap … instead.</p>
+      <p>In Plan, Pantry and Shop, tap Undo after deleting an item. For saved recipes, switch to List view to swipe. Restore a recipe from Recipes → … → Recently deleted. Deleting a chat requires confirmation.</p>
+    </details>
     <details class="fold"><summary>Can I change several days at once? {{ icon('chevron-down') }}</summary>
-      <p>Choose Plan → Edit week. Change any names, tap the arrows to move meals or choose Details to set a time. You can also bring in the previous days, then save once. To repeat a longer pattern, save a template in Planning tools.</p>
+      <p>Choose Plan → Edit week. Change names, move meals with the arrows or choose Details to set a time. You can bring in previous days and save once.</p>
+      <p>Use Plan → … → Repeats &amp; templates to reuse meals. For new ideas, open Weekly defaults, select meals and tap Draft in Agent. Edit the request before sending it.</p>
     </details>
     <details class="fold"><summary>What stays free? {{ icon('chevron-down') }}</summary>
       <p>All the tools are open in the beta. Personal API keys can incur separate provider charges. <a class="inline-link" href="/settings/pro">See the proposed plans and AI limits</a>.</p>
     </details>
     <details class="fold" id="first"><summary>How do I get started? {{ icon('chevron-down') }}</summary>
-      <p><a href="/register">Create a free account</a> or <a href="/login">sign in</a>. Open <a href="/">Ask Arby</a>, type a craving or an ingredient. You can skip the pantry, paste a recipe, or add a drink directly to your plan.</p>
+      <p><a href="/register">Create a free account</a> or <a href="/login">sign in</a>. Tell the <a href="/chat">Agent</a> what you’re craving or paste a recipe. You can skip the pantry and add a drink directly to your plan.</p>
       <p>Turn on a passkey in Settings → Passkeys &amp; recovery to sign in faster. Online beta accounts are separate from the original app and local testing.</p>
     </details>
     <details class="fold" id="chat"><summary>What can I ask for? {{ icon('chevron-down') }}</summary>
       <p>Try “What can I make with rice?” or “Plan three dinners.” Tap + → Suggestions for more ideas. Review a draft before saving it.</p>
       <p>Follow up with “Something else,” “Make it for four,” or “Move the second dinner to Friday.”</p>
-      <p>Ask can reopen a chat you used in the past six hours. Use the history icon beside your profile to open another conversation or start a new chat. If you leave during a reply, return to Ask in the same browser tab to recover it.</p>
+      <p>Open the top-left menu in Agent to search chats or start a new one. If you leave during a reply, return to Agent in the same browser tab to recover it.</p>
     </details>
     <details class="fold"><summary>How do I get my recipe into Arby? {{ icon('chevron-down') }}</summary>
-      <p>Paste a recipe into <a href="/">Ask Arby</a> or choose <a href="/library/add">Write a recipe</a>. Start with a title, then use Ingredients and Steps headings if you have them. Check amounts, timing and servings before saving.</p>
+      <p>Paste a recipe into <a href="/chat">Agent</a> or choose <a href="/library/add">Write a recipe</a>. Start with a title, then use Ingredients and Steps headings if you have them. Check amounts, timing and servings before saving.</p>
       <p>With an account you can import a public recipe link. If a website requires sign-in or lacks recipe data, paste text you have permission to use. For English print, choose Recipes → + → Scan a photo. The browser reads the picture on this device. Check the text, especially fractions and temperatures, before continuing. Sending a picture to an AI provider is a separate option.</p>
     </details>
     <details class="fold"><summary>Can I dictate instead of typing? {{ icon('chevron-down') }}</summary>
-      <p>Tap the orange waveform in Ask, then speak. Arby sends your words after a pause, reads its reply and listens again. Tap Interrupt to speak sooner. Tap × or say “stop listening” to end. If you’ve already started typing, use <strong>+ → Live voice chat</strong> to keep your draft.</p>
+      <p>Tap the orange waveform in Agent, then speak. Arby sends your words after a pause, reads its reply and listens again. Tap Interrupt to speak sooner. Tap × or say “stop listening” to end. If you’ve already started typing, use <strong>+ → Live voice chat</strong> to keep your draft.</p>
       <p>Voice uses the model in the message box. Each AI turn uses your usual allowance. Your device may ask to use the microphone. Switching away ends listening.</p>
       <p>To edit your words before sending, tap <strong>+ → Dictate a message</strong> or use keyboard dictation. Your browser or device may send audio to its speech service. You can always type instead.</p>
     </details>
     <details class="fold"><summary>How do I change a draft in chat? {{ icon('chevron-down') }}</summary>
       <p>Open Recipe &amp; details or tap a name in a longer draft. Make your changes and keep chatting. Try “Use lime instead of lemon,” “Make it for four,” or “Move the second dinner to Friday.” Uncheck an item to leave it out. The next message uses the latest draft edits in this tab.</p>
-      <p>Save the version you want. Use Reset edits to return to the previous draft. Conversation options has a switch for advanced JSON editing.</p>
+      <p>Save the version you want. Use Reset edits to return to the previous draft.</p>
     </details>
     <details class="fold"><summary>Can I change a day without starting over? {{ icon('chevron-down') }}</summary>
       <p>Tap an item in <a href="/calendar">Plan</a> to edit it. Use its menu to move, copy, swap or replace it. Entries can share a time or have no time at all. For recurring items, open Time & repeat or <a href="/calendar/planning">save a template</a>.</p>
       <p>Add again copies a recent item onto the selected day. To enter several at once, <a href="/calendar?paste=1">paste a plan</a> with a name on each line. Include weekday headings or dates and times if you know them. Arby also reads lists shared from Plan. Check your draft before saving.</p>
-      <p>Choose Share in the range tools to copy selected dates and names. Turn on Include ingredients &amp; steps to attach serving counts and directions. Review the text first. Paste it into Ask Arby or Plan to open your own editable copy.</p>
+      <p>Choose Share in the range tools to copy selected dates and names. Turn on Include ingredients &amp; steps to attach serving counts and directions. Review the text first. Paste it into Agent or Plan to open your own editable copy.</p>
       <p>Use Undo soon after a change. If other changes would be lost, Arby asks you to check the current plan instead.</p>
     </details>
     <details class="fold"><summary>Can I cook without planning first? {{ icon('chevron-down') }}</summary>
-      <p>Choose Cook now on a recipe. Name multiple timers, listen to steps or use hands-free commands such as “Next”, “Read ingredients” or “Set a timer for five minutes called pasta”. When supported, Keep awake can keep the screen on while you cook. Tap the final step to log it. Tap a duration under a step to start a timer, or use Timer for a different length. Keep the same tab open and visible to see the alert. If you open Shopping or Recipes, tap the countdown to return to cooking. You can add the dish to your history when you finish.</p>
+      <p>Choose Cook now on a recipe. Try “Next”, “Read ingredients” or “Set a timer for five minutes called pasta”. Use Stay awake to keep the screen on when supported.</p>
+      <p>Tap a duration under a step or open Timers to set your own. Keep the tab visible for alerts. Tap the countdown in Shop or Recipes to return to cooking. You can log the dish when you finish.</p>
       <p>In the iPhone app, open the countdown and choose Alert on this iPhone for an optional background notification. With notifications off, use the on-screen timer. Keep your own timer for anything you can’t miss.</p>
     </details>
     <details class="fold"><summary>How do shopping and the pantry work? {{ icon('chevron-down') }}</summary>
-      <p><a href="/plan/grocery">Shopping</a> combines ingredients from upcoming recipes with the extras you add. Check your date range and mark leftovers so they don’t generate a second list. Review pantry matches before checking off items or adding purchases to stock.</p>
-      <p>Open Shopping → Pantry and tap Scan to read a printed receipt or list. You can also paste a receipt into Pantry, Shopping or Ask Arby. Check the suggested lines for names, quantities and personal information. Receipt text is processed on the device unless you choose to use a connected model to read it.</p>
+      <p><a href="/plan/grocery">Shop</a> combines ingredients from upcoming recipes with the extras you add. Check your date range and mark leftovers so they don’t generate a second list. Review pantry matches before checking off items or adding purchases to stock.</p>
+      <p>Open Pantry → Scan to read a printed receipt or list. You can also paste a receipt into Pantry, Shop or Agent. Check names, quantities and personal information. Receipt text is processed on the device unless you choose to use a connected model to read it.</p>
       <p>Open Shop to copy the list or choose a store. If a direct Instacart connection is available, you can share selected items to create a shopping page. You complete any purchase with the retailer. Expand the selection to copy one search term at a time.</p>
     </details>
     <details class="fold" id="ai"><summary>Where do I choose an AI model? {{ icon('chevron-down') }}</summary>

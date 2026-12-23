@@ -14,6 +14,20 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.9.3 · First friends beta
+
+[Menu review and test script](docs/design/FRIENDS.md) · [Recipe sourcing options](docs/RECIPE_SOURCES.md)
+
+- [x] Align the five phone shortcuts with the composer on Home and in a conversation. Show the active tool only when open.
+- [x] Add swipe shortcuts with tap alternatives across history and all five tools. Verify confirmation, Undo, recipe recovery and filtered shopping checks.
+- [x] Review secondary menus, group capture and account actions, separate shopping dates and make Weekly defaults open an editable Agent prompt.
+- [x] Verify a new Built-in account can get three starter choices, plan one, shop and open cooking without setting up a pantry, library or API key.
+- [ ] Before sending a self-serve invite, verify real password reset email delivery, sign-in on another device and the intended AI access with a non-owner account. Keep the first test supervised until recovery works.
+- [ ] On iPhone, check swipe versus scroll, tapping to dismiss, the return to Agent, touch targets with larger text, VoiceOver, lock-screen timer alerts and offline shopping. Verify external TestFlight access separately.
+- [ ] Watch two first-time cooks complete dinner without coaching. If either has trouble returning to Agent, test a labeled return control before changing the five destinations.
+- [ ] Separate the calendar’s custom view length from the weekly draft length. Verify mixed weekday drafts with Built-in and a connected model.
+- [ ] Evaluate cited, tested recipes and technique notes against a small set of real meals. Review provider terms, costs and attribution before enabling new services.
+
 ## 2.9.2 · Web update for TestFlight build 2
 
 - [x] Keep the five tools at the bottom on phones and at the top on desktop. Extend the Home gradient to 35% of the small viewport, capped at 360px. Keep the chef credit and remove the enclosing quotation marks.
@@ -92,7 +106,7 @@ Browser coverage includes [layout, animation and tab state](tools/viewport-flow.
 
 - [ ] Make the timeline easy to navigate by swipe, tap and keyboard. Test two drinks at the same time, an untimed snack, repeats and moving one item without changing its neighbors.
 - [ ] Simplify grouped shopping and pantry entry. Test optional quantities, staples, quick checkmarks, Undo, offline reconciliation and recovery from a failed save.
-- [ ] Confirm a new cook can ask for ideas, plan and shop with an empty pantry.
+- [x] Confirm a new cook can ask for ideas, plan and shop with an empty pantry in browser tests. Observe actual cooks separately.
 
 ## 6. Cooking
 

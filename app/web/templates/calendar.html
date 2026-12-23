@@ -77,16 +77,27 @@
     <button type="button" class="menu-item" data-plan-batch>{{ icon('calendar') }}<span>{% if kitchen_role=='viewer' %}Share a range{% else %}Edit or share a range{% endif %}</span>{{ icon('chevron-right') }}</button>
     {% if kitchen_role!='viewer' %}<button type="button" class="menu-item" data-paste-plan>{{ icon('clipboard-paste') }}<span>Paste a plan</span>{{ icon('chevron-right') }}</button>{% endif %}
     {{ setting('/plan/view','Upcoming meals','list') }}
-    {{ setting('/plan/cook','Cooking mode','cooking-pot') }}
-    {{ setting('/calendar/planning?date=' ~ ref_date,'Repeats & templates','repeat-2') }}
-    {{ setting('/calendar/planning?date=' ~ ref_date ~ '#defaults','Planning defaults','sliders-horizontal') }}
-    {{ setting('/history','Cooking history','history') }}
+    {% if kitchen_role!='viewer' %}
+      {{ setting('/calendar/planning?date=' ~ ref_date,'Repeats & templates','repeat-2') }}
+      {{ setting('/calendar/planning?date=' ~ ref_date ~ '#defaults','Weekly defaults','sliders-horizontal') }}
+    {% endif %}
   </div>
-  <form action="/calendar/set_duration" method="post" class="form-stack">
-    <input type="hidden" name="view_mode" value="planning"><input type="hidden" name="date" value="{{ ref_date }}">
-    <label>Custom view length in days<input type="number" name="duration_days" required min="1" max="90" value="{{ duration_days }}"></label>
-    <button class="button soft">Use custom view</button>
-  </form>
+  <details class="fold">
+    <summary>Cooking {{ icon('chevron-down') }}</summary>
+    <div class="ios-grouped-list">
+      {{ setting('/cooking','Ready to cook','cooking-pot') }}
+      {{ setting('/plan/cook','Guided cooking','play') }}
+      {{ setting('/history','Cooking history','history') }}
+    </div>
+  </details>
+  <details class="fold" {% if kitchen_role=='viewer' %}hidden{% endif %}>
+    <summary>Custom view {{ icon('chevron-down') }}</summary>
+    <form action="/calendar/set_duration" method="post" class="form-stack">
+      <input type="hidden" name="view_mode" value="planning"><input type="hidden" name="date" value="{{ ref_date }}">
+      <label>Number of days<input type="number" name="duration_days" required min="1" max="90" value="{{ duration_days }}"></label>
+      <button class="button soft">Use custom view</button>
+    </form>
+  </details>
 {% endcall %}
 {% if kitchen_role!='viewer' %}
 {% call sheet('pasteMenu','Paste a plan') %}

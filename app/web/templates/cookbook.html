@@ -87,20 +87,20 @@
     {% endif %}
     {{ setting('/library/trash','Recently deleted','trash-2') }}
     {% if not trial_mode %}
-      {{ setting('/settings?tab=data','Import & export kitchen','archive') }}
-      {{ setting('/library/ignored','Ignored PDF files','eye-off') }}
+      {{ setting('/settings?tab=data#import-export','Kitchen data' if kitchen_role=='viewer' else 'Import & export kitchen data','archive') }}
+      {% if kitchen_role!='owner' %}{{ setting('/library/ignored','Skipped PDF files','eye-off') }}{% endif %}
     {% endif %}
   </div>
   {% if not trial_mode and kitchen_role=='owner' %}
-  <details class="fold"><summary>Sync PDF folder {{ icon('chevron-down') }}</summary>
+  <details class="fold"><summary>Server PDF folder {{ icon('chevron-down') }}</summary>
     <div class="stack tight">
-      <a class="button soft" href="/library/import-review?kind=file">{{ icon('file-up') }} Choose a PDF from this device</a>
       {% if pdf_model.startswith('gemini-') %}
       <p class="caption">Send new PDFs up to 10 MB each from the server’s recipe folder to Google ({{ pdf_model }}). Recipes are saved automatically. Your provider may charge per file.</p>
       <button type="button" id="syncLibrary" class="button green">{{ icon('refresh-cw') }} Sync PDFs</button>
       <progress value="0" max="100" id="syncProgress" aria-label="PDF import progress" hidden></progress>
       <p class="status" role="status" id="syncStatus"></p>
       {% else %}<p class="caption">Choose a Google model for imports to read files in your recipe folder.</p><a class="text-action" href="/settings?tab=connections">View connections {{ icon('arrow-right') }}</a>{% endif %}
+      {{ setting('/library/ignored','Skipped PDF files','eye-off') }}
     </div>
   </details>
   {% endif %}

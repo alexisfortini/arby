@@ -110,6 +110,12 @@ const password=randomBytes(24).toString('hex')
     assert.equal(await q('.chat-message').count(),0)
     await composer.fill('')
     assert.ok(await q('#chatComposer #engineLabel').isVisible())
+    assert.ok(await page.evaluate(()=>{
+      const tabs=document.querySelector('.ios-tab-bar').getBoundingClientRect()
+      const composer=document.querySelector('#chatComposer').getBoundingClientRect()
+      return typeof window.RB.rowActions==='function' && (!tabs.width ||
+        (Math.abs(composer.left-tabs.left)<1 && Math.abs(composer.right-tabs.right)<1))
+    }), 'The mobile kitchen toolbar must line up with the prompt')
     await q('#modelPicker').click()
     assert.ok(await q('#modelPopover').isVisible())
     await page.keyboard.press('Escape')
@@ -209,6 +215,19 @@ const password=randomBytes(24).toString('hex')
     await q('#pantryList').fill('Olive oil, 2 eggs')
     await nav(()=>q('#addPantry button[type=submit]').click())
     assert.match(await q('#pantryRows').innerText(),/On hand/)
+    await timed('Pantry swipe, delete and Undo',async()=>{
+      await q('.pantry-row').first().evaluate(el=>{
+        const r=el.getBoundingClientRect()
+        for(const type of ['pointerdown','pointermove','pointerup']){
+          el.dispatchEvent(new PointerEvent(type,{pointerType:'touch',isPrimary:true,pointerId:3,
+            bubbles:true,clientX:r.left+r.width*.6-(type==='pointerdown'?0:120),clientY:r.top+24}))
+        }
+      })
+      await nav(()=>q('.row-actions.revealed .destructive').click())
+      assert.equal(await q('.pantry-row').count(),1)
+      await nav(()=>page.getByRole('button',{name:'Undo',exact:true}).click())
+      assert.equal(await q('.pantry-row').count(),2)
+    })
     await page.evaluate(()=>RB.request('/api/kitchen/entry',{date:localDateISO(),name:'Mint tea at 3 pm',quick:true}))
     await page.evaluate(()=>RB.request('/api/kitchen/shop',{items:['2 lemons','Mint']}))
     await visit('/settings?tab=models')

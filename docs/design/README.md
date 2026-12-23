@@ -1,8 +1,8 @@
 # Arby design brief
 
-[Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
+[Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [First friends beta](FRIENDS.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
 
-**2.9.2 · Agent is Home.** Plan, Recipes, Pantry, Shop and Cook open as full-screen tools, with no tool highlighted on Home. Switch tools in one tap or use × to return to the conversation. An explicit request for help prepares editable text. Opening a page never sends its contents to a provider. Preserve direct links and browser history.
+**2.9.3 · Agent is Home.** Plan, Recipes, Pantry, Shop and Cook open as full-screen tools, with no tool highlighted on Home. On phones, align the two edges of the shortcut bar with the prompt. All five shortcuts use the accent on Home. Highlight the current tool when open. Switch tools in one tap or use × to return to the conversation. An explicit request for help prepares editable text. Opening a page never sends its contents to a provider. Preserve direct links and browser history.
 
 **Ember is the approved direction.** The beta uses its animated orange gradient on Home, with Zest’s quieter controls across the kitchen. One type family ties the tabs together. The other boards remain references. [Review the build on an iPhone](#iphone-review).
 

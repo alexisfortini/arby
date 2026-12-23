@@ -35,10 +35,12 @@
   <script src="/static/vendor/icons.js?v={{ asset_version }}" defer></script>
   <script src="/static/ios-ui.js?v={{ asset_version }}" defer></script>
   {% if show_nav and current_user.is_authenticated %}
+    <script src="/static/row-actions.js?v={{ asset_version }}" defer></script>
     <script src="/static/timer.js?v={{ asset_version }}" defer></script>
     <script src="/static/cook-timers.js?v={{ asset_version }}" defer></script>
   {% endif %}
   {% if show_nav %}
+  <link rel="stylesheet" href="/static/row-actions.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/player.css?v={{ asset_version }}">
   {% if not workspace %}<link rel="stylesheet" href="/static/kitchen-pages.css?v={{ asset_version }}">{% endif %}
   {% endif %}
@@ -165,10 +167,8 @@
     <a class="history-new menu-item" href="/chat?new=1">{{ icon('message-circle-plus') }} New chat</a>
     <nav id="conversationList" aria-label="Saved chats" aria-live="polite"></nav>
     <nav class="history-links" aria-label="Your kitchen">
-      {{ setting('/history','Cooking history','history') }}
-      {% if not trial_mode %}{{ setting('/household','Shared kitchens','users') }}{% endif %}
+      <button type="button" class="menu-item" data-open="accountSheet" aria-haspopup="dialog">{{ icon('user-round') }}<span>Your kitchen</span>{{ icon('chevron-right') }}</button>
       {{ setting('/settings','Settings','settings-2') }}
-      <button type="button" class="menu-item" data-open="accountSheet" aria-haspopup="dialog">{{ icon('user-round') }}<span>Your account</span>{{ icon('chevron-right') }}</button>
     </nav>
   {% endcall %}
   {% call sheet('accountSheet','Your kitchen') %}
@@ -180,10 +180,12 @@
     {% endif %}
     <div class="ios-grouped-list">
       <button class="menu-item" type="button" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet">{{ icon('message-circle') }}<span>Chat history</span>{{ icon('chevron-right') }}</button>
+      {% if not workspace %}
       <button class="menu-item" type="button" data-open="quickMenu" aria-haspopup="dialog" aria-controls="quickMenu">{{ icon('plus') }}<span>Quick add</span>{{ icon('chevron-right') }}</button>
+      {% endif %}
       {{ setting('/settings', 'Settings', 'settings-2') }}
-      {{ setting('/settings/pro','Arby Pro','sparkles') }}
-      {{ setting('/pantry', 'Pantry', 'carrot') }}
+    </div>
+    <div class="ios-grouped-list">
       {% if current_user.is_authenticated %}
       <a href="/plan/cook?now=1" class="menu-item" id="resumeInstant" hidden>
         {{ icon('cooking-pot') }}<span>Resume cooking<small></small></span>{{ icon('chevron-right') }}
@@ -194,38 +196,44 @@
       {% if current_user.is_authenticated and not trial_mode %}{{ setting('/household', 'Shared kitchens', 'users') }}{% endif %}
       <button class="menu-item" type="button" data-phone="inbox" hidden>{{ icon('file-input') }}<span>Shared with Arby</span>{{ icon('chevron-right') }}</button>
       <button class="menu-item" type="button" data-phone="offline" hidden>{{ icon('shopping-basket') }}<span>On this iPhone</span>{{ icon('chevron-right') }}</button>
-      <button class="menu-item" type="button" data-phone="storeLab" hidden>{{ icon('credit-card') }}<span>Test subscriptions</span>{{ icon('chevron-right') }}</button>
+    </div>
+    <div class="ios-grouped-list">
       <button class="menu-item" type="button" data-theme-toggle aria-label="Dark mode" aria-pressed="false">{{ icon('moon') }}{{ icon('sun') }}<span>Dark mode</span><span class="switch"></span></button>
       <button class="menu-item" type="button" data-glow-toggle aria-pressed="true">{{ icon('sun') }}<span>Animated background</span><span class="switch"></span></button>
+      <button class="menu-item" type="button" data-open="bugReportModal" aria-haspopup="dialog">{{ icon('message-circle') }}<span>Report an issue</span>{{ icon('chevron-right') }}</button>
       {{ setting('/help', 'Help & support', 'circle-help') }}
     </div>
     {% if current_user.is_authenticated or public_home %}<form method="post" action="/logout" {% if trial_mode or public_home %}data-confirm="End this guest session? Your temporary kitchen will be deleted."{% endif %}><button class="menu-item danger">{{ icon('log-out') }}{{ 'End guest session' if trial_mode or public_home else 'Sign out' }}</button></form>{% endif %}
   {% endcall %}
   {% if current_user.is_authenticated %}{% include 'timer_sheet.html' %}{% endif %}
-  {% call sheet('quickMenu', 'Add anything') %}
+  {% call sheet('quickMenu', 'Quick add') %}
+    {% if workspace %}
     <div class="ios-grouped-list">
-      {% if workspace %}
       <button type="button" class="menu-item" data-dictate="chatInput">{{ icon('mic') }}<span>Dictate a message</span></button>
-      <button type="button" class="menu-item" data-voice-chat>{{ icon('audio-lines') }}<span>Live voice chat</span></button>
       <button class="menu-item" type="button" id="attachPhoto">{{ icon('scan-line') }}<span>Read text into chat</span>{{ icon('chevron-right') }}</button>
-      {% if next_meal %}
-      <a href="/plan/cook?date={{ next_meal.date }}&key={{ next_meal.meal_type|urlencode }}" class="menu-item next-meal">
-        {{ icon('cooking-pot') }}<span>Cook {{ next_meal.name }}<small>{{ 'Today' if next_meal.date == today_iso else 'Tomorrow' }}{% if next_meal.time %} · <time data-clock="{{ next_meal.time }}">{{ next_meal.time }}</time>{% endif %}</small></span>{{ icon('chevron-right') }}
-      </a>
-      {% endif %}
-      {% endif %}
+      <button type="button" class="menu-item" data-voice-chat>{{ icon('audio-lines') }}<span>Live voice chat</span></button>
+    </div>
+    {% endif %}
+    <div class="ios-grouped-list">
       <button type="button" class="menu-item" data-add-entry>{{ icon('calendar-plus') }}<span>Meal, snack or drink</span>{{ icon('chevron-right') }}</button>
-      {{ setting('/library/import-review?kind=text', 'Paste a recipe', 'clipboard-paste') }}
+      {{ setting('/plan/grocery?add=1', 'Add to shopping list', 'shopping-basket') }}
+      {{ setting('/pantry?add=1', 'Add pantry items', 'carrot') }}
+      {% if workspace %}<button type="button" class="menu-item" id="pasteReceipt">{{ icon('scan-line') }}<span>Scan or paste a receipt</span>{{ icon('chevron-right') }}</button>{% endif %}
       {{ setting('/calendar?paste=1', 'Paste a plan', 'calendar-days') }}
+    </div>
+    <div class="ios-grouped-list">
+      {{ setting('/library/import-review?kind=text', 'Paste a recipe', 'clipboard-paste') }}
+      {% if not trial_mode %}{{ setting('/library/import-review?kind=link', 'Import a recipe link', 'link') }}{% endif %}
       {{ setting('/library/import-review?kind=file', 'Import PDF', 'file-up') }}
-      {{ setting('/library/import-review?kind=link', 'Import a recipe link', 'link') }}
       <button class="menu-item" type="button" data-phone="recipe" hidden>{{ icon('scan-line') }}<span>Scan a recipe</span>{{ icon('chevron-right') }}</button>
       {{ setting('/library/import-review?kind=photo', 'Read a recipe photo', 'camera') }}
-      {% if workspace %}<button type="button" class="menu-item" id="pasteReceipt">{{ icon('scan-line') }}<span>Scan or paste a receipt</span>{{ icon('chevron-right') }}</button>{% endif %}
       {{ setting('/library/add', 'Write a recipe', 'pen-line') }}
-      {{ setting('/pantry?add=1', 'Add pantry items', 'carrot') }}
-      {{ setting('/plan/grocery?add=1', 'Add to shopping list', 'shopping-basket') }}
     </div>
+    {% if workspace and next_meal %}
+    <a href="/plan/cook?date={{ next_meal.date }}&key={{ next_meal.meal_type|urlencode }}" class="menu-item next-meal">
+      {{ icon('cooking-pot') }}<span>Cook {{ next_meal.name }}<small>{{ 'Today' if next_meal.date == today_iso else 'Tomorrow' }}{% if next_meal.time %} · <time data-clock="{{ next_meal.time }}">{{ next_meal.time }}</time>{% endif %}</small></span>{{ icon('chevron-right') }}
+    </a>
+    {% endif %}
     {% block ask_tools %}{% endblock %}
   {% endcall %}
   {% call sheet('quickEntry','Add to plan') %}

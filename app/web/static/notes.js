@@ -18,7 +18,7 @@
       },'Saving…',$('.status',servings));
     };
   }
-  const input=$('#historySearch');
+  const input=$('#mealHistorySearch');
   if(input) input.oninput=()=>{
     const text=input.value.trim().toLowerCase();
     const records=$$('[data-history-entry]');

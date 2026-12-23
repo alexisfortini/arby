@@ -7,14 +7,20 @@
     for (const link of $$('[data-cook-version]')) {
       if (link.getAttribute('href')===active?.href && $('b',link)) $('b',link).textContent='Resume';
     }
-    for (const button of $$('[data-complete]')) {
-      button.onclick=()=>submit(button,async()=>{
-        const {date,complete:key}=button.dataset;
-        const version=$('[data-cook-version]',button.parentElement).dataset.cookVersion;
+    if (!viewer) for (const row of $$('.cook-row')) {
+      const {day:date,key}=row.dataset;
+      const complete=button=>submit(button,async()=>{
+        const version=$('[data-cook-version]',row).dataset.cookVersion;
         const result=await request('/api/kitchen/entry',{op:'complete',date,key,version,completed:true});
         RB.cookSession.finish({date,key});
         done('Marked done.',result,'reload');
-      });
+      },'');
+      const button=$('[data-complete]',row);
+      if (button) button.onclick=()=>complete(button);
+      RB.rowActions(row,[
+        {label:'Plan',icon:'calendar-days',run:()=>location.assign('/calendar?date='+encodeURIComponent(date))},
+        {label:'Done',icon:'check',run:complete}
+      ]);
     }
     return;
   }

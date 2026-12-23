@@ -17,7 +17,7 @@
       {% for meal in meals %}
       {% set total = (meal.instructions or [])|length %}
       {% set ready = not total and kitchen_role != 'viewer' %}
-      <div class="cook-row">
+      <div class="cook-row" data-day="{{ meal.date }}" data-key="{{ meal.meal_type }}">
         <a class="menu-item" data-cook-version="{{ meal.version }}" href="{{ url_for('cook_plan_page', date=meal.date, key=meal.meal_type) }}">
           <span>
             <strong>{{ meal.name }}</strong>

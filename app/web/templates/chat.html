@@ -116,11 +116,17 @@
   <div class="ios-grouped-list">
     <button class="menu-item" type="button" id="focusChat" aria-pressed="false">{{ icon('maximize-2') }}<span>Full screen</span></button>
     <button type="button" class="menu-item" id="renameChat">{{ icon('pen-line') }} Rename</button>
-    <label class="menu-item check"><input type="checkbox" id="advancedChat"><span>Edit draft JSON</span></label>
     <button type="button" class="menu-item" id="exportChat">{{ icon('download') }} Export conversation</button>
-    <button type="button" class="menu-item" id="undoChat">{{ icon('undo-2') }} Undo last save</button>
+    <button type="button" class="menu-item" data-open="bugReportModal">{{ icon('message-circle') }} Report an issue</button>
     <button type="button" class="menu-item danger" id="deleteChat">{{ icon('trash-2') }} Delete conversation</button>
   </div>
+  <details class="fold">
+    <summary>Advanced {{ icon('chevron-down') }}</summary>
+    <div class="ios-grouped-list">
+      <button type="button" class="menu-item" id="undoChat">{{ icon('undo-2') }} Undo last save across all chats</button>
+      <label class="menu-item check"><input type="checkbox" id="advancedChat"><span>Edit draft JSON</span></label>
+    </div>
+  </details>
 {% endcall %}
 {% call sheet('chatSources', 'Kitchen sources') %}
   <div class="form-stack assistant-options">

@@ -120,7 +120,15 @@
   for (const row of rows){
     for(const toggle of $$('[data-inspect]',row)) toggle.onclick=()=>inspect(row);
     const complete = $('[data-done]',row);
-    if(complete) complete.onclick=()=>submit(complete,async()=>{
+    if (!complete || viewer) continue;
+    RB.rowActions(row,[
+      {label:'Edit',icon:'pen-line',run:()=>inspect(row)},
+      {label:'Delete',icon:'trash-2',danger:true,run:button=>submit(button,async()=>{
+        const result=await request('/api/kitchen/entry',{...entry(row),op:'delete'});
+        done('Removed from plan.',result,'reload');
+      },'')}
+    ]);
+    complete.onclick=()=>submit(complete,async()=>{
       const completed=complete.getAttribute('aria-pressed')!=='true';
       const result=await request('/api/kitchen/entry',{...entry(row),op:'complete',completed});
       done(completed?'Marked done.':'Back on the plan.',result,'reload');

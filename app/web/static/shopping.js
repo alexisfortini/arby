@@ -40,10 +40,14 @@
       `<a href="/calendar?date=${encodeURIComponent(row.date)}" class="round quiet" aria-label="View ${esc(row.meal_name)} on plan">${icon('chevron-right')}</a>`}
     </div>`;
   }
+  function matchedItems(data=range()) {
+    const query=search.value.toLocaleLowerCase().trim();
+    return query ? data.filter(row=>[row.name,row.meal_name,aisle(row)].join(' ').toLocaleLowerCase().includes(query)) : data;
+  }
   function render() {
-    const data=range();
-    const query=search.value.toLowerCase().trim();
-    const visible=data.filter(row=>(!hideChecked||!row.checked) && [row.name,row.meal_name,aisle(row)].join(' ').toLowerCase().includes(query));
+    const data=range(), filtered=matchedItems(data);
+    const query=search.value.trim();
+    const visible=filtered.filter(row=>!hideChecked||!row.checked);
     const checked=data.filter(row=>row.checked);
     const count=data.length-checked.length;
     $('#shopContent').hidden=!data.length;
@@ -61,8 +65,13 @@
     $('#copyList').disabled=$('#shareList').disabled=!count;
     $('#shareList').hidden=!count;
     $('#shopOnline').hidden=!count;
-    $('#checkAll').disabled=!count;
-    $('#uncheckAll').disabled=!checked.length;
+    $('#copyList').hidden=!count;
+    $('#printList').hidden=!visible.length;
+    const toCheck=filtered.filter(item=>!item.checked).length;
+    $('#checkAll').hidden=!toCheck;
+    $('#uncheckAll').hidden=filtered.length===toCheck;
+    $('#checkAll span').textContent=query ? 'Check matches ('+toCheck+')' : 'Check all';
+    $('#uncheckAll span').textContent=query ? 'Uncheck matches ('+(filtered.length-toCheck)+')' : 'Uncheck all';
     const likely=data.filter(i=>!i.checked && matches.includes(i.id)).length;
     $('#checkPantry').hidden=!likely;
     $('#checkPantry').innerHTML=icon('carrot')+`<span>${likely} possible pantry ${likely===1?'match':'matches'}</span> Review ${icon('chevron-right')}`;
@@ -77,6 +86,16 @@
       sections.get(name).push(row);
     }
     list.innerHTML=[...sections].map(([name,group])=>`<section><h2>${esc(name)}</h2><div class="ios-grouped-list">${group.map(checkbox).join('')}</div></section>`).join('');
+    if (document.body.dataset.role!=='viewer') {
+      for (const node of $$('.shop-row',list)) {
+        const item=itemByID.get(node.dataset.item);
+        const actions = item.custom ? [
+          {label:'Edit',icon:'pen-line',run:()=>editItem(item)},
+          {label:'Delete',icon:'trash-2',danger:true,run:button=>removeItem(item,button)}
+        ] : [{label:item.checked?'Uncheck':'Check',icon:'check',run:()=>setChecked([item],!item.checked)}];
+        RB.rowActions(node,actions);
+      }
+    }
   }
   function setChecked(rows,checked) {
     if(!rows.length) return;
@@ -113,12 +132,15 @@
   list.onclick=e=>{
     const el=e.target.closest('[data-change]');
     if(!el) return;
-    current=itemByID.get(el.closest('[data-item]').dataset.item);
+    editItem(itemByID.get(el.closest('[data-item]').dataset.item));
+  };
+  function editItem(item) {
+    current=item;
     edit.elements.name.value=current.name;
     edit.elements.category.value=current.category || '';
     $('.status',edit).textContent='';
     show('editGrocery');
-  };
+  }
   edit.onsubmit=e=>{
     e.preventDefault();submit(e.submitter,async()=>{
       await pending;
@@ -126,13 +148,16 @@
       hide();done('Shopping item updated.',result,'reload');
     },'Saving…',$('.status',edit));
   };
-  $('#deleteGrocery').onclick=e=>submit(e.currentTarget,async()=>{
-    await pending;
-    const result=await request(url,{remove:current.id});
-    hide();done('Removed from list.',result,'reload');
-  },'Removing…',$('.status',edit));
-  $('#checkAll').onclick=()=>{hide();setChecked(range().filter(r=>!r.checked),true);};
-  $('#uncheckAll').onclick=()=>{hide();setChecked(range().filter(r=>r.checked),false);};
+  function removeItem(item,button,status=null) {
+    return submit(button,async()=>{
+      await pending;
+      const result=await request(url,{remove:item.id});
+      hide();done('Removed from list.',result,'reload');
+    },'Removing…',status);
+  }
+  $('#deleteGrocery').onclick=e=>removeItem(current,e.currentTarget,$('.status',edit));
+  $('#checkAll').onclick=()=>{hide();setChecked(matchedItems().filter(r=>!r.checked),true);};
+  $('#uncheckAll').onclick=()=>{hide();setChecked(matchedItems().filter(r=>r.checked),false);};
   $('#toggleDone').onclick=$('#viewDone').onclick=()=>{hideChecked=!hideChecked; store.set(key+'-hide',hideChecked?'yes':'no');render();};
   $$('[data-group]').forEach(b=>b.onclick=()=>{group=b.dataset.group; store.set(key+'-group',group); render();});
   period.onchange=()=>{store.set(key+'-period',period.value); hide();render();};
