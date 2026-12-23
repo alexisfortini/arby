@@ -4,7 +4,9 @@
 
 The native app and Share extension ship together through [TestFlight](https://testflight.apple.com/). Build 2 runs the [live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) too. TestFlight shows **Open** until Apple makes a newer native build available to your group. For a web update, reopen Arby or navigate to Settings → About Arby. That screen checks the live version and offers to load an available update. It never forces a reload mid-recipe. Build 3 and later report the native version separately.
 
-On Windows, run the iPhone builds workflow on GitHub’s macOS runner for an unsigned archive and Simulator tests. On a Mac with Xcode and an iOS Simulator runtime, run `python3 ios/preview.py test`. Use an iPhone to check real camera capture, passkeys, keyboard, background audio, timer alerts and Share.
+On Windows, run the [iPhone builds workflow](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) on GitHub’s macOS runner for an unsigned archive and Simulator tests. If GitHub cannot assign an arm64 runner, choose `macos-26-intel` on a new manual run. The separate upload workflow offers the same option. Before retrying an upload, check the previous run and App Store Connect so a build number is never submitted twice.
+
+On a Mac with Xcode and an iOS Simulator runtime, run `python3 ios/preview.py test`. Use an iPhone to check real camera capture, passkeys, keyboard, background audio, timer alerts and Share.
 
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 
