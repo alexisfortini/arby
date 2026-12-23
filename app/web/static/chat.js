@@ -863,6 +863,7 @@
     $('chatLive').hidden=!active;
     if (active) root.classList.remove('editing');
     document.body.classList.toggle('chatting',active);
+    document.body.classList.toggle('first-turn-pending',Boolean(queued) && items.length===0);
     if (queued) $('toastContainer').querySelector('.rb-toast:not(:has(a,button))')?.remove();
     messages.replaceChildren();
     for (const msg of [...items,...(queued?[{role:'user',content:queued}]:[])]) {
@@ -1305,6 +1306,9 @@
     refreshPicks();
     lastSuggestion=null;
     status();focus(false);render();
+    // Start the same short animation as a fresh page, even inside a saved chat.
+    const background = document.querySelector('.ember-wash');
+    background?.replaceWith(background.cloneNode());
     window.scrollTo({top:0,behavior:'instant'});
   };
   $('freshThread').onclick=()=>{

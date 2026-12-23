@@ -68,7 +68,7 @@ Extend the existing countdown into a mini-player above the tabs. Show the dish, 
 
 Open [a fresh beta chat](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat?new=1) on your iPhone. Use your normal kitchen. No inventory setup is needed.
 
-1. Check the gradient in light and dark mode. Toggle **Animated background** from the avatar and check that the artwork holds still.
+1. Open a fresh chat in light and dark mode. The gradient should drift for about four seconds, settle, then fade away when the first reply arrives. Toggle **Animated background** from the avatar to check the still version.
 2. Tap a suggestion, edit it, then try a long paste. Check that the composer stays above the keyboard, expands only on request and returns to normal when the keyboard closes.
 3. Switch to Plan or Shop, type without submitting and return. Check that the text and selected day survive. Switch back to Agent.
 4. Send a question, open the top-left menu, pin the chat, search for it and start a new chat. Reopen Home. Confirm you can still find the pinned chat without it opening automatically.

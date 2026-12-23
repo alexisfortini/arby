@@ -1,6 +1,5 @@
 /* Keep the composer in place while typing. Expand it only on request. */
-/* Only the colored layers drift. Text, controls and the surface behind the
-   status bar stay still. Pause the layers whenever Home is out of view. */
+/* The color settles into the static gradient while the interface stays still. */
 .ask-page{
   --ask-field:var(--wash);--ask-action:var(--action);--ask-art:var(--illustration);--ask-rule:var(--border);
   --sky:linear-gradient(0deg,#ffe2cc,#fff9f2 60%,var(--bg) 87%);
@@ -11,8 +10,11 @@
   --sky:linear-gradient(0deg,#54190d,#1b1211 56%,var(--bg) 87%);
   --glow:#c8441a;--gold:#82330d;--peach:#752812
 }
-.ember-wash{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1;background:var(--sky)}
-.ember-wash::before,.ember-wash::after{content:'';position:absolute;inset:0 -9% -8%;transform-origin:center bottom}
+.ember-wash{
+  position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1;background:var(--sky);
+  transition:opacity .5s ease,visibility 0s
+}
+.ember-wash::before,.ember-wash::after{content:'';position:absolute;inset:0 -14% -8%;transform-origin:center bottom}
 .ember-wash::before{
   background:radial-gradient(ellipse 90% 36% at 9% 88%,var(--gold) 10%,transparent 99%),
              radial-gradient(ellipse 60% 40% at 66% 82%,var(--peach),transparent)
@@ -20,14 +22,21 @@
 .ember-wash::after{background:radial-gradient(ellipse 70% 36% at 89% 78%,var(--glow) 7%,transparent 98%)}
 [data-theme=dark] .ember-wash::after{background:radial-gradient(ellipse 70% 36% at 90% 87%,var(--glow) 4%,transparent)}
 @keyframes ember-drift{
-  0%,100%{transform:translate3d(0,0,0)}
-  50%{transform:translate3d(-6%,2.6%,0) scale(1.055)}
+  from{transform:translate3d(-12%,-4%,0) scale(1.09)}
+  to{transform:none}
+}
+@keyframes ember-fill{
+  from{transform:translate3d(9%,3%,0) scale(1.06)}
+  to{transform:none}
 }
 @media(prefers-reduced-motion:no-preference){
-  :root:not([data-still]) .ember-wash::before{animation:ember-drift 34s ease-in-out -12s infinite reverse}
-  :root:not([data-still]) .ember-wash::after{animation:ember-drift 25s ease-in-out infinite}
+  :root:not([data-still]) .ember-wash::before{animation:ember-fill 3.6s cubic-bezier(.2,.65,.25,1)}
+  :root:not([data-still]) .ember-wash::after{animation:ember-drift 4.2s cubic-bezier(.2,.65,.25,1)}
 }
-.chatting .ember-wash,.ask-page:has(.voicing,.editing) .ember-wash{display:none}
+.chatting:not(.first-turn-pending) .ember-wash{opacity:0;visibility:hidden;transition-delay:0s,.5s}
+:root[data-still] .ember-wash{
+  transition:none
+}
 .ask-page .arby-content{padding-block:0;--size:720px}
 .chat-flow{width:100%;margin-inline:auto}
 .ask-page:not(.chatting) :is(.arby-content,#chatWorkspace,.chat-flow){

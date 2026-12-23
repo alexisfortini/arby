@@ -2,7 +2,7 @@
 set -euo pipefail
 PROJECT_ID=${1:-gen-lang-client-0397594216}
 REGION=us-central1
-VERSION=2.8.0
+VERSION=2.8.1
 IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/arby/arby-app:v$VERSION"
 BUCKET="arby-state-$PROJECT_ID"
 TAG="release-${VERSION//./-}"

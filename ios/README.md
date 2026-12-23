@@ -1,4 +1,4 @@
-# Arby 2.8.0 for iPhone
+# Arby 2.8.1 for iPhone
 
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 
@@ -8,7 +8,7 @@ The first audience is a small group of adult household and friend testers in US 
 
 ## First TestFlight build
 
-### Get ready while enrollment is pending
+### Prepare the first upload
 
 Install [Xcode](https://apps.apple.com/app/xcode/id497799835) on a Mac and open it once to install its iOS tools. Install [TestFlight](https://testflight.apple.com/) on the iPhone. The first upload uses the iOS SDK required by Apple. Arby’s deployment target is iOS 17. [Apple’s SDK requirements](https://developer.apple.com/support/upcoming-requirements/)
 

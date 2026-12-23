@@ -114,6 +114,13 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   const moving = ()=>page.evaluate(()=>getComputedStyle(document.querySelector('.ember-wash'),'::after').animationName)
   await page.emulateMedia({reducedMotion:'no-preference'})
   assert.equal(await moving(),'ember-drift')
+  const glowTransform = () => page.evaluate(() =>
+    getComputedStyle(document.querySelector('.ember-wash'),'::after').transform
+  )
+  assert.notEqual(await glowTransform(),'none')
+  await page.waitForFunction(() =>
+    getComputedStyle(document.querySelector('.ember-wash'),'::after').transform === 'none',
+  null,{timeout:5200})
   await q('.ios-navbar .avatar').click()
   await q('[data-glow-toggle]').click()
   assert.equal(await moving(),'none')
@@ -180,12 +187,12 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   assert.equal(await q('#sendChat').isVisible(),false)
   // Reach the bottom immediately when the response appears, before the next frame.
   // A delayed app scroll must never move a reader back to the beginning.
-  if(process.env.RB_SLOW==='1') {
-    await page.route('**/api/conversations/new/messages',async route=>{
-      await new Promise(resolve=>setTimeout(resolve,750))
-      await route.continue()
-    })
-  }
+  let releaseFirstTurn
+  const firstTurnGate = new Promise(resolve=>{releaseFirstTurn=resolve})
+  await page.route('**/api/conversations/new/messages',async route=>{
+    await firstTurnGate
+    await route.continue()
+  },{times:1})
   await page.setViewportSize({width:320,height:568})
   await page.evaluate(()=>{
     const observer=new MutationObserver(()=>{
@@ -196,8 +203,15 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     observer.observe(document.querySelector('#chatMessages'),{childList:true})
   })
   await q('#chatInput').fill('Plan three dinners starting today.')
-  await button('Send message').click()
+  try {
+    await button('Send message').click()
+    await q('body.first-turn-pending').waitFor()
+    assert.equal(await q('.ember-wash').evaluate(node=>getComputedStyle(node).opacity),'1')
+  } finally {
+    releaseFirstTurn()
+  }
   await q('.proposal-actions .primary').waitFor()
+  await q('.ember-wash').waitFor({state:'hidden'})
   const sizes=[[320,568],[375,667],[390,844],[440,956],[568,320],[667,375],[844,390],[932,430],[768,1024],[1024,768],[1366,768]]
   async function check(label){
     await page.waitForTimeout(60)
