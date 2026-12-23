@@ -24,6 +24,10 @@
 - [x] Add secure sender validation, an owner inbox test and passkey guidance. Keep recovery email off until configured.
 - [ ] Save a dedicated sender in Administration. Confirm test delivery, request a real reset, sign in on another device and check that the link cannot be reused.
 - [ ] Verify a single supervised invitation through acceptance, usage counters and revocation. Confirm Google billing limits before wider testing.
+- [x] Publish [web beta 2.9.4](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat). Verify both disposable accounts are removed after testing sign-in, uninvited access, recovery options, meal selection, planning, shopping, large cooking text and About.
+- [x] Sign and [upload 2.9.4 (3)](https://github.com/alexisfortini/arby/actions/runs/51399342185) with the Intel Mac fallback. Apple confirmed the upload. See the SDK deadline below.
+- [x] Pass the [iPhone Simulator run](https://github.com/alexisfortini/arby/actions/runs/51399168202) with 10 tests and zero failures. The backend suite passed all 224 tests.
+- [ ] In [App Store Connect](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) check processing, complete any required export compliance with the owner’s approval for this build and confirm internal group availability.
 - [ ] Verify build 3 in TestFlight on a physical iPhone. Check a cold start, background and resume, offline list, timer notifications, import review and VoiceOver. Check external testing separately.
 - [ ] Try a known crab cake recipe. Compare quantities, binder, chilling and instructions against the original through Shop and Cook. Observe two other cooks without coaching.
 - [ ] Start with private imports and a small reviewed collection. Compare uncited suggestions with sourced ones before adding any free API. Defer paid licenses.
@@ -79,7 +83,7 @@ The owner chose the five kitchen destinations over a combined Groceries tab. Age
 - [ ] Test the on-device keyboard, larger text, cooking interruptions, passkeys, haptics and voice. Check a live model title, a manual rename, a generated draft and an explicitly fresh chat.
 - [ ] Configure a transactional email sender and verify delivery separately. Passkey recovery needs a passkey already enrolled on the account.
 - [ ] Monitor calendar Undo for a Firestore commit error. The first hosted run returned HTTP 500 on `kitchen.undo` with `InvalidArgument`. The next three runs passed, including five additional create, reopen and Undo cycles. Repeat with `RB_VERIFY_UNDO=1` on the disposable beta test only. Capture a sanitized failure category if it recurs.
-- [ ] Upgrade the signing runner to Xcode 27 and the iOS 27 SDK before April 2027. Apple accepted build 2 with SDK notice 90725. Recheck the archive and Share extension while keeping the iOS 17 minimum if supported.
+- [ ] Upgrade the signing runner to Xcode 27 and the iOS 27 SDK before April 2027. Apple accepted the uploads of builds 2 and 3 with SDK notice 90725. Recheck the archive and Share extension while keeping the iOS 17 minimum if supported.
 
 **Device gate** · Test the new flow on build 2 before wider distribution. Use the [iPhone walkthrough](docs/design/README.md#iphone-review). Record device-only results separately from local tests. Live Activities and Dynamic Island remain follow-up investigations.
 
