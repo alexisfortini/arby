@@ -84,6 +84,19 @@ class SignInTests(unittest.TestCase):
             data['remember'] = 'on'
         return self.post('/login', data, client)
 
+    def test_credential_manager_icons_work_without_starting_a_login_session(self):
+        assets = Path(self.server.app.static_folder)
+        for icon in ('apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'favicon.ico'):
+            with self.subTest(icon=icon), self.client.get('/' + icon, base_url='https://localhost') as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn('Set-Cookie', response.headers)
+                if icon.endswith('.ico'):
+                    self.assertEqual(response.mimetype, 'image/x-icon')
+                    self.assertEqual(response.data[22:], (assets / 'rb-192.png').read_bytes())
+                else:
+                    self.assertEqual(response.mimetype, 'image/png')
+                    self.assertEqual(response.data, (assets / 'rb-180.png').read_bytes())
+
     def test_password_login_renders_the_real_homepage_with_bounded_reads(self):
         response = self.login()
         self.assertEqual(response.status_code, 302)

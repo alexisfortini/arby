@@ -58,6 +58,16 @@ class SavedPlanTests(KitchenTestCase):
         self.assertEqual(meals[0]['ingredients'], ['2 cups rice', '1 pinch saffron'])
         self.assertEqual(self.calendar(), {})
 
+    def test_calendar_handoff_uses_date_for_scheduling_not_recipe_matching(self):
+        self.library()
+        body = {'message':'Plan dinner for 3 days starting 2030-01-20.', 'model_id':'builtin',
+                'context':{'today':'2030-01-12', 'library':True}}
+        result = self.api('/api/conversations/new/messages', body)['messages'][-1]
+        actions = result['proposal']['actions']
+        self.assertEqual([a['payload']['date'] for a in actions], ['2030-01-20','2030-01-21','2030-01-22'])
+        self.assertEqual(actions[0]['payload']['meal_data']['recipe_id'], 'pdf-rice')
+        self.assertEqual(self.calendar(), {})
+
     def test_unmatched_slots_stay_open_and_an_empty_match_reports_the_problem(self):
         body = self.library()
         with patch.object(ModelManager, 'choose', return_value='test'), patch.object(ModelManager, 'generate') as call:

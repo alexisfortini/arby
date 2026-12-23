@@ -100,7 +100,12 @@
   const sourceOptions = () => Object.fromEntries(checks.map(c => [c.dataset.context,c.checked]));
   const external = () => model.value !== 'builtin';
   const destination = () => model.selectedOptions[0];
-  const modelEffort = () => destination()?.dataset.effort === '1' ? effort.value : null;
+  // Voice stays with the chosen recipient. Its latency setting never changes
+  // the effort selected in the composer or stored in the conversation draft.
+  const modelEffort = (live=false) => {
+    if (destination()?.dataset.effort !== '1') return null;
+    return live && model.value === 'gemini-helium' ? 'low' : effort.value;
+  };
   const recipient = () => destination()?.dataset.recipient || '';
   const defaultSources = mode => Object.fromEntries(checks.map(c => [c.dataset.context, c.dataset[mode] === '1']));
   const lastReply = () => conversation?.messages?.at(-1);
@@ -123,9 +128,14 @@
   }
   model.addEventListener('arby:models', event => {
     const refreshed = new Set(event.detail.map(option => option.id));
-    const keep = new Set(['builtin', model.value, root.dataset.default, lastReply()?.model]);
+    const current = model.value;
+    const keep = new Set([current, root.dataset.default, lastReply()?.model]);
     for (const [id, option] of modelOptions) {
-      if (keep.has(id) || refreshed.has(id)) continue;
+      if (id === 'builtin' || refreshed.has(id)) continue;
+      if (keep.has(id)) {
+        option.dataset.curated = '0';
+        continue;
+      }
       option.remove();
       modelOptions.delete(id);
     }
@@ -141,6 +151,13 @@
       modelOptions.set(info.id, option);
     }
     showCuratedModels();
+    // Discovery can introduce a model in the middle of the shortlist.
+    // Keep server ordering without switching the recipient under the user.
+    for (const info of event.detail) {
+      const option = modelOptions.get(info.id);
+      if (option?.parentNode) model.append(option);
+    }
+    model.value = current;
     if (modelPopover.matches(':popover-open')) renderModelChoices();
   });
   function renderModelChoices() {
@@ -238,7 +255,10 @@
     }
     const label = destination()?.textContent || 'Built-in';
     // The full model and provider stay available in the picker and accessible name.
-    $('engineLabel').textContent = label.replace(/^Gemini (?:4 )?(Neon|Hydrogen|Helium|Carbon)$/i, '$1');
+    $('engineLabel').textContent = label
+      .replace(/^Gemini (?:4 )?(Neon|Hydrogen|Helium|Carbon)$/i, '$1')
+      .replace(/^GPT-[\d.]+ (Astra|Sol|Terra)$/i, '$1')
+      .replace(/^Claude (Sonnet|Opus|Fable) [\d.]+$/i, '$1');
     modelPicker.title = label;
     modelPicker.setAttribute('aria-label', label + ' model settings');
     effortControl.hidden = !modelEffort();
@@ -267,7 +287,8 @@
       const last = reply?.model;
       // A model change must be deliberate on an existing thread.
       if (last && last !== model.value) selectModel(external() ? last : 'builtin');
-      if (effortLevels.has(reply?.effort)) effort.value = reply.effort;
+      const typedEffort = reply?.typed_effort ?? reply?.effort;
+      if (effortLevels.has(typedEffort)) effort.value = typedEffort;
       try {
         const saved = JSON.parse(store.get(settingsKey()));
         // Older chats stored "auto" plus the resolved target. A chat can
@@ -857,7 +878,11 @@
     advanced.hidden=!advancedToggle.checked && advanced.dataset.custom!=='true';
     return box;
   }
-  function render(queued=''){
+  function nearChatEnd() {
+    return document.documentElement.scrollHeight - window.scrollY - innerHeight <= 8;
+  }
+  function render(queued='', position='reply'){
+    const readingY = window.scrollY;
     const items=conversation?.messages || [];
     const active=!!items.length || !!queued;
     $('chatLive').hidden=!active;
@@ -865,7 +890,7 @@
     document.body.classList.toggle('chatting',active);
     document.body.classList.toggle('first-turn-pending',Boolean(queued) && items.length===0);
     if (queued) $('toastContainer').querySelector('.rb-toast:not(:has(a,button))')?.remove();
-    messages.replaceChildren();
+    const fragment = document.createDocumentFragment();
     for (const msg of [...items,...(queued?[{role:'user',content:queued}]:[])]) {
       const article = el('article','chat-message');
       article.dataset.role=msg.role;
@@ -884,15 +909,22 @@
         article.append(folded);
       } else article.append(el('p','message-body',msg.content));
       if (msg.proposal) article.append(proposalView(msg.proposal));
-      messages.append(article);
+      fragment.append(article);
     }
     if (queued) {
       const pending = el('div','pending-reply');
       pending.setAttribute('aria-hidden','true');
       pending.append(el('i'),el('i'),el('i'));
-      messages.append(pending);
+      fragment.append(pending);
     }
+    messages.replaceChildren(fragment);
     size();
+    // A preview becoming a finished answer must not rewind the reader.
+    if (active && position!=='reply') {
+      const top = position==='end' ? document.documentElement.scrollHeight : readingY;
+      if (window.scrollY!==top) window.scrollTo({top,behavior:'instant'});
+      return;
+    }
     // Position the new reply before the next paint. Deferring the jump by a
     // frame can undo an immediate scroll to the actions on a short phone.
     if (active) {
@@ -1132,7 +1164,7 @@
     const paint=()=>{
       frame=null;
       if (!node.isConnected || signal.aborted || !content) return;
-      const pinned=window.scrollY+innerHeight>=document.documentElement.scrollHeight-48;
+      const pinned=nearChatEnd();
       node.classList.add('receiving');
       node.textContent=content;
       if (pinned) window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
@@ -1167,6 +1199,8 @@
     return ()=>{parent.removeEventListener('abort',stop);stop();if(frame) cancelAnimationFrame(frame);};
   }
   function showReply(turn, result, preserveDraft=turn.live) {
+    const streamed = messages.querySelector('.pending-reply.receiving');
+    const position = !nearChatEnd() ? 'preserve' : streamed ? 'end' : 'reply';
     const previousKey=draftKey();
     conversation=result;
     if (turn.started >= freshChatTime()) setFreshChatTime(null);
@@ -1187,8 +1221,8 @@
     forgetTurn(turn);
     restoreEngine();
     status();
-    render();
-    messages.lastElementChild?.classList.add('arrived');
+    render('',position);
+    if (position==='reply') messages.lastElementChild?.classList.add('arrived');
     return conversation.messages.at(-1);
   }
   async function resumeTurn(turn, hasHandoff=false) {
@@ -1248,7 +1282,8 @@
       stopPreview=watchPreview(turn,controller.signal);
       const payload={
         preview:turn.preview,request_id:id,message:text,model_id:model.value,proposal_edit,context:{...sourceOptions(),today:localDateISO(),
-          providerOptIn:external(),expectedModel:model.value,expectedRecipient:recipient(),effort:modelEffort(),live,
+          providerOptIn:external(),expectedModel:model.value,expectedRecipient:recipient(),effort:modelEffort(live),live,
+          typedEffort:live ? turn.settings.effort : undefined,
           shareThread:transferring() && approvedTransfer===transferKey() ? lastReply().id : null}
       };
       // keepalive lets the browser finish uploading a normal message during
@@ -1337,7 +1372,11 @@
         return reply;
       },
       cancel: () => controller?.abort(),
-      engine: () => external() ? model.selectedOptions[0].textContent+' · Each turn uses AI' : 'Built-in · No AI credits used'
+      engine: () => {
+        if (!external()) return 'Built-in · No AI credits used';
+        const level = [...effort.options].find(option => option.value === modelEffort(true))?.textContent;
+        return [destination().textContent, level, 'Each turn uses AI'].filter(Boolean).join(' · ');
+      }
     });
   }
   $('stopChat').onclick=()=>controller?.abort();

@@ -128,6 +128,7 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   await page.evaluate(()=>{
     const fetchOriginal=window.fetch;
     window.previewPosts=0;
+    const longText='Stir slowly until thick. '.repeat(300);
     window.fetch=async(path,options)=>{
       if(String(path).endsWith('/messages')) {
         const body=JSON.parse(options.body);
@@ -137,14 +138,17 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
         await new Promise(resolve=>{window.finishPreview=resolve});
         return Response.json({id:crypto.randomUUID(),messages:[
           {role:'user',content:body.message},
-          {id:crypto.randomUUID(),role:'assistant',model:'demo',content:'Stir slowly until thick.',
+          {id:crypto.randomUUID(),role:'assistant',model:'demo',content:longText,
            buttons:[{label:'Search recipes',search:'Sauce'}]}
         ]});
       }
       if(path===window.previewURL) {
         const stream=new ReadableStream({start(controller) {
           for(const chunk of ['"Stir"\n" sl','owly"\n']) controller.enqueue(new TextEncoder().encode(chunk));
-          controller.close();
+          window.extendPreview=()=>{
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(longText.slice('Stir slowly'.length))+'\n'));
+            controller.close();
+          };
         }});
         return new Response(stream,{headers:{'Content-Type':'application/x-ndjson'}});
       }
@@ -156,9 +160,18 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   await q('.pending-reply.receiving').waitFor();
   assert.equal(await q('.pending-reply').textContent(),'Stir slowly');
   assert.equal(await button('Search recipes').count(),0);
+  await page.evaluate(()=>window.extendPreview());
+  await page.waitForFunction(()=>document.querySelector('.pending-reply').textContent.length>2000 && scrollY>300);
+  const readingY=await page.evaluate(()=>{
+    window.scrollTo({top:175,behavior:'instant'});
+    return window.scrollY;
+  });
   await page.evaluate(()=>window.finishPreview());
   await button('Search recipes').waitFor();
   assert.equal(await page.evaluate(()=>window.previewPosts),1);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await page.evaluate(()=>window.scrollY),readingY,'Stay at the paragraph being read when streaming ends');
+  assert.equal(await q('.chat-message.arrived').count(),0);
   assert.equal(await q('.pending-reply').count(),0);
   assert.equal(await q('.chat-message[data-role=assistant]').count(),1);
   assert.match(await q('#chatMessages').innerText(),/Stir slowly until thick/);

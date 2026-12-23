@@ -14,6 +14,17 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.9.1 · Web update for TestFlight build 2
+
+- [x] Keep the five tools at the bottom on phones and at the top on desktop. Extend the Home gradient to 35% of the small viewport, capped at 360px. Keep the chef credit and remove the enclosing quotation marks.
+- [x] Hold the reading position when a streamed response finishes. Mask scrolling text below the composer.
+- [x] Add conditional passkey suggestions, password manager hints and standard icon paths. Keep manual sign-in and passkey recovery available.
+- [x] Keep Plan manual. Route old planning links to an editable question in Agent without sending it.
+- [x] Curate the model menu by connected provider. Use Helium with Medium effort for new automatic Google chats and Low for live Helium turns. Preserve pinned choices and the current recipient. Show the selected model and supported effort in voice mode.
+- [ ] On a real iPhone, check one-handed tab switching, long replies, the keyboard and scrolling with an active timer. Test Passwords and Google Password Manager with a fresh Arby account.
+- [ ] Choose an owned domain for Arby. Plan DNS, HTTPS, Apple association, a signed build, login fallback and passkey re-enrollment before switching hosts.
+- [ ] Time Helium on a real phone at Low and Medium. Compare end of speech to first audible reply, including recognition and playback, using the same short kitchen questions.
+
 ## 2.9.0 · Agent is Home
 
 The owner chose the five kitchen destinations over a combined Groceries tab. Agent is the default view. Opening a destination fills the screen, selects just that tool and gives the cook a consistent × back to Agent. Keep manual paths available. The eleven work items below supersede the original navigation and palette choices in the historical phases.

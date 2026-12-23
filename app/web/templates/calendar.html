@@ -5,7 +5,6 @@
 {% block content %}
 <div id="planPage" class="compact-page" data-date="{{ ref_date }}">
   {% call page('Plan') %}
-    <button type="button" class="button soft" data-open="draftPlan">{{ icon('sparkles') }} Plan with Arby</button>
     <button type="button" class="round quiet" aria-label="Planning tools" data-open="planMore">{{ icon('ellipsis') }}</button>
   {% endcall %}
   <div class="week-control">
@@ -75,7 +74,6 @@
 {% call sheet('planMore','Planning tools') %}
   <div class="ios-grouped-list">
     <a class="menu-item" href="/chat" id="askDay" data-ask="What’s on my plan for {{ ref_date }}?">{{ icon('message-circle') }}<span>Ask about this day</span>{{ icon('chevron-right') }}</a>
-    <button class="menu-item" type="button" data-idea-day>{{ icon('sparkles') }}<span>Plan just this day</span>{{ icon('chevron-right') }}</button>
     <button type="button" class="menu-item" data-plan-batch>{{ icon('calendar') }}<span>{% if kitchen_role=='viewer' %}Share a range{% else %}Edit or share a range{% endif %}</span>{{ icon('chevron-right') }}</button>
     {% if kitchen_role!='viewer' %}<button type="button" class="menu-item" data-paste-plan>{{ icon('clipboard-paste') }}<span>Paste a plan</span>{{ icon('chevron-right') }}</button>{% endif %}
     {{ setting('/plan/view','Upcoming meals','list') }}
@@ -102,35 +100,5 @@
   </form>
 {% endcall %}
 {% endif %}
-{% call sheet('draftPlan','Plan with Arby') %}
-<form id="planDraft" class="form-stack">
-  <label>Meal ideas<span class="input-action"><textarea name="ideas" id="planCravings" rows="3" maxlength="12000" placeholder="Quick dinners, fresh lunches, something new…"></textarea>{{ field_mic('planCravings') }}</span></label>
-  <div class="fields">
-    <label>Starting<input name="start" type="date" value="{{ ref_date }}" required></label>
-    <label>Days<input name="duration" type="number" min="1" max="84" value="{{ [duration_days,84]|min }}" required></label>
-  </div>
-  <p class="caption" id="draftDestination" role="status"></p>
-  <label>What to include each day<input name="labels" value="Dinner" placeholder="Coffee, lunch, snack, snack…" autocomplete="off"></label>
-  <p class="caption">Separate entries with commas.</p>
-  <details class="fold"><summary>Customize {{ icon('chevron-down') }}</summary>
-    <div class="form-stack tight">
-      <label>Model<select name="model">
-        <option value="builtin" {% if assistant_default=='builtin' %}selected{% endif %}>Built-in recipes</option>
-        {% for m in planning_models %}
-        <option value="{{ m.id }}" data-recipient="{{ m.recipient }}" {% if m.id==assistant_default %}selected{% endif %}>{{ m.name }}</option>
-        {% endfor %}
-      </select></label>
-      <label>Recipes<select name="mix"><option value="50">Prefer saved recipes</option><option value="0">Saved recipes only</option><option value="100">New suggestions only</option></select></label>
-      {% include 'plan_sources.html' %}
-      <label class="check"><input type="checkbox" name="schedule">Use my weekly defaults instead of the names above</label>
-      <label class="check"><input type="checkbox" name="replace">Replace entries with matching labels</label>
-      <a class="text-action" href="/settings?tab=data">Edit my preferences {{ icon('chevron-right') }}</a>
-      {% if planning_models %}<button type="button" class="text-action" id="costPreview">Estimate AI cost</button><p id="costResult" class="muted" role="status"></p>{% endif %}
-    </div>
-  </details>
-  <p class="status" role="status"></p>
-  <button type="submit" class="button primary wide">{{ icon('sparkles') }} Make a draft</button>
-</form>
-{% endcall %}
 {% endblock %}
-{% block scripts %}<script src="/static/plan-sources.js?v={{ asset_version }}" defer></script><script src="/static/calendar.js?v={{ asset_version }}" defer></script><script src="/static/plan-range.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/calendar.js?v={{ asset_version }}" defer></script><script src="/static/plan-range.js?v={{ asset_version }}" defer></script>{% endblock %}

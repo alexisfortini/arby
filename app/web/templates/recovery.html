@@ -10,12 +10,13 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if passkey_user %}
           <p class="center muted">{{ passkey_user.email }}</p>
+          <input type="hidden" autocomplete="username" name="username" value="{{ passkey_user.email }}">
           <input type="hidden" name="account" value="{{ passkey_user.id }}">
         {% else %}
           <input type="hidden" name="token" value="{{ token }}">
         {% endif %}
         <div class="credentials">
-          <label><span class="sr-only">New password</span><input id="new-password" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="password-guidance" enterkeyhint="next" placeholder="New password"></label>
+          <label><span class="sr-only">New password</span><input id="new-password" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" passwordrules="minlength: 12; maxlength: 256;" required aria-describedby="password-guidance" enterkeyhint="next" placeholder="New password"></label>
           <label><span class="sr-only">Confirm password</span><input id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="256" required enterkeyhint="go" placeholder="Confirm password"></label>
         </div>
         <p id="password-guidance" class="caption">Use at least 12 characters.</p>
@@ -26,7 +27,7 @@
         <form class="form-stack" method="post" action="/forgot-password">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="credentials">
-            <label><span class="sr-only">Email</span><input id="recovery-email" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" enterkeyhint="go" placeholder="Email" required></label>
+            <label><span class="sr-only">Email</span><input id="recovery-email" type="email" name="email" autocomplete="username" autocapitalize="none" autocorrect="off" inputmode="email" spellcheck="false" maxlength="254" enterkeyhint="go" placeholder="Email" required></label>
           </div>
           <button class="button primary wide" type="submit">Send recovery link</button>
         </form>

@@ -19,9 +19,9 @@ from app.web.kitchen import digest, home, today as kitchen_today, register_kitch
 from app.core import trial
 from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
-from app.core.recipe_choices import is_pdf_recipe, is_saved_recipe
+from app.core.recipe_choices import is_pdf_recipe
 
-VERSION = '2.9.0'
+VERSION = '2.9.1'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 
@@ -249,6 +249,23 @@ def manifest():
     response = app.send_static_file('manifest.json')
     response.mimetype = 'application/manifest+json'
     return response
+
+
+@app.get('/apple-touch-icon.png')
+@app.get('/apple-touch-icon-precomposed.png')
+@app.get('/apple-touch-icon-180x180.png')
+@app.get('/apple-touch-icon-180x180-precomposed.png')
+@app.get('/favicon.ico')
+def site_icon():
+    # Credential managers and home-screen launchers can request these paths
+    # without a session or without reading the HTML head.
+    if request.path != '/favicon.ico':
+        return app.send_static_file('rb-180.png')
+    # One 192px RGB PNG in an ICO container. Reuse the manifest artwork.
+    from struct import pack
+    png = (Path(app.static_folder) / 'rb-192.png').read_bytes()
+    header = pack('<HHHBBBBHHII', 0, 1, 1, 192, 192, 0, 0, 1, 24, len(png), 22)
+    return Response(header + png, mimetype='image/x-icon')
 
 
 @app.get('/service-worker.js')
@@ -2042,16 +2059,15 @@ def calendar_page():
     duration = int(config.get('duration_days', 3))
     nav = manager.get_navigation_info(reference, mode, duration=duration)
     days = manager.get_days_for_view(reference, mode, local_today=today)
-    from app.web.kitchen import digest, engine_options, recent_entries
+    from app.web.kitchen import digest, recent_entries
     saved = manager.load_calendar()
     for day in days:
         day['versions'] = {key: digest(value) for key, value in saved.get(day['date_iso'], {}).items()}
     recipes = agent.cookbook_manager.load_recipes()
     return render_template('calendar.html', ref_date=reference.isoformat(), today_date=today.isoformat(),
-                           has_saved_recipes=any(is_saved_recipe(row) for row in recipes),
                            recent=recent_entries(manager, saved, today.isoformat()),
                            today_iso=today.isoformat(), reference=reference, view_mode=mode, calendar_days=days,
-                           config=config, duration_days=duration, nav=nav, assistant_default=agent.model_manager.choose(), planning_models=engine_options(agent.model_manager), recipes=recipes,
+                           config=config, duration_days=duration, nav=nav, recipes=recipes,
                            user=current_user)
 
 

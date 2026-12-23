@@ -8,6 +8,39 @@ from app.core.storage import file_lock, read_json, write_json
 
 REFRESH_INTERVAL = 24 * 3600
 RETRY_INTERVAL = 15 * 60
+
+# Display order only. Settings, imports and existing conversations keep access
+# to the full connected catalog, including explicitly selected custom models.
+CHAT_PICKS = {
+    'google': ('gemini-helium', 'gemini-4-hydrogen', 'gemini-4-carbon'),
+    'openai': ('gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'),
+    'anthropic': ('claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'),
+}
+
+
+def _grok_version(mid):
+    # Only numbered general-purpose releases, never a dated, code, media,
+    # or experimental variant. Grok 4.20 was the name of the 4.2 generation.
+    if not re.fullmatch(r'grok-\d{1,2}(?:\.\d{1,2}){0,2}', mid):
+        return ()
+    version = tuple(map(int, mid[5:].split('.')))
+    return (4, 2) if version == (4, 20) else version
+
+
+def chat_picks(models):
+    """Filter to usable, provider-owned options and rank in menu order."""
+    ready = {m['id']:m['provider'] for m in models
+             if not m['locked'] and not m.get('is_custom') and not m.get('included')
+             and m['health']['status'] in ('ok', 'unchecked')}
+    picks = [mid for provider, ids in CHAT_PICKS.items() for mid in ids
+             if ready.get(mid) == provider]
+    latest = max((mid for mid, provider in ready.items() if provider == 'xai' and _grok_version(mid)),
+                 key=_grok_version, default=None)
+    if latest:
+        picks.append(latest)
+    return picks
+
+
 _PREFIXES = {
     'google': ('gemini-',),
     'openai': ('gpt-', 'o1', 'o3', 'o4'),

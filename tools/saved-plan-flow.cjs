@@ -56,4 +56,25 @@ require('./flow.cjs')('Saved-plan handoff, duplicate names, individual changes, 
   assert.equal(await schedule.count(),2)
   assert.match(await q('[data-schedule]:visible').innerText(),/Sunday tea with mint/)
   assert.match(await q('[data-schedule]:visible').innerText(),/Oats/)
+
+  // An old planning link should return to the main conversation without
+  // sending a provider request, changing the calendar or losing a draft.
+  assert.equal(await q('#planDraft, #draftPlan, [data-open=draftPlan]').count(),0)
+  await q('.close-tool').click()
+  await q('#chatWorkspace[data-ready=true]').waitFor()
+  const thread=page.url()
+  await q('#chatInput').fill('No mushrooms.')
+  let requests=0
+  page.on('request',r=>{
+    if(r.method()==='POST' && /\/(messages|kitchen\/plan)$/.test(r.url())) requests++
+  })
+  await page.goto('/calendar?draft=1&date='+next,{waitUntil:'commit'})
+  await q('#chatWorkspace[data-ready=true]').waitFor()
+  assert.equal(page.url(),thread)
+  assert.equal(await q('#chatInput').inputValue(),'No mushrooms.\nPlan dinner for 3 days starting '+next+'.')
+  assert.equal(requests,0)
+  await page.goBack()
+  assert.equal(new URL(page.url()).searchParams.has('draft'),false)
+  await visit('/calendar?date='+next)
+  assert.equal(await q('[data-schedule]:visible [data-entry]').count(),2)
 })

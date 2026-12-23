@@ -17,7 +17,7 @@
   <div class="ios-grouped-list">{% for item in items %}{{ row(day,item.meal_type,item.meal,item.label,item.meal|version) }}{% endfor %}</div></section>
 {% else %}<p class="muted">No matching meals.</p>{% endfor %}
 </div>
-{% else %}<div class="empty-line"><h2>Your plan is open</h2><a href="/calendar?draft=1" class="button green">Plan with Arby</a></div>{% endif %}
+{% else %}<div class="empty-line"><h2>Nothing planned yet</h2><a href="/calendar" class="text-action">Open calendar {{ icon('chevron-right') }}</a></div>{% endif %}
 </div>
 {{ entry_editor(recipes) }}
 {% endblock %}

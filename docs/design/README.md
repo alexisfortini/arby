@@ -2,7 +2,7 @@
 
 [Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
 
-**2.9.0 · Agent is Home.** Plan, Recipes, Pantry, Shop and Cook open as full-screen tools, with no tool highlighted on Home. Switch tools in one tap or use × to return to the conversation. An explicit request for help prepares editable text. Opening a page never sends its contents to a provider. Preserve direct links and browser history.
+**2.9.1 · Agent is Home.** Plan, Recipes, Pantry, Shop and Cook open as full-screen tools, with no tool highlighted on Home. Switch tools in one tap or use × to return to the conversation. An explicit request for help prepares editable text. Opening a page never sends its contents to a provider. Preserve direct links and browser history.
 
 **Ember is the approved direction.** The beta uses its animated orange gradient on Home, with Zest’s quieter controls across the kitchen. One type family ties the tabs together. The other boards remain references. [Review the build on an iPhone](#iphone-review).
 
@@ -26,7 +26,7 @@ Open Arby with an empty pantry, ask for dinner in 20 minutes and compare three c
 
 ### Home
 
-Keep the orange gradient wordmark, rotating hand-drawn produce, chef quote and composer underneath. Let the illustration lead. Give the quote a lighter weight, balanced lines and a quiet credit. Use a real attributed quote at every phone size. Keep the author directly underneath. Let two small red and orange highlights drift across the bottom of the screen for 3.5 seconds on a fresh start. Keep the settled frame on return from a tool. Respect Reduce Motion and the account menu’s Animated background setting. Leave enough room for a long quote and larger text on a compact phone.
+Keep the orange gradient wordmark, rotating hand-drawn produce, chef quote and composer underneath. Let the illustration lead. Balance the lines, omit opening and closing quotation marks, and keep the chef credit visible. Use a real attributed quote at every phone size. Keep the author directly underneath. Let two small red and orange highlights drift across the bottom of the screen for 3.5 seconds on a fresh start. Keep the settled frame on return from a tool. Respect Reduce Motion and the account menu’s Animated background setting. Leave enough room for a long quote and larger text on a compact phone.
 
 The quote list lives in [kitchen.py](../../app/web/kitchen.py). Include the author with each entry. The additional lines draw on Anthony Bourdain’s *Kitchen Confidential* and [Julia Child’s remark about people who love to eat](https://barrypopik.com/blog/people_who_love_to_eat_are_always_the_best_people_julia_child).
 
@@ -55,7 +55,7 @@ Keep the cooking mini-player above the phone toolbar, including sessions without
 | Navigation | Agent is the parent. Show **Plan · Recipes · Pantry · Shop · Cook** as equal tools. Float the tabs at the bottom on iPhone and keep them at the top on desktop. Preserve each destination’s scroll position, filters and draft. |
 | Sidebar | A button or swipe opens full-height search, New chat, recent and pinned conversations, Pantry, cooking history, shared kitchens and Settings. Group account and preference controls into familiar settings lists. |
 | Recipes | Personal cookbook with favorites, collections, recent imports and recent meals. Search by ingredient, cuisine, time or plain language. Use verified photos, original sources and legible titles when a photo is missing. |
-| Plan | Swipe between dates or use visible controls. A timeline accepts any quantity of meals, drinks and snacks, including simultaneous entries and items without a time. |
+| Plan | Use Agent for AI planning. Old planning bookmarks prepare an editable message there. Use Plan directly for manual additions, edits and repeats. Swipe between dates or use visible controls. A timeline accepts any quantity of meals, drinks and snacks, including simultaneous entries and items without a time. |
 | Shop and Pantry | Fast list entry, grouped groceries and immediate checkmarks with Undo. Offer pantry quantities and an easy “on hand” option. Let the cook skip inventory entirely. |
 
 ## Starting visual specifications
@@ -72,7 +72,7 @@ Keep the cooking mini-player above the phone toolbar, including sessions without
 
 Open [a fresh beta chat](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat?new=1) on your iPhone. Use your normal kitchen. No inventory setup is needed.
 
-1. Open a fresh chat in light and dark mode. The gradient should drift for about three and a half seconds, settle, then fade away when the first reply arrives. Toggle **Animated background** from the avatar to check the still version.
+1. Open a fresh chat in light and dark mode. Keep the gradient in the bottom 35% of the screen, up to 360px. It should drift for about three and a half seconds, settle, then fade away when the first reply arrives. Toggle **Animated background** from the avatar to check the still version.
 2. Tap a suggestion, edit it, then try a long paste. Check that the composer stays above the keyboard, expands only on request and returns to normal when the keyboard closes.
 3. Switch to Plan or Shop, type without submitting and return. Check that the text and selected day survive. Switch back to Agent.
 4. Send a question, open the top-left menu, pin the chat, search for it and start a new chat. Reopen Home. Confirm you can still find the pinned chat without it opening automatically.

@@ -591,15 +591,28 @@ class ModelManager:
         return next((m['id'] for m in possible if m.get('recommended')), possible[0]['id'])
 
     def choose_chat(self, requested=None):
-        if not requested or requested == 'auto':
-            config = self.load_config()
-            pin = config.get('core_model')
-            legacy_default = pin == 'gemini-4-hydrogen' and not config.get('core_model_user_selected')
-            if pin in (None, 'auto') or legacy_default:
-                if any(m['id'] == NEON_MODEL and m['provider'] == 'google' and not m['locked']
-                       and m['health']['status'] in ('ok', 'unchecked') for m in self.get_available_models()):
-                    return NEON_MODEL
-        return self.choose(requested)
+        if requested and requested != 'auto':
+            return self.choose(requested)
+        config = self.load_config()
+        pin = config.get('core_model')
+        legacy_default = pin == 'gemini-4-hydrogen' and not config.get('core_model_user_selected')
+        if pin not in (None, 'auto') and not legacy_default:
+            return self.choose(requested)
+
+        models = self.get_available_models()
+        picks = model_catalog.chat_picks(models)
+        if 'gemini-helium' in picks:
+            return 'gemini-helium'
+        # Stay with the account's resolved provider. Where its general default
+        # is outside the chat menu, prefer the lighter curated everyday option.
+        current = self.choose(requested)
+        provider = next((m['provider'] for m in models if m['id'] == current), None)
+        if current == INCLUDED_ID or provider in (None, 'custom'):
+            return current
+        own = {m['id'] for m in models if m['provider'] == provider}
+        if provider == 'openai':
+            picks.reverse()  # Terra before Sol and Astra for automatic selection.
+        return next((mid for mid in picks if mid in own), current)
 
     def supports_effort(self, model):
         model_id = self.allowance.model if model.get('included') else model.get('id')

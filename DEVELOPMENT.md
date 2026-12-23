@@ -50,6 +50,12 @@ The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. 
 2. Ask to plan a lemonade for tomorrow. Switch to Plan and use **×** to return to Agent while Arby is thinking. Check for one reply. Review the draft before applying, then undo it. Open the top-left menu in Agent, search the topic and pin the conversation. From another tool, open Chat history through the account menu.
 3. In Agent, tap **Preferences → Food preferences** to set your tastes and share a separate kitchen note. Check **Preferences → Servings**, then return to your draft. Open a saved recipe in **Recipes** to cook it without adding it to Plan. **Cook** shows unfinished planned meals for today and upcoming dates.
 
+### Chat model checks
+
+A new automatic Google chat prefers Helium when available. The picker follows the connected account’s catalog. Google offers Helium, Hydrogen and Carbon. OpenAI offers Astra, Sol and Terra. Anthropic offers Sonnet, Opus and Fable. Show one current stable numbered Grok. Keep Built-in available without keys and keep explicit selections and existing threads intact. The full model catalog stays in Settings.
+
+Voice uses the selected model. Helium uses Low for live turns and keeps the typed setting (initially Medium) for the next message. Other models use their selected effort. Browser speech recognition supplies the transcript and speech synthesis reads the completed reply. Use `tools/voice-flow.cjs` for simulated speech, `tools/viewport-flow.cjs` for the full picker and `tests/test_key_controls.py` for discovery and pins. These checks do not measure a live provider’s latency.
+
 ## Find your way around
 
 | Area | Start here |
@@ -67,6 +73,8 @@ The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. 
 Work with the built-in assistant first. For paid tests use only your own restricted key and check provider billing controls. Model discovery reads metadata on eligible page visits, once a day after success. It can also be refreshed manually. A chat can send selected kitchen data to the chosen provider. Keep test fixtures fictional.
 
 ## Verify a change
+
+See the [beta handoff rule](AGENTS.md) for changes to the live beta.
 
 Use a second terminal in the project folder and activate the environment as described above. Run the unit suite from the project root.
 

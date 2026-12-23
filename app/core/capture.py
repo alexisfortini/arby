@@ -333,7 +333,7 @@ def quick_reply(message, context, messages):
             targets = [{'token': index, 'label': row['name']} for index, (_, row) in enumerate(needs)]
             plan_query = re.sub(
                 r'^(?:(?:please|can you|could you)\s+)*(?:plan|suggest|organize|give me|make)\b'
-                r'|\b(?:(?:start|starting|beginning) (?:on )?)?(?:today|tomorrow)\b'
+                r'|\b(?:(?:start|starting|beginning) (?:on )?)?(?:today|tomorrow|\d{4}-\d{2}-\d{2})\b'
                 r'|\b(?:start|starting|beginning|a|days?|nights?|week|every|few)\b'
                 r'|\b(?:' + '|'.join(COUNTS) + r')\b', '', query).strip()
             choices = saved_plan_meals(targets, context, plan_query)

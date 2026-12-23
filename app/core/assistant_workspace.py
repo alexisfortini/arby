@@ -422,8 +422,18 @@ class AssistantWorkspace:
         effort = selection.get('effort')
         if effort is not None and effort not in CHAT_EFFORTS:
             raise ValueError('Choose Low, Medium or High effort.')
-        effort = (effort or 'medium') if manager.supports_effort(destination) else None
+        live = selection.get('live') is True
+        default_effort = 'low' if live and model_id == 'gemini-helium' else 'medium'
+        effort = (effort or default_effort) if manager.supports_effort(destination) else None
         settings = {'effort': effort} if effort else {}
+        # Keep the composer's effort on the reply for reloads and other devices.
+        # Only the effective effort goes to the provider.
+        reply_settings = settings.copy()
+        if live and effort:
+            typed_effort = selection.get('typedEffort')
+            if typed_effort is not None and typed_effort not in CHAT_EFFORTS:
+                raise ValueError('Choose Low, Medium or High effort.')
+            reply_settings['typed_effort'] = typed_effort or 'medium'
         recipient = destination.get('recipient')
         if recipient and selection.get('expectedRecipient') != recipient:
             raise ValueError('Your provider changed. Reload this page to review the destination.')
@@ -444,7 +454,7 @@ class AssistantWorkspace:
             assistant = {'id': str(uuid.uuid4()), 'role': 'assistant', 'content': copy,
                          'created_at': stamp(), 'model': model_id, 'discovery': bool(query),
                          'discovery_query': query, 'choices': cards,
-                         'buttons': resolve_buttons(buttons, can_edit=self.can_edit), **settings}
+                         'buttons': resolve_buttons(buttons, can_edit=self.can_edit), **reply_settings}
             if recipient:
                 assistant['recipient'] = recipient
             return assistant, None
@@ -497,7 +507,7 @@ Prefer add_meal for each entry in a plan. Never make up existing identifiers.
 Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled meals affect that slot only.
 """
         instructions += style(prefs)
-        if selection.get('live') is True:
+        if live:
             instructions += ' This is a spoken exchange. Use one or two brief sentences for the reply. Keep full details in the editable actions.'
         history = [{'role': m['role'], 'content': m['content'][:3000],
                     'status': m.get('proposal', {}).get('status')} for m in messages[-12:]]
@@ -596,7 +606,7 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
         for action in actions:
             self.validate_action(action)
         assistant = {'id': str(uuid.uuid4()), 'role': 'assistant', 'content': result.reply,
-                     'created_at': stamp(), 'model': model_id, **settings}
+                     'created_at': stamp(), 'model': model_id, **reply_settings}
         if buttons:
             assistant['buttons'] = buttons
         if next_ideas:

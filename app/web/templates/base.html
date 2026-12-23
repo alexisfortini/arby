@@ -19,12 +19,13 @@
   <meta name="theme-color" content="#fafafa">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="description" content="Ask Arby for ideas, save recipes, plan any meal or drink, and turn it into a shopping list.">
+  <meta name="application-name" content="Arby">
   <meta name="apple-mobile-web-app-title" content="Arby">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>{% block title %}{% if workspace %}Agent · Arby{% elif show_nav %}{{ path.split('/')[1]|replace('-', ' ')|title }} · Arby{% else %}Arby{% endif %}{% endblock %}</title>
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" href="/static/rb-192.png?v={{ asset_version }}" type="image/png">
-  <link rel="apple-touch-icon" href="/static/rb-180.png?v={{ asset_version }}">
+  <link rel="icon" sizes="192x192" href="/static/rb-192.png?v={{ asset_version }}" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/rb-180.png?v={{ asset_version }}">
   <link rel="preload" href="/static/vendor/dm-sans-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/static/theme.js?v={{ asset_version }}"></script>
   <link rel="stylesheet" href="/static/vendor/utilities.css?v={{ asset_version }}">

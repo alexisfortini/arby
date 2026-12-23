@@ -181,6 +181,44 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   assert.equal(await q('#chatModel').inputValue(),'test-connection')
   assert.equal(await q('#chatEffort').inputValue(),'high')
   assert.equal(await q('.chat-message').count(),0)
+  await q('#voiceChat').click()
+  await phase('listening')
+  assert.match(await q('#voiceEngine').innerText(),/Another provider · High/)
+  await q('#voiceEnd').click()
+  // A live turn on Helium uses Low even when typing with High. The fixture
+  // intercepts the complete request so neither speech nor a model key is needed.
+  await q('#chatModel').evaluate(menu => menu.dispatchEvent(new CustomEvent('arby:models',{
+    detail:[{id:'gemini-helium',name:'Gemini Helium',providerName:'Google',recipient:'fixture',
+      curated:true,effort:true}]
+  })))
+  await q('#modelPicker').click()
+  await q('#modelChoices').getByRole('button',{name:'Gemini Helium',exact:true}).click()
+  await page.keyboard.press('Escape')
+  await page.evaluate(()=>{
+    const send=window.fetch
+    window.fetch=async(path,options)=>{
+      if(!String(path).endsWith('/messages')) return send(path,options)
+      window.fetch=send
+      const spoken=voiceTest.turn=JSON.parse(options.body)
+      return new Response(JSON.stringify({id:'fixture',messages:[
+        {role:'user',id:'a',content:spoken.message},
+        {role:'assistant',id:'b',content:'Try mint tea.',recipient:'fixture',model:spoken.model_id,
+          effort:spoken.context.effort,typed_effort:spoken.context.typedEffort}
+      ]}))
+    }
+  })
+  await q('#voiceChat').click()
+  await phase('listening')
+  assert.match(await q('#voiceEngine').innerText(),/Gemini Helium · Low/)
+  await say('What should I drink?')
+  await phase('speaking')
+  const spoken=await page.evaluate(()=>voiceTest.turn)
+  assert.equal(spoken.model_id,'gemini-helium')
+  assert.equal(spoken.context.live,true)
+  assert.equal(spoken.context.effort,'low')
+  assert.equal(spoken.context.typedEffort,'high')
+  await q('#voiceEnd').click()
+  assert.equal(await q('#chatEffort').inputValue(),'high')
   await visit('/settings?tab=data')
   assert.equal(await q('#foodPreferences').inputValue(),'I like garlic on toast.')
   await visit('/chat?new=1&noSpeech=1')

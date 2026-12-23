@@ -5,6 +5,8 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   assert.deepEqual(await q('.ios-tab-bar .tab-label').allTextContents(),['Plan','Recipes','Pantry','Shop','Cook'])
   assert.equal(await q('.desktop-nav [aria-current],.ios-tab-bar [aria-current],.close-tool').count(),0)
   assert.ok(await q('#quoteCredit').isVisible())
+  assert.ok(await q('#heroQuote').evaluate(node=>JSON.parse(node.dataset.greetings)
+    .every(([start,end,author])=>author && !/^["“]/.test(start) && !/["”]$/.test(end))))
   assert.ok((await q('#quoteCredit').textContent()).trim())
   const touch=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)
   const layouts=[[320,568,false],[393,667,false],[390,844,false],[568,320,false],
@@ -121,7 +123,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   assert.equal(await moving(),'none','Returning to Agent must not replay the glow')
   await visit('/chat?new=1')
   await ready()
-  assert.ok(await q('.ember-wash').evaluate(node=>node.clientHeight<=window.innerHeight*.31))
+  assert.ok(await q('.ember-wash').evaluate(node=>Math.abs(node.clientHeight-Math.min(window.innerHeight*.35,360))<=1))
   assert.equal(await moving(),'ember-drift')
   const glowTransform = () => page.evaluate(() =>
     getComputedStyle(document.querySelector('.ember-wash'),'::after').transform
@@ -274,4 +276,35 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     return {ok,original,top:box.top,bottom:box.bottom}
   })
   assert.ok(result.ok,JSON.stringify(result))
+
+  // A full catalog must fit on a compact phone and leave effort reachable.
+  await visit('/chat?new=1')
+  await q('#chatWorkspace[data-ready=true]').waitFor()
+  const names=['Gemini Helium','Gemini 4 Hydrogen','Gemini 4 Carbon','GPT-6.3 Astra','GPT-6.2 Sol',
+    'GPT-6.1 Terra','Claude Sonnet 5.5','Claude Opus 5.5','Claude Fable 5.2','Grok 4.7']
+  const refresh=labels=>q('#chatModel').evaluate((menu,labels)=>{
+    menu.dispatchEvent(new CustomEvent('arby:models',{detail:labels.map(name=>({
+      name,id:name.toLowerCase().replaceAll(' ','-'),recipient:'fixture',providerName:'Test',curated:true,effort:true
+    }))}))
+  },labels)
+  await refresh(names.slice(1))
+  await refresh(names)
+  await q('#modelPicker').click()
+  assert.deepEqual(await q('#modelChoices button span').allTextContents(),['Built-in',...names])
+  await q('#modelChoices [data-model=gemini-helium]').click()
+  await q('#modelPicker').click()
+  await q('#modelPopover').waitFor({state:'hidden'})
+  assert.equal(await q('#engineLabel').textContent(),'Helium')
+  const theme=await page.evaluate(()=>matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')
+  await shot('agent-header-'+theme)
+  await page.setViewportSize({width:320,height:568})
+  await q('#modelPicker').click()
+  await q('#modelChoices [data-model="grok-4.7"]').click()
+  assert.equal(await q('#chatModel').inputValue(),'grok-4.7')
+  assert.ok(await q('#effortControl').evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight))
+  await q('#effortControl').getByText('Low',{exact:true}).click()
+  assert.equal(await q('#chatEffort').inputValue(),'low')
+  await page.setViewportSize({width:390,height:844})
+  await visit('/calendar')
+  await shot('plan-header-'+theme)
 })

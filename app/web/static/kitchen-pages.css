@@ -9,8 +9,7 @@
 :is(#planPage,#shoppingPage,#pantryPage) .quick-line textarea{field-sizing:content;height:auto;max-height:9rem}
 :is(#planPage,#shoppingPage,#pantryPage) .quick-extras{margin:2px 0 8px;gap:0 12px}
 :is(#planPage,#shoppingPage,#pantryPage) .quick-extras .text-action{font-size:.855rem;font-weight:530}
-:is(#planPage,#shoppingPage,#pantryPage,#recipePage,#libraryPage) [data-ask] svg:first-child,
-#planPage [data-open=draftPlan] svg{color:var(--action)}
+:is(#planPage,#shoppingPage,#pantryPage,#recipePage,#libraryPage) [data-ask] svg:first-child{color:var(--action)}
 :is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .empty-line{margin:clamp(20px,5vh,56px) auto;gap:4px}
 :is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .empty-line :is(h2,h3){color:var(--muted);font-size:1rem;font-weight:510}
 #planPage .day-panel .ios-grouped-list,#shopList .ios-grouped-list,#pantryRows,#myRecipes.list-mode{

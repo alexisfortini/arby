@@ -541,8 +541,7 @@ progress::-webkit-progress-value{background:var(--pine);border-radius:12px;trans
    hidden controls remain available to the same renderers as the owner's. */
 body[data-role="viewer"] :is(
   [data-open="quickMenu"],[data-add-entry],[data-bookmark],[data-phone="inbox"],#undoChat,
-  #planQuick,#planTime,[data-idea-day],[data-open="draftPlan"],a[href^="/calendar/planning"],
-  a[href^="/calendar?draft"],form[action="/calendar/set_duration"],
+  #planQuick,#planTime,a[href^="/calendar/planning"],form[action="/calendar/set_duration"],
   #manualPantry,#addPantry,[data-open="scanItems"],
   #addGrocery,#checkPantry,#stockChecked,#checkAll,#uncheckAll,[data-change],
   [data-plan-recipe],#selectRecipes,a[href^="/library/add"],a[href^="/library/import-review"],

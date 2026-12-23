@@ -59,7 +59,7 @@ def register_workspace(app, get_agent):
     @app.context_processor
     def assistant_defaults():
         result = {'assistant_styles': PERSONAS, 'source_fields': SOURCE_FIELDS}
-        if current_user.is_authenticated and request.path in ('/', '/chat', '/calendar', '/settings', '/welcome'):
+        if current_user.is_authenticated and request.path in ('/', '/chat', '/settings', '/welcome'):
             agent = get_agent()
             prefs = read_json(agent.pref_file, {})
             result['external_sources'] = saved_sources(agent, prefs)

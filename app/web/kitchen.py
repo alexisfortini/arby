@@ -13,7 +13,8 @@ from flask_login import current_user, login_required
 from app.core.capture import pantry_items, pantry_item
 from app.core.cookbook_manager import Recipe
 from app.core.inspiration import starter
-from app.core.model_manager import CHAT_EFFORTS, NEON_MODEL
+from app.core.model_catalog import chat_picks
+from app.core.model_manager import CHAT_EFFORTS
 from app.core.quick_suggestions import QUICK_PROMPTS, ranked_prompts
 from app.core.storage import read_json, write_json
 
@@ -33,36 +34,25 @@ def digest(item):
     return hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
 
 
-CHAT_MODELS = {
-    'google': (NEON_MODEL, 'gemini-4-hydrogen'),
-    'openai': ('gpt-6-luna', 'gpt-6.2-sol'),
-    'anthropic': ('claude-sonnet-5-5',),
-    'xai': ('grok-4.7',),
-}
-
-
 def engine_options(manager, *, for_chat=False):
     connected = [m for m in manager.get_available_models() if not m['locked']]
     options = [{key: m.get(key) for key in ('name', 'provider', 'id', 'recipient', 'included', 'is_custom')}
                for m in connected]
     if for_chat:
-        curated = {m['id'] for m in connected if m.get('included')}
-        for provider, preferred in CHAT_MODELS.items():
-            ready = [m['id'] for m in connected if m['provider'] == provider and not m.get('included')
-                     and m['health']['status'] in ('ok', 'unchecked')]
-            curated.update([mid for mid in preferred if mid in ready] or ready[:1])
+        rank = {mid:i for i, mid in enumerate(chat_picks(connected))}
         for model, option in zip(connected, options):
-            option['curated'] = model['id'] in curated
+            option['curated'] = model['id'] in rank or bool(model.get('included'))
             option['effort'] = manager.supports_effort(model)
+        options.sort(key=lambda opt: rank.get(opt['id'], len(rank)))
     return options
 
 
 # Short greetings from the original Arby kitchen, plus a chef's sign-off.
 CHEF_GREETINGS = (
-    ('“No one is born a great cook,', 'one learns by doing.”', 'Julia Child'),
-    ('“Happy', 'cooking.”', 'Jacques Pépin'),
-    ('“Good food is very often,', 'even most often, simple food.”', 'Anthony Bourdain'),
-    ('“People who love to eat', 'are always the best people.”', 'Julia Child'),
+    ('No one is born a great cook,', 'one learns by doing.', 'Julia Child'),
+    ('Happy', 'cooking.', 'Jacques Pépin'),
+    ('Good food is very often,', 'even most often, simple food.', 'Anthony Bourdain'),
+    ('People who love to eat', 'are always the best people.', 'Julia Child'),
 )
 
 

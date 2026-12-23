@@ -35,35 +35,85 @@ class PersonalControlTests(KitchenTestCase):
         self.assertEqual(self.post('/settings', form={'openai_key': 'sk-example'}).status_code, 400)
         self.assertIn(b'Add API key', self.get('/settings?tab=connections').data)
 
-    def test_agent_defaults_to_neon_at_medium_and_honors_a_new_pin(self):
+    def test_agent_defaults_to_helium_at_medium_and_honors_a_new_pin(self):
         key = 'AIza-local-fixture'
         response = self.post('/settings', form={'permission':'google', 'gemini_key':key})
         self.assertEqual(response.status_code, 302)
-        self.assert_agent_models('gemini-4-neon')
+        self.assert_agent_models('gemini-helium')
         manager = ModelManager(user_id=self.uid, base_dir=str(self.home), user_keys={'google':key})
         manager.save_config({'core_model':'gemini-4-hydrogen'})
-        selected = self.assert_agent_models('gemini-4-neon')
+        selected = self.assert_agent_models('gemini-helium')
         context = {'providerOptIn': True, 'expectedRecipient': selected['data-recipient']}
         with patch.object(GeminiProvider, 'generate', return_value={'reply':'Try mint tea.', 'actions':[]}) as send:
             for effort in (None, 'low', 'high'):
                 reply = self.api('/api/conversations/new/messages', {
                     'message':'Tell me a joke about mint.',
-                    'model_id':'gemini-4-neon', 'context':{**context, 'effort':effort},
+                    'model_id':'gemini-helium', 'context':{**context, 'effort':effort},
                 })
                 self.assertEqual(send.call_args.kwargs['effort'], effort or 'medium')
                 self.assertEqual(reply['messages'][-1]['effort'], effort or 'medium')
             self.assertEqual(self.post('/api/conversations/new/messages', {
-                'message':'Another joke', 'model_id':'gemini-4-neon', 'context':{**context, 'effort':['high']},
+                'message':'Another joke', 'model_id':'gemini-helium', 'context':{**context, 'effort':['high']},
             }).status_code, 400)
             self.assertEqual(send.call_count, 3)
         self.api('/settings/assistant', {'core_model':'gemini-4-hydrogen'})
         self.assert_agent_models('gemini-4-hydrogen')
+        self.api('/settings/assistant', {'core_model':'gemini-4-neon'})
+        page = BeautifulSoup(self.get('/chat?new=1').data, 'html.parser')
+        self.assertEqual(page.select_one('#chatModel option[selected]')['value'], 'gemini-4-neon')
+
+    def test_live_helium_uses_low_without_replacing_typed_effort(self):
+        self.post('/settings', form={'permission':'google', 'gemini_key':'AIza-local-fixture'})
+        selected = self.assert_agent_models('gemini-helium')
+        context = {'providerOptIn':True, 'expectedRecipient':selected['data-recipient'], 'live':True}
+        with patch.object(GeminiProvider, 'generate', return_value={'reply':'Try mint tea.', 'actions':[]}) as send:
+            for extra, spoken, typed in (({}, 'low', 'medium'), ({'effort':'low','typedEffort':'high'}, 'low', 'high')):
+                reply = self.api('/api/conversations/new/messages', {
+                    'message':'Tell me a joke about mint.', 'model_id':'gemini-helium', 'context':{**context, **extra},
+                })
+                self.assertEqual(send.call_args.kwargs['effort'], spoken)
+                self.assertNotIn('typed_effort', send.call_args.kwargs)
+                self.assertEqual(reply['messages'][-1]['effort'], spoken)
+                self.assertEqual(reply['messages'][-1]['typed_effort'], typed)
+            self.assertEqual(self.post('/api/conversations/new/messages', {
+                'message':'Another joke', 'model_id':'gemini-helium', 'context':{**context, 'typedEffort':['high']},
+            }).status_code, 400)
+            self.assertEqual(send.call_count, 2)
+
+    def test_chat_menu_follows_connected_models_and_latest_stable_grok(self):
+        from app.web.kitchen import engine_options
+        from app.core.storage import write_json
+
+        manager = ModelManager(user_id=self.uid, base_dir=str(self.home),
+                               user_keys=dict.fromkeys(('google', 'openai', 'anthropic', 'xai'), 'fixture'))
+        def visible():
+            return [m['id'] for m in engine_options(manager, for_chat=True) if m['curated']]
+        picks = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-4-carbon',
+                 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra',
+                 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2']
+        self.assertEqual(visible(), picks + ['grok-4.7'])
+        self.assertEqual(manager.choose_chat(), 'gemini-helium')
+        self.assertEqual(manager.choose_chat('gemini-4-neon'), 'gemini-4-neon')
+        versions = ['grok-4.20','grok-4.7','grok-5-preview','grok-9-image','grok-6-0709']
+        def discovered():
+            write_json(manager.catalog_path, {'xai':{'models':{mid:mid for mid in versions}}})
+        discovered()
+        self.assertEqual(visible(), picks + ['grok-4.7'])
+        versions.extend(['grok-4.10','grok-4.9'])
+        discovered()
+        self.assertEqual(visible(), picks + ['grok-4.10'])
+        versions.append('grok-5')
+        discovered()
+        self.assertEqual(visible(), picks + ['grok-5'])
+        manager.save_config({'hidden_ids':['gemini-helium','grok-5']})
+        self.assertEqual(visible(), picks[1:] + ['grok-4.10'])
+        self.assertEqual(manager.choose_chat(), 'gemini-4-hydrogen')
 
     def assert_agent_models(self, default):
         page = BeautifulSoup(self.get('/chat?new=1').data, 'html.parser')
         menu = page.select_one('#chatModel')
-        self.assertEqual({o['value'] for o in menu.select('option:not([hidden])')},
-                         {'builtin', 'gemini-4-neon', 'gemini-4-hydrogen'})
+        self.assertEqual([o['value'] for o in menu.select('option:not([hidden])')],
+                         ['builtin', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-4-carbon'])
         self.assertEqual(page.select_one('#chatEffort option[selected]')['value'], 'medium')
         selected = menu.select_one('option[selected]')
         self.assertEqual(selected['value'], default)
@@ -82,7 +132,7 @@ class PersonalControlTests(KitchenTestCase):
             self.assertEqual(self.post('/settings/pro', form=form).status_code, 400)
             self.assertIn(b'Shared credits stay untouched', self.get('/settings/pro').data)
             self.assertNotIn(b'Enable included AI', self.get('/settings/pro').data)
-            for route, selector in [('/', '#chatModel'), ('/calendar','#planDraft select[name=model]'),
+            for route, selector in [('/', '#chatModel'),
                                     ('/settings?tab=models','#assistantSettings select[name=core_model]'),
                                     ('/library/import-review?kind=text','#importModel')]:
                 page = BeautifulSoup(self.get(route).data, 'html.parser')
@@ -92,9 +142,10 @@ class PersonalControlTests(KitchenTestCase):
                 self.assertEqual(ids.count('gpt-6-luna'), 1)
                 self.assertIn('gpt-6.1-terra', ids)
                 self.assertNotIn(INCLUDED_ID, ids)
-                if route in ('/', '/calendar'):
+                if route == '/':
                     self.assertNotIn('auto', ids)
-                    self.assertEqual(menu.select_one('option[selected]')['value'], 'gpt-6-luna')
+                    self.assertEqual(menu.select_one('option[selected]')['value'], 'gpt-6.1-terra')
+                    self.assertTrue(menu.select_one('option[value="gpt-6-luna"]').has_attr('hidden'))
             with patch.object(OpenAIProvider, 'generate', autospec=True, return_value={'name':'Tea'}) as send:
                 with self.assertRaises(ValueError):
                     manager.generate(INCLUDED_ID, 'recipe', 'text')

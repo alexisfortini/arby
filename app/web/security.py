@@ -132,7 +132,7 @@ def install_security(app, base_dir):
                 response.headers['Content-Security-Policy'] = ("default-src 'none'; "
                     "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
             response.headers['Cache-Control'] = 'public, max-age=86400' if 'v' in request.args else 'public, max-age=3600'
-        elif request.endpoint in ('service_worker', 'manifest', 'health_check', 'kitchen.apple_domain'):
+        elif request.endpoint in ('service_worker', 'manifest', 'site_icon', 'health_check', 'kitchen.apple_domain'):
             # Never load Flask-Login for public resources. An anonymous resource
             # racing sign-in could otherwise replace the freshly rotated session.
             response.headers.setdefault('Cache-Control', 'no-cache')

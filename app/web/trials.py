@@ -35,7 +35,7 @@ def install_trials(app):
 
     @app.before_request
     def guest_access():
-        if request.endpoint in ('static', 'manifest', 'health_check', 'service_worker', 'kitchen.apple_domain'):
+        if request.endpoint in ('static', 'manifest', 'site_icon', 'health_check', 'service_worker', 'kitchen.apple_domain'):
             return
         if not getattr(current_user, 'is_trial', False):
             return

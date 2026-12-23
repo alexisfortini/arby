@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const { $, $$, submit, request, show, hide, done, store } = window.RB;
-  const page = $('#planPage'), edit = $('#editEntryForm'), draft = $('#planDraft');
+  const page = $('#planPage'), edit = $('#editEntryForm');
   const viewer = document.body.dataset.role==='viewer';
   const rows = $$('[data-entry]');
   const entry = row => ({key: row.dataset.key, date: row.dataset.day, version: row.dataset.version});
@@ -22,7 +22,6 @@
     $('#askDay').dataset.ask='What’s on my plan for '+day+'?';
     $('#jumpTo').value=day;
     if ($('#editWeek')) $('#editWeek').href='/calendar/organize?date='+day;
-    draft.elements.start.value=day;
     for(const link of $$('a[href^="/calendar/planning"]')) {
       const url=new URL(link.href);
       url.searchParams.set('date',day);
@@ -215,36 +214,15 @@
     },'');
   };
   $('#planTime').onclick=()=>window.RB.addEntry({name:name.value.trim(),date:page.dataset.date,recipe_id:selectedRecipe()});
-  $('[data-idea-day]').onclick=()=>{
-    draft.elements.start.value=page.dataset.date;
-    draft.elements.duration.value=1;
-    show('draftPlan');
-  };
-  function planRequest(){
-    const data=Object.fromEntries(new FormData(draft));
-    for(const name of ['use_inventory','use_cookbook','use_history','use_ideas','use_calendar','use_preferences','providerOptIn','replace','schedule']) data[name]=draft.elements[name].checked;
-    if(data.mix==='0') data.model='builtin';
-    data.recipient=Array.from(draft.elements.model.options).find(o=>o.value===data.model)?.dataset.recipient || '';
-    return data;
-  }
-  draft.onsubmit=event=>{
-    event.preventDefault();
-    const data=planRequest();
-    submit(event.submitter,async()=>{
-      const result=await request('/api/kitchen/plan',data);
-      location.assign(result.url);
-    },'Preparing your draft…',$('.status',draft));
-  };
-  const cost=$('#costPreview');
-  draft.addEventListener('input',()=>{if(cost)$('#costResult').textContent='';});
-  if(cost) cost.onclick=()=>submit(cost,async()=>{
-    const data=planRequest();
-    const response=await request('/api/estimate',{...data,model_id:data.model});
-    $('#costResult').textContent=response.estimate;
-  },'Estimating…',$('.status',draft));
   const query=new URLSearchParams(location.search);
+  // Old bookmarks open an editable prompt. Clear the flag so Back can't repeat it.
+  if(query.has('draft') && !query.has('paste') && !query.has('add')){
+    const days=Math.min(84,$('#planMore [name=duration_days]').valueAsNumber);
+    history.replaceState(history.state,'',changeDate(page.dataset.date));
+    window.sendAssistantPrompt(`Plan dinner for ${days} ${days===1?'day':'days'} starting ${page.dataset.date}.`);
+    return;
+  }
   if(query.has('add')) window.RB.addEntry({date:page.dataset.date});
-  if(query.has('draft')) show('draftPlan');
   if(query.has('paste')){
     openPaste();
     history.replaceState({},'',changeDate(page.dataset.date));

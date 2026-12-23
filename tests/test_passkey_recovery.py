@@ -94,6 +94,35 @@ class PasskeyRecoveryTests(KitchenTestCase):
         self.assertEqual(self.get(self.path, self.visitor).location, '/forgot-password')
         self.assertEqual(self.get('/api/session', self.visitor).status_code, 401)
 
+    def test_autofill_does_not_replace_recovery_or_manual_sign_in(self):
+        self.approve()
+        response = self.post('/api/passkeys/login/options', {'autofill': True}, client=self.visitor)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Set-Cookie', response.headers)
+        self.assertIn(self.email.encode(), self.get(self.path, self.visitor).data)
+        manual = self.api('/api/passkeys/login/options', {}, self.visitor)
+        self.api('/api/passkeys/login/options', {'autofill': True}, self.visitor)
+        with patch('app.web.passkeys.verify_authentication_response', return_value=self.verified) as verify:
+            self.api('/api/passkeys/login/verify', {'credential': self.credential}, self.visitor)
+        self.assertEqual(bytes_to_base64url(verify.call_args.kwargs['expected_challenge']), manual['challenge'])
+
+    def test_autofill_challenge_is_bound_to_browser_and_purpose_and_single_use(self):
+        self.assertIn(b'autocomplete="username webauthn"', self.get('/login', self.visitor).data)
+        self.assertNotIn(b'webauthn', self.get('/register', self.visitor).data)
+        options = self.api('/api/passkeys/login/options', {'autofill': True}, self.visitor)
+        data = {'autofillId': options['autofillId'], 'credential': self.credential, 'next': '/pantry'}
+        old_cookie = self.visitor.get_cookie('session').value
+        with patch('app.web.passkeys.verify_authentication_response', return_value=self.verified) as verify:
+            path = '/api/passkeys/login/verify'
+            self.assertEqual(self.post(path, data, client=self.client).status_code, 400)
+            self.assertEqual(self.post('/api/passkeys/recover/verify', data, client=self.visitor).status_code, 400)
+            verify.assert_not_called()
+            self.assertEqual(self.api(path, data, self.visitor)['url'], '/pantry')
+            self.assertEqual(bytes_to_base64url(verify.call_args.kwargs['expected_challenge']), options['challenge'])
+            self.visitor.set_cookie('session', old_cookie)
+            self.assertEqual(self.post(path, data, client=self.visitor).status_code, 400)
+            verify.assert_called_once()
+
     def test_wrong_or_missing_handle_failed_verification_and_wrong_key_do_not_authorize(self):
         for handle, verified, key in ((None, True, self.key), ('different', True, self.key),
                                       (self.handle, False, self.key), (self.handle, True, b'other')):

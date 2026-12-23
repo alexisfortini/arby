@@ -69,7 +69,11 @@ def install_passkeys(app,user_manager,base_dir):
                  request.host.split(':')[0] == '127.0.0.1' and public.startswith('http://localhost:'))
         return {'local_passkey_url': public if local else None}
 
-    def issue(kind, challenge=None, user=None, credential=None):
+    def autofill_binding():
+        # The app's CSRF token is unique to this session and rotates at sign-in.
+        return hashlib.sha256(session['csrf_token'].encode()).hexdigest()
+
+    def issue(kind, challenge=None, user=None, credential=None, *, autofill=False):
         with file_lock(challenges_path):
             rows = {k:v for k,v in read_json(challenges_path,{}).items() if v['expires']>time.time()}
             nonce = secrets.token_urlsafe(32)
@@ -80,13 +84,23 @@ def install_passkeys(app,user_manager,base_dir):
                 rows[nonce]['challenge'] = bytes_to_base64url(challenge)
             if credential is not None:
                 rows[nonce]['credential'] = credential
+            if autofill:
+                # A background options request must not set a cookie. It can
+                # finish after a password login or a recovery in another tab.
+                rows[nonce]['autofill_for'] = autofill_binding()
+            else:
+                session['passkey_challenge']=nonce
             write_json(challenges_path,rows)
-            session['passkey_challenge']=nonce
+            return nonce
 
-    def consume(kind):
-        nonce = session.pop('passkey_challenge',None)
+    def consume(kind, autofill_id=None):
+        if autofill_id is not None and (kind != 'login' or not isinstance(autofill_id, str)):
+            raise ValueError('This passkey request expired. Start again.')
+        nonce = autofill_id if autofill_id is not None else session.pop('passkey_challenge',None)
         with file_lock(challenges_path):
             rows = read_json(challenges_path,{})
+            if autofill_id is not None and rows.get(nonce, {}).get('autofill_for') != autofill_binding():
+                raise ValueError('This passkey request expired. Start again.')
             row = rows.pop(nonce,None); write_json(challenges_path,rows)
         if not row or row['expires'] < time.time() or row['kind'] != kind:
             raise ValueError('This passkey request expired. Start again.')
@@ -135,12 +149,17 @@ def install_passkeys(app,user_manager,base_dir):
     def login_options(purpose):
         _,rp=origin()
         options=generate_authentication_options(rp_id=rp,user_verification=UserVerificationRequirement.REQUIRED)
-        issue(purpose,options.challenge)
-        return jsonify(json.loads(options_to_json(options)))
+        data = json.loads(options_to_json(options))
+        autofill = purpose == 'login' and (request.get_json(silent=True) or {}).get('autofill') is True
+        nonce = issue(purpose,options.challenge,autofill=autofill)
+        if autofill:
+            data['autofillId'] = nonce
+        return jsonify(data)
 
     @bp.post('/api/passkeys/<any(login,recover):purpose>/verify')
     def login_verify(purpose):
-        row=consume(purpose); data=request.get_json() or {}; expected,rp=origin()
+        data=request.get_json() or {}
+        row=consume(purpose, data.get('autofillId')); expected,rp=origin()
         credential=data.get('credential',{})
         try: identifier=hashlib.sha256(base64url_to_bytes(credential.get('id',''))).hexdigest()
         except Exception: raise ValueError('This passkey could not be read.')

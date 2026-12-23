@@ -9,6 +9,7 @@
       <summary>{{ icon('fingerprint') }} <span>{{ key.name }}<small class="block">Added {{ key.created }}</small></span>{{ icon('chevron-down') }}</summary>
       <form method="post" action="/settings/security/passkey/remove" class="form-stack">
         <input type="hidden" name="id" value="{{ key.id }}">
+        <input type="hidden" autocomplete="username" name="username" value="{{ current_user.email }}">
         <label>Current password to remove<input name="password" type="password" autocomplete="current-password" required></label>
         <button class="button soft danger">Remove passkey</button>
       </form>
@@ -20,11 +21,14 @@
       <p>Passkeys need a domain name. Sign in at localhost to set one up for this preview.</p>
       <a class="button soft wide" href="{{ local_passkey_url }}/settings/security">Open localhost {{ icon('arrow-up-right') }}</a>
     {% else %}
-      <label for="passkeyName">Device name <small>Optional</small></label>
-      <input id="passkeyName" maxlength="80" autocomplete="off" name="device" placeholder="My iPhone">
-      <label for="passkeyPassword">Current password</label>
-      <input id="passkeyPassword" type="password" autocomplete="current-password">
-      <button id="registerPasskey" type="button" class="workspace-button">Create a passkey</button>
+      <form method="post" class="form-stack">
+        <label for="passkeyName">Device name <small>Optional</small></label>
+        <input id="passkeyName" maxlength="80" autocomplete="off" name="device" placeholder="My iPhone">
+        <input type="hidden" autocomplete="username" name="username" value="{{ current_user.email }}">
+        <label for="passkeyPassword">Current password</label>
+        <input id="passkeyPassword" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
+        <button id="registerPasskey" type="submit" class="workspace-button">Create a passkey</button>
+      </form>
       <p id="passkeyStatus" class="status" role="status"></p>
       <p class="pro-hint">Your device handles Face ID, Touch ID, Windows Hello or a security key. Arby never gets your biometric data.</p>
     {% endif %}

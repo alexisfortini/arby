@@ -11,7 +11,8 @@ require('./flow.cjs')('Passkey creation, password recovery, sign-in and revocati
   const password=crypto.randomBytes(22).toString('hex')
   try {
     await visit('/register')
-    await q('#email').fill('device-'+crypto.randomBytes(7).toString('hex')+'@example.test')
+    const email = 'device-'+crypto.randomBytes(7).toString('hex')+'@example.test'
+    await q('#email').fill(email)
     await q('#password').fill(original)
     await nav(()=>button('Create account').click())
     const identity=await q('body').getAttribute('data-account')
@@ -21,10 +22,36 @@ require('./flow.cjs')('Passkey creation, password recovery, sign-in and revocati
     await nav(()=>q('#registerPasskey').click())
     assert.equal(await q('form[action*="/passkey/remove"]').count(),1)
     await shot('registered-key')
+    // Headless browsers have no password-manager picker. Hold its request until
+    // the test chooses a passkey, then sign with the real virtual authenticator.
+    await page.addInitScript(()=>{
+      PublicKeyCredential.isConditionalMediationAvailable = async()=>true
+      const get = navigator.credentials.get.bind(navigator.credentials)
+      navigator.credentials.get = request=>{
+        if(request.mediation !== 'conditional') {
+          if(window.choosePasskey) throw Error('Autofill was not cancelled')
+          return get(request)
+        }
+        return new Promise((resolve,reject)=>{
+          request.signal.addEventListener('abort',()=>{
+            delete window.choosePasskey
+            reject(new DOMException('Cancelled','AbortError'))
+          })
+          window.choosePasskey=()=>resolve(get({publicKey:request.publicKey}))
+        })
+      }
+    })
+    const ready = async()=>{
+      await page.waitForFunction(()=>!!window.choosePasskey)
+      assert.equal(await q('#email').getAttribute('autocomplete'),'username webauthn')
+      assert.equal(await q('#passkeyStatus').textContent(),'')
+      assert.equal(await q('#loginPasskey').isEnabled(),true)
+    }
     await visit('/settings')
     await nav(()=>q('main form[action="/logout"] button').click())
     await visit('/pantry')
     assert.equal(new URL(page.url()).pathname,'/login')
+    await ready()
     await nav(()=>q('a[href="/forgot-password"]').click())
     await shot('passkey-recovery')
     await nav(()=>q('#recoverPasskey').click())
@@ -37,7 +64,27 @@ require('./flow.cjs')('Passkey creation, password recovery, sign-in and revocati
     await nav(()=>button('Save new password').click())
     assert.equal(new URL(page.url()).pathname,'/login')
     assert.equal(await q('body').getAttribute('data-account'),'')
+    const logout = async()=>{
+      await visit('/settings')
+      await nav(()=>q('main form[action="/logout"] button').click())
+    }
     await visit('/login?next=/pantry')
+    await ready()
+    await q('#email').fill(email)
+    await q('#password').fill(password)
+    await nav(()=>button('Sign in').click())
+    assert.equal(await q('body').getAttribute('data-account'),identity)
+    await logout()
+    await visit('/login?next=/pantry')
+    await ready()
+    await q('#remember').uncheck()
+    await nav(()=>page.evaluate(()=>window.choosePasskey()))
+    assert.equal(await q('body').getAttribute('data-account'),identity)
+    assert.equal(new URL(page.url()).pathname,'/pantry')
+    assert.equal((await context.cookies()).some(c=>c.name==='remember_token'),false)
+    await logout()
+    await visit('/login?next=/pantry')
+    await ready()
     await nav(()=>q('#loginPasskey').click())
     assert.equal(await q('body').getAttribute('data-account'),identity)
     assert.equal(new URL(page.url()).pathname,'/pantry')
