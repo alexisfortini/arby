@@ -5,22 +5,24 @@
 <div class="narrow-page" id="pantryPage">
   {% call page('Pantry') %}
     <button class="button soft" type="button" data-open="scanItems">{{ icon('scan-line') }} Scan</button>
-    <button type="button" class="round outline-btn" id="manualPantry" aria-label="Add an item with details">{{ icon('plus') }}</button>
+    <button type="button" class="round quiet" id="manualPantry" aria-label="Add an item with details" title="Add an item with details">{{ icon('pen-line') }}</button>
   {% endcall %}
   <form class="quick-line" id="addPantry">
-    <textarea id="pantryList" name="text" rows="1" maxlength="20000" required autocomplete="off" aria-label="Add pantry items" placeholder="2 lemons, rice, eggs…" enterkeyhint="done"></textarea>
+    <textarea id="pantryList" name="text" rows="1" maxlength="20000" required autocomplete="off" aria-label="Add pantry items" enterkeyhint="done"></textarea>
     {{ field_mic('pantryList','Dictate groceries') }}
     <button type="submit" aria-label="Add to pantry" class="round primary">{{ icon('plus') }}</button>
   </form>
   <div class="actions quick-extras">
-    <button type="button" class="text-action" id="pantryIdeas">{{ icon('sparkles') }} {{ 'Cook with these' if items_raw else 'Ask Arby' }}</button>
-    <a class="text-action" href="/plan/grocery">{{ icon('shopping-basket') }} Shopping list</a>
+    <a href="/chat" class="text-action" id="pantryIdeas" data-ask="{{ 'What can I make with what I have in my pantry?' if items_raw else 'Suggest three quick meals with everyday ingredients.' }}">{{ icon('sparkles') }} {{ 'Cook with these' if items_raw else 'Get ideas' }}</a>
+    {% if items_raw %}
+      <button type="button" class="round quiet" id="findPantry" aria-label="Search pantry" aria-expanded="false" aria-controls="findIngredient">{{ icon('search') }}</button>
+      <button class="round quiet" type="button" aria-label="Sort and filter" data-open="pantryFilters">{{ icon('sliders-horizontal') }}</button>
+    {% else %}
+      <a class="text-action" href="/plan/grocery">{{ icon('shopping-basket') }} Shopping list</a>
+    {% endif %}
   </div>
   {% if items_raw %}
-    <div class="collection-tools">
-      <label class="search-wrap">{{ icon('search') }}<input type="search" id="pantrySearch" name="search" aria-label="Search pantry" placeholder="Search pantry" autocomplete="off"></label>
-      <button class="round quiet" type="button" aria-label="Sort and filter" data-open="pantryFilters">{{ icon('sliders-horizontal') }}</button>
-    </div>
+    <label class="search-wrap" id="findIngredient" hidden>{{ icon('search') }}<input type="search" id="pantrySearch" name="search" aria-label="Search pantry" placeholder="Search pantry…" autocomplete="off"></label>
     <div class="actions spread collection-title"><h2 id="pantryCount" aria-live="polite">{{ items_raw|length }} items</h2><button type="button" id="resetFilter" class="text-action" hidden>Show all</button><button id="useSoon" class="text-action" type="button" hidden></button></div>
     <div class="ios-grouped-list" id="pantryRows"></div>
     <p id="noItems" class="empty-line" hidden>Nothing matches that search.</p>
@@ -35,7 +37,6 @@
     {% endcall %}
   {% else %}
     <div class="empty-line blank-pantry">
-      <span class="food-symbol">{{ icon('carrot') }}</span>
       {% if kitchen_role=='viewer' %}<h2>Nothing in this pantry yet</h2>{% else %}
       <h2>Your pantry is empty</h2>
       <div class="actions center">

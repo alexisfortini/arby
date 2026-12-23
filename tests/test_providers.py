@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 import httpx
 from pydantic import ValidationError
 from app.core import credentials
-from app.core.assistant_workspace import WireReply
+from app.core.reply_preview import current_preview
+from app.core.assistant_workspace import WireReply, TitledWireReplyWithIdeas
 from app.core.cookbook_manager import RecipeDraft
 from app.core.model_manager import (
     OpenAIProvider, GeminiProvider, AnthropicProvider, ModelManager, ProviderOutputError, endpoint_allowed,
@@ -24,6 +25,41 @@ WIRE = {'reply':'Tea for one.', 'actions':[{'tool':'add_meal','summary':'Tea',
         'buttons':[{'action':'follow_up','label':'Another tea','value':'Suggest another tea for one.'}]}
 DISH = {'name':'Tea','category':'Drink','instructions':['Steep.'],'ingredients':['1 cup water'],'id':'draft'}
 PLAN = {'summary_message':'Tea break','meals':[{'date':'2026-12-15','meal_type':'item_1','recipe':DISH}]}
+
+
+def stream_events(provider, data, text):
+    """Replay provider-native SSE through each installed SDK's parser."""
+    parts = [text[:15], text[15:]]
+    if provider == 'google':
+        yield {'candidates': [{'index': 0, 'content': {'role': 'model', 'parts': [
+            {'text': 'private reasoning', 'thought': True}, {'text': parts[0]}]}}]}
+        yield {'candidates': [{'index': 0, 'content': {'role': 'model', 'parts': [{'text': parts[1]}]}}]}
+        yield {'candidates': [{'index': 0, 'finishReason': 'STOP'}]}
+    elif provider == 'openai':
+        item = data['output'][0]
+        position = {'item_id': item['id'], 'output_index': 0, 'content_index': 0}
+        yield {'type': 'response.created', 'response': {**data, 'status': 'in_progress', 'output': []}}
+        yield {'type': 'response.output_item.added', 'output_index': 0,
+               'item': {**item, 'status': 'in_progress', 'content': []}}
+        yield {'type': 'response.content_part.added', **position, 'part': {**item['content'][0], 'text': ''}}
+        for part in parts:
+            yield {'type': 'response.output_text.delta', **position, 'delta': part, 'logprobs': []}
+        yield {'type': 'response.completed', 'response': data}
+    elif provider == 'anthropic':
+        yield {'type': 'message_start', 'message': {**data, 'content': [], 'stop_reason': None}}
+        yield {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'text', 'text': ''}}
+        for part in parts:
+            yield {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': part}}
+        yield {'type': 'content_block_stop', 'index': 0}
+        yield {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn', 'stop_sequence': None},
+               'usage': {'output_tokens': 15}}
+        yield {'type': 'message_stop'}
+    else:
+        for part in parts:
+            yield {**data, 'object': 'chat.completion.chunk', 'choices': [{'index': 0,
+                   'delta': {'role': 'assistant', 'content': part}, 'finish_reason': None}]}
+        yield {**data, 'object': 'chat.completion.chunk',
+               'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]}
 
 
 class SDKTests(unittest.TestCase):
@@ -56,6 +92,30 @@ class SDKTests(unittest.TestCase):
             else:
                 data={'id':'cmpl_test','created':1763000000,'object':'chat.completion','model':'test',
                       'choices':[{'message':{'role':'assistant','content':parsed},'index':0,'finish_reason':'stop'}]}
+            if body.get('stream') or ':streamGenerateContent' in request.url.path:
+                events = list(stream_events(provider, data, parsed))
+                if getattr(self, 'truncate', False):
+                    events.pop()
+                if getattr(self, 'limited', False):
+                    if provider == 'google':
+                        events[-1]['candidates'][0]['finishReason'] = 'MAX_TOKENS'
+                    elif provider == 'openai':
+                        events[-1]['type'] = 'response.incomplete'
+                        events[-1]['response'].update(status='incomplete',
+                                                     incomplete_details={'reason': 'max_output_tokens'})
+                    elif provider == 'anthropic':
+                        events[-2]['delta']['stop_reason'] = 'max_tokens'
+                    else:
+                        events[-1]['choices'][0]['finish_reason'] = 'length'
+                wire = ''
+                for index, event in enumerate(events):
+                    if provider == 'anthropic':
+                        wire += 'event: ' + event['type'] + '\n'
+                    if provider == 'openai':
+                        event['sequence_number'] = index
+                    wire += 'data: ' + json.dumps(event) + '\n\n'
+                return transport.Response(200, content=wire.encode(), request=request,
+                                          headers={'content-type': 'text/event-stream'})
             return transport.Response(200,json=data,request=request)
         client=transport.Client(transport=transport.MockTransport(send),timeout=3,trust_env=False)
         self.addCleanup(client.close)
@@ -223,7 +283,7 @@ class SDKTests(unittest.TestCase):
             self.assertNotIn('max_tokens', payload)
             self.assertEqual(payload['reasoning_effort'], 'low')
 
-    def test_agent_effort_is_serialized_by_each_provider(self):
+    def adapters(self):
         from anthropic import Anthropic
         from google import genai
         from openai import OpenAI
@@ -237,15 +297,76 @@ class SDKTests(unittest.TestCase):
         claude.client = Anthropic(api_key=KEY, http_client=self.http('anthropic'), max_retries=0)
         grok = OpenAIProvider(KEY, 'https://api.x.ai/v1')
         grok.client = OpenAI(api_key=KEY, base_url=grok.base_url, http_client=self.http('compatible'), max_retries=0)
-        adapters = [(google, 'gemini-4-neon'), (openai, 'gpt-6.2-sol'),
-                    (claude, 'claude-sonnet-5-5'), (grok, 'grok-4.7')]
+        return [(google, 'gemini-4-neon'), (openai, 'gpt-6.2-sol'),
+                (claude, 'claude-sonnet-5-5'), (grok, 'grok-4.7')]
 
+    def test_preview_streams_one_validated_reply_per_provider(self):
+        self.output = {**WIRE, 'chat_title': 'Winter tea blends', 'next_chat_ideas': ['Make iced tea']}
+        for adapter, model in self.adapters():
+            with self.subTest(model=model):
+                deltas = []
+                token = current_preview.set(deltas.append)
+                try:
+                    reply = adapter.generate(model, 'Suggest a drink', 'Something warm',
+                                             schema=TitledWireReplyWithIdeas, effort='medium')
+                finally:
+                    current_preview.reset(token)
+                self.assertEqual(reply, self.output)
+                self.assertEqual(len(deltas), 2)
+                self.assertEqual(''.join(deltas), json.dumps(self.output))
+        self.assertEqual(len(self.calls), 4)
+
+    def test_truncated_stream_never_commits_or_retries(self):
         self.output = WIRE
+        self.truncate = True
+        for adapter, model in self.adapters():
+            with self.subTest(model=model):
+                token = current_preview.set(lambda delta: None)
+                try:
+                    with self.assertRaises((ProviderOutputError, RuntimeError)):
+                        adapter.generate(model, 'Suggest a drink', 'Something warm', schema=WireReply)
+                finally:
+                    current_preview.reset(token)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_preview_honors_provider_token_limits_even_with_complete_json(self):
+        from openai import LengthFinishReasonError
+        self.output = WIRE
+        self.limited = True
+        for adapter, model in self.adapters():
+            with self.subTest(model=model):
+                token = current_preview.set(lambda delta: None)
+                try:
+                    with self.assertRaises((ProviderOutputError, LengthFinishReasonError)) as caught:
+                        adapter.generate(model, 'Suggest a drink', 'Something warm', schema=WireReply)
+                finally:
+                    current_preview.reset(token)
+                self.assertIn('reply limit', response_status(caught.exception)[1])
+        self.assertEqual(len(self.calls), 4)
+
+    def test_custom_connection_always_uses_nonstreaming_parse(self):
+        from openai import OpenAI
+        self.output = WIRE
+        for url in ('https://models.example.test/v1', 'https://api.x.ai/v1', None):
+            adapter = OpenAIProvider(KEY, url, custom=True)
+            adapter.client = OpenAI(api_key=KEY, base_url=url,
+                                    http_client=self.http('compatible' if url else 'openai'), max_retries=0)
+            token = current_preview.set(self.fail)
+            try:
+                self.assertEqual(adapter.generate('test', 'Tea', 'Tea', schema=WireReply), WIRE)
+            finally:
+                current_preview.reset(token)
+            self.assertFalse(self.calls[-1].get('stream'))
+
+    def test_agent_effort_is_serialized_by_each_provider(self):
+        adapters = self.adapters()
+
+        self.output = {**WIRE, 'chat_title': 'Winter tea blends', 'next_chat_ideas': ['Make iced tea']}
         for effort in ('low', 'medium', 'high'):
             self.calls.clear()
             for adapter, model in adapters:
-                self.assertEqual(adapter.generate(model, 'Suggest a drink', 'Something warm', schema=WireReply,
-                                                  effort=effort), WIRE)
+                self.assertEqual(adapter.generate(model, 'Suggest a drink', 'Something warm',
+                                                  schema=TitledWireReplyWithIdeas, effort=effort), self.output)
             self.assertEqual(self.calls[0]['generationConfig']['thinkingConfig'], {'thinkingLevel': effort.upper()})
             self.assertEqual(self.calls[1]['reasoning'], {'effort': effort})
             self.assertEqual(self.calls[2]['output_config']['effort'], effort)

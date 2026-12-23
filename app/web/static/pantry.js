@@ -1,12 +1,47 @@
 (() => {
   'use strict';
-  const { $, $$, esc, icon, submit, request, done, show, hide } = window.RB;
+  const { $, $$, esc, icon, submit, request, done, show, hide, store } = window.RB;
   const items = JSON.parse($('#pantryData').textContent);
   const rows = $('#pantryRows');
   const edit = $('#editPantry');
   const add = $('#addPantry');
   const filter = $('#pantryFilter');
   const field = $('#pantryList');
+  const search=$('#pantrySearch'), find=$('#findPantry');
+  const key='arby-pantry:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
+  const editable=document.body.dataset.role!=='viewer';
+  if (editable) {
+    field.value=store.get(key+':draft','');
+    field.addEventListener('input',()=>{
+      if(field.value) store.set(key+':draft',field.value);
+      else store.remove(key+':draft');
+    });
+  }
+  function searchOpen(open) {
+    $('#findIngredient').hidden=!open;
+    find.setAttribute('aria-expanded',String(open));
+    if(!open) search.value='';
+  }
+  if(rows) {
+    let last;
+    try { last=JSON.parse(store.get(key)); } catch {}
+    if(last) {
+      search.value=last.search || '';
+      for(const choice of $$('select',filter)) {
+        if([...choice.options].some(o=>o.value===last[choice.name])) choice.value=last[choice.name];
+      }
+      searchOpen(!!search.value);
+    }
+    find.onclick=()=>{
+      const open=$('#findIngredient').hidden;
+      searchOpen(open);
+      if(open) search.focus();
+      else render();
+    };
+    search.addEventListener('keydown',event=>{
+      if(event.key==='Escape' && !search.value){searchOpen(false);find.focus();}
+    });
+  }
   let selected;
   const categories = {
     produce:/apple|banana|berr|lemon|lime|onion|garlic|potato|tomato|carrot|lettuce|spinach|herb|cilantro|avocado|pepper|broccoli|pea|squash|kale|basil|cucumber|grape|orange|fruit|parsley/i,
@@ -20,8 +55,10 @@
   const soon = row => ago(row) <= 3 && row.quantity > 0;
   function render() {
     if (!rows) return;
-    const query = $('#pantrySearch').value.toLowerCase().trim();
+    const query = search.value.toLowerCase().trim();
     const {category, order} = Object.fromEntries(new FormData(filter));
+    if(query || category!=='all' || order!=='new') store.set(key,JSON.stringify({search:search.value,category,order}));
+    else store.remove(key);
     const results = items.slice().reverse().filter(row => {
       const text = (row.item + ' ' + (row.brand || '')).toLowerCase();
       return text.includes(query) && (category === 'all' || (category === 'expiring' && soon(row)) ||
@@ -30,7 +67,7 @@
     });
     if (order === 'alpha') results.sort((a,b) => a.item.localeCompare(b.item));
     if (order === 'date') results.sort((a,b) => ago(a) - ago(b));
-    $('#resetFilter').hidden = !query && category==='all';
+    $('#resetFilter').hidden = !query && category==='all' && order==='new';
     const count = items.filter(soon).length;
     $('#useSoon').hidden = !count || !$('#resetFilter').hidden;
     $('#useSoon').textContent = count+' to check';
@@ -46,7 +83,7 @@
       if (date) detail.push(`<span class="${soon(row)?'danger':''}">${days<0?'Past date · ':''}${esc(date)}</span>`);
       if (row.unmeasured){
         const label = '<strong>'+esc(row.item)+'</strong>'+(detail.length?'<small>'+detail.join(' · ')+'</small>':'');
-        return `<div class="pantry-row" data-item="${esc(row.id)}">${document.body.dataset.role==='viewer'?'<div>'+label+'</div>':'<button type="button" data-edit-item>'+label+'</button>'}<small>On hand</small></div>`;
+        return `<div class="pantry-row" data-item="${esc(row.id)}">${!editable?'<div class="item-info">'+label+'</div>':'<button type="button" data-edit-item>'+label+'</button>'}<small>On hand</small></div>`;
       }
       if (document.body.dataset.role==='viewer') return '<div class="pantry-row"><div class="item-info"><strong>'+esc(row.item)+'</strong>'+
         (detail.length ? '<small>'+detail.join(' · ')+'</small>' : '')+'</div><strong>'+esc(row.quantity)+' '+esc(row.unit==='ct'?'':row.unit)+'</strong></div>';
@@ -72,6 +109,8 @@
     if (!row) edit.elements.item.focus();
   }
   function save(data, label) { return request('/api/kitchen/pantry',data).then(r => {
+    if(!data.id) store.remove(key);
+    if(data.text===field.value) {store.remove(key+':draft');field.value='';}
     hide(); done(label || (r.count === 1 ? 'Added to pantry.' : 'Added '+r.count+' items.'), r, '/pantry');
   }); }
   add.addEventListener('submit',e=>{
@@ -80,10 +119,9 @@
   });
   $$('#pantryPage [data-stock]').forEach(el=>el.addEventListener('click',()=>submit(el,()=>save({text:el.dataset.stock}),'')));
   $('#manualPantry').onclick=()=>openItem();
-  $('#pantryIdeas').onclick=()=>window.sendAssistantPrompt(items.length?'What can I make with what I have in my pantry?':'Surprise me with something quick.');
   $('#typeInstead')?.addEventListener('click',()=>{hide();field.focus();});
-  $('#pantrySearch')?.addEventListener('input',render);
-  $('#resetFilter')?.addEventListener('click',()=>{$('#pantrySearch').value=''; filter.reset(); render();});
+  search?.addEventListener('input',render);
+  $('#resetFilter')?.addEventListener('click',()=>{searchOpen(false); filter.reset(); render();find.focus({preventScroll:true});});
   $('#useSoon')?.addEventListener('click',()=>{filter.elements.category.value='expiring'; filter.elements.order.value='date'; render();});
   filter?.addEventListener('submit',e=>{e.preventDefault();hide();render();});
   rows?.addEventListener('click',e=>{

@@ -296,8 +296,19 @@ def register_workspace(app, get_agent):
                 if not title or len(title) > 120:
                     raise ValueError('Use a conversation title between 1 and 120 characters.')
                 item['title'] = title
+                item['title_source'] = 'manual'
                 service.save(item)
             return jsonify(item)
+
+    @bp.get('/api/conversations/turns/<request_id>/preview')
+    @login_required
+    def chat_preview(request_id):
+        from app.core.reply_preview import observe
+        stream = observe(AssistantWorkspace(get_agent()).turns_path, request_id)
+        if stream is None:
+            return Response(status=204)
+        return Response(stream, mimetype='application/x-ndjson',
+                        headers={'Cache-Control':'no-store', 'X-Accel-Buffering':'no'})
 
     @bp.get('/api/conversations/turns/<request_id>')
     @login_required
@@ -311,7 +322,8 @@ def register_workspace(app, get_agent):
         try:
             reply = AssistantWorkspace(get_agent(), can_edit=g.get('kitchen_role') != 'viewer').chat(
                 conversation_id, data.get('message'), data.get('model_id'),
-                data.get('context'), data.get('proposal_edit'), data.get('request_id'))
+                data.get('context'), data.get('proposal_edit'), data.get('request_id'),
+                preview=data.get('preview') is True)
             return jsonify(reply), 202 if reply.get('status') == 'pending' else 200
         except ValueError:
             raise

@@ -19,12 +19,12 @@ struct KitchenRoot: View {
             if kitchen.offline || Site.base == nil {
                 ConnectionCard(kitchen: kitchen)
             } else if !kitchen.ready {
-                ProgressView("Opening Arby…").padding().background(.regularMaterial, in: Capsule())
+                ProgressView().accessibilityLabel("Opening Arby")
                     .allowsHitTesting(false)
             }
             if phase == .background {
                 Color("KitchenBackground").ignoresSafeArea()
-                Label("Arby", systemImage: "fork.knife").font(.title2.bold())
+                Text("Arby").font(.largeTitle.bold()).foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.337, blue: 0.376), Color(red: 1, green: 0.529, blue: 0.212)], startPoint: .leading, endPoint: .trailing))
             }
         }
         .onChange(of: phase) { _, next in
@@ -58,7 +58,7 @@ private struct ConnectionCard: View {
         VStack(spacing: 20) {
             Image(systemName: "basket.fill").font(.system(size: 46)).foregroundStyle(Color.accentColor)
             Text(Site.base == nil ? "Choose your Arby host" : "You’re offline")
-                .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                .font(.largeTitle.weight(.semibold))
             Text(Site.base == nil ? "Configure your HTTPS kitchen in Config/Release.xcconfig." :
                  "Reconnect to see your latest changes. You can still review items saved on this iPhone.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)

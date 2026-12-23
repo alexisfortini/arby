@@ -59,18 +59,10 @@ def engine_options(manager, *, for_chat=False):
 
 # Short greetings from the original Arby kitchen, plus a chef's sign-off.
 CHEF_GREETINGS = (
-    ('Chef, the kitchen', 'is yours.'),
-    ('What’s on the menu', 'today, Chef?'),
-    ('Let’s make something', 'delicious.'),
-    ('Taste as you go,', 'Chef.'),
-    ('Every great meal starts with', 'a single ingredient.'),
-    ('A pinch of this,', 'a dash of that.'),
-    ('Fresh ingredients,', 'fresh ideas.'),
     ('“No one is born a great cook,', 'one learns by doing.”', 'Julia Child'),
     ('“Happy', 'cooking.”', 'Jacques Pépin'),
-    ('Life is too short for', 'boring meals.'),
-    ('Keep calm and', 'sauté on.'),
-    ('Your kitchen,', 'your rules.'),
+    ('“Good food is very often,', 'even most often, simple food.”', 'Anthony Bourdain'),
+    ('“People who love to eat', 'are always the best people.”', 'Julia Child'),
 )
 
 

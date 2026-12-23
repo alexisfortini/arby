@@ -1,25 +1,34 @@
 {% extends 'base.html' %}
 {% from 'ui.html' import page %}
-{% block title %}Cooking · Arby{% endblock %}
+{% block title %}Cook · Arby{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/cook.css?v={{ asset_version }}">{% endblock %}
 {% block content %}
 <div id="cookingHub" class="narrow-page">
-  {{ page('Cooking') }}
+  {% call page('Cook') %}
+    <button type="button" class="text-action" data-open="timerSheet" id="standaloneTimer">{{ icon('timer') }} <span>Timers</span></button>
+  {% endcall %}
   {% for date, meals in planned|groupby('date') %}
   {% set day = meals[0].date_obj %}
   <section aria-labelledby="cook-day-{{ date }}">
     <h2 id="cook-day-{{ date }}">
       <time datetime="{{ date }}">{{ 'Today' if day == today else 'Tomorrow' if day == tomorrow else day.strftime('%a, %b ') ~ day.day ~ (', ' ~ day.year if day.year != today.year else '') }}</time>
     </h2>
-    <div class="ios-grouped-list">
+    <div class="cook-queue">
       {% for meal in meals %}
-      <a class="menu-item" href="{{ url_for('cook_plan_page', date=meal.date, key=meal.meal_type) }}">
-        <span>
-          <strong>{{ meal.name }}</strong>
-          {% if meal.time %}<small><time datetime="{{ meal.time }}" data-clock="{{ meal.time }}">{{ meal.time }}</time></small>{% endif %}
-        </span>
-        <b>{{ 'Resume' if meal.steps_done else 'Cook' }}</b>
-      </a>
+      {% set total = (meal.instructions or [])|length %}
+      {% set ready = not total and kitchen_role != 'viewer' %}
+      <div class="cook-row">
+        <a class="menu-item" data-cook-version="{{ meal.version }}" href="{{ url_for('cook_plan_page', date=meal.date, key=meal.meal_type) }}">
+          <span>
+            <strong>{{ meal.name }}</strong>
+            <small>{% if meal.time %}<time datetime="{{ meal.time }}" data-clock="{{ meal.time }}">{{ meal.time }}</time>{% if total %} · {% endif %}{% endif %}{% if total %}{% if meal.steps_done %}{{ meal.steps_done }} of {% endif %}{{ total }} {{ 'step' if total == 1 else 'steps' }}{% endif %}</small>
+          </span>
+          {% if not ready %}<b>{{ 'Resume' if meal.steps_done else 'Cook' if total else 'View' }}</b>{% endif %}
+        </a>
+        {% if ready %}
+        <button type="button" class="text-action" data-complete="{{ meal.meal_type }}" data-date="{{ meal.date }}" aria-label="Mark {{ meal.name }} done">{{ icon('check') }} Done</button>
+        {% endif %}
+      </div>
       {% endfor %}
     </div>
   </section>
@@ -28,7 +37,9 @@
     <span class="food-symbol">{{ icon('cooking-pot') }}</span>
     <h2>Nothing to cook yet</h2>
     <a class="button primary" href="/calendar">Open plan</a>
+    <a class="text-action" href="/chat" data-ask="What can I cook now with what I have?">{{ icon('sparkles') }} Find a dish</a>
   </div>
   {% endfor %}
 </div>
 {% endblock %}
+{% block scripts %}<script defer src="/static/cook.js?v={{ asset_version }}"></script>{% endblock %}

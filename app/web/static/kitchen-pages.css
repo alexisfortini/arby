@@ -1,0 +1,124 @@
+/* The five tools share Home’s type and neutral surfaces. Leave the room around
+   entries open. Only fields, the current date and actions need a background. */
+:is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .page-heading{gap:10px;margin-bottom:18px}
+:is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .page-heading .actions{gap:4px}
+:is(#planPage,#shoppingPage,#pantryPage) .page-heading .button{font-size:.9rem;min-height:44px;padding:10px 15px}
+:is(#planPage,#shoppingPage,#pantryPage) .quick-line{padding:5px 6px 5px 14px;background:var(--wash);border:0;box-shadow:none;border-radius:26px}
+:is(#planPage,#shoppingPage,#pantryPage) .quick-line:focus-within{outline:2px solid var(--faint);outline-offset:2px}
+:is(#planPage,#shoppingPage,#pantryPage) .quick-line :is(input,textarea):focus-visible{outline:none}
+:is(#planPage,#shoppingPage,#pantryPage) .quick-line textarea{field-sizing:content;height:auto;max-height:9rem}
+:is(#planPage,#shoppingPage,#pantryPage) .quick-extras{margin:2px 0 8px;gap:0 12px}
+:is(#planPage,#shoppingPage,#pantryPage) .quick-extras .text-action{font-size:.855rem;font-weight:530}
+:is(#planPage,#shoppingPage,#pantryPage,#recipePage,#libraryPage) [data-ask] svg:first-child,
+#planPage [data-open=draftPlan] svg{color:var(--action)}
+:is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .empty-line{margin:clamp(20px,5vh,56px) auto;gap:4px}
+:is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .empty-line :is(h2,h3){color:var(--muted);font-size:1rem;font-weight:510}
+#planPage .day-panel .ios-grouped-list,#shopList .ios-grouped-list,#pantryRows,#myRecipes.list-mode{
+  border:0;border-radius:0;background:none;padding:0
+}
+#planPage .plan-row,#shopList .shop-row,#pantryRows .pantry-row{padding-inline:0}
+#planPage .plan-row,#pantryRows .pantry-row{padding-block:7px}
+
+/* Calendar. Days have a full-width touch target with a single, quiet selection. */
+#planPage .week-control .round{width:44px}
+#planPage .date-strip{gap:0;padding:5px 0 12px;border-bottom:var(--hair)}
+#planPage .date-choice{
+  flex:1 0 44px;min-height:68px;background:none;border:0;border-radius:12px;
+  font-size:clamp(.72rem,2.9vw,.84rem);color:var(--muted);font-weight:530;gap:4px;
+}
+#planPage .date-choice:focus-visible,.cookbook-filters button:focus-visible{outline-offset:-3px}
+#planPage .date-choice strong{
+  display:grid;place-items:center;font:550 1.08rem/1 var(--body);font-variant-numeric:tabular-nums;
+  letter-spacing:-.03em;width:2.15em;max-width:100%;aspect-ratio:1;border-radius:50%;
+}
+#planPage .date-choice[aria-current=date] strong{outline:1px solid var(--action);outline-offset:-1px}
+#planPage .date-choice[aria-pressed=true] strong{
+  background:linear-gradient(115deg,var(--brand-red),var(--brand-orange));color:var(--action-ink);outline:none;font-weight:700;
+}
+#planPage .date-choice[aria-pressed=true]{color:var(--text);font-weight:640}
+#planPage .day-dot.filled{background:var(--action)}
+#planPage .month .date-choice{min-height:48px;gap:1px}
+#planPage .month .date-choice strong{font-size:min(1rem,5vw)}
+#planPage .plan-day-head{margin:12px 0 10px}
+#planPage .plan-day-head h2{font-size:1.25rem;letter-spacing:-.03em;font-weight:650}
+#planPage .view-picker{color:var(--muted)}
+#planPage .view-picker select{font-weight:510}
+#planPage .view-picker [data-lucide=calendar]{display:none}
+#planPage .row-copy strong{font-weight:590}
+#planPage .repeat-strip button{background:var(--wash);border:none}
+#planPage .repeat-strip button svg{color:var(--muted)}
+
+/* Pantry and Shop. Keep the row itself tappable, including long labels. */
+#pantryIdeas,#shopPeriod{margin-right:auto}
+#pantryPage .quick-extras,#shoppingPage .quick-extras{column-gap:4px}
+#pantryPage .collection-title{margin:8px 0 0}
+#pantryPage .collection-title h2,#shopCount{color:var(--muted);font:530 .91rem/1.3 var(--ui);letter-spacing:0}
+#pantryPage .blank-pantry [data-stock]{background:var(--wash);border:none}
+#pantryRows strong{font-weight:570}
+#pantryRows .stepper .round{width:44px}
+#pantryRows .stepper .quantity{min-width:min(44px,9vw)}
+#pantryRows .stepper{max-width:max(54%,128px)}
+#shoppingSummary{margin:4px 0 14px;gap:6px}
+#shoppingSummary .segments{background:var(--wash);padding:3px;gap:0}
+#shoppingSummary .segments button{min-height:44px;padding-inline:13px}
+#shoppingSummary .text-action{font-size:.86rem}
+#shopProgress{height:4px;background:var(--wash)}
+#shopProgress::-webkit-progress-bar{background:var(--wash)}
+#shopProgress::-webkit-progress-value{background:var(--action)}
+#shopProgress::-moz-progress-bar{background:var(--action)}
+#shopList{margin-top:14px;gap:22px}
+#shopList h2{margin:0 0 3px;font-size:1.025rem;font-weight:620;letter-spacing:-.02em}
+#shopList .shop-row label{padding:11px 0;min-height:54px}
+#shopList .shop-row label span{font-weight:440}
+#shopList .shop-row label input:checked,
+#planPage .check-round[aria-pressed=true] svg{border-color:var(--action);background:var(--action);color:var(--action-ink)}
+#shopList .shop-row input:checked:before{border-color:var(--action-ink)}
+#checkPantry{margin-block:3px;background:var(--wash);font-weight:540}
+
+/* Cookbook. Filter shortcuts only appear when they split the collection. */
+#libraryPage{max-width:900px;margin-inline:auto}
+#libraryPage .collection-tools{margin:0}
+#libraryPage .collection-title{margin:6px 0}
+.cookbook-filters{gap:0 16px;margin-top:6px}
+.cookbook-filters button{
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 3px;
+  font:540 .86rem/1.25 var(--body);color:var(--muted);white-space:nowrap;
+  border-bottom:2px solid transparent
+}
+.cookbook-filters button svg{width:16px;height:16px}
+.cookbook-filters button[aria-pressed=true]{border-color:var(--action);color:var(--text);font-weight:650}
+#myRecipes .library-recipe :focus-visible{outline-offset:-3px}
+#myRecipes .select-recipe:has(:checked){outline-offset:-2px}
+#myRecipes .photo-link h3{font-weight:610;letter-spacing:-.025em}
+#myRecipes .recipe-origin{display:inline-flex;align-items:center;gap:4px;color:var(--muted);vertical-align:middle;margin-right:8px}
+#myRecipes .recipe-origin svg{width:14px;height:14px}
+#myRecipes.list-mode .save-mark{color:var(--muted);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* This is already a 44 pt target. Its grid overlay would cover the entire list row. */
+#myRecipes.list-mode .save-mark::after{content:none}
+#myRecipes:not(.list-mode) .food-card:not(:has(.cover)){border:none;background:var(--wash);padding:16px 16px 52px;border-radius:18px}
+#myRecipes:not(.list-mode) .food-card:not(:has(.cover)) .save-mark{background:none;color:var(--muted)}
+#myRecipes:not(.list-mode) .food-card:has(.cover) .save-mark{color:var(--text);background:var(--pane);box-shadow:var(--float)}
+#starterCollection{border:0;border-top:var(--hair);padding:6px 0;background:none}
+#starterCollection .save-mark{color:var(--muted)}
+#recipePage .dish-heading h1{font-weight:650;font-size:clamp(1.88rem,4vw,3.1rem);letter-spacing:-.045em}
+#recipePage .dish-category{color:var(--muted);font-weight:550}
+#recipePage .stars button{width:44px}
+#recipePage .stars .lit svg,#myRecipes .recipe-score svg{color:var(--action);fill:var(--action)}
+#recipePage .dish-tools{gap:0 6px}
+#recipePage .dish-body h2{font-size:1.35rem;font-weight:630;letter-spacing:-.03em}
+#recipePage .method-list li span{background:none;color:var(--muted);width:1.2em;font-variant-numeric:tabular-nums}
+#recipePage .recipe-notes{padding:16px 0;background:none;border-radius:0;border-top:var(--hair)}
+@media (hover:hover){
+  #planPage .date-choice:not([aria-pressed=true]):hover strong{background:var(--wash)}
+  .cookbook-filters button:hover,#myRecipes .save-mark:hover,#myRecipes .photo-link:hover h3{color:var(--text)}
+}
+@media (max-width:365px){
+  #planPage .date-strip{margin-inline:calc(-1 * var(--gutter) + 5px)}
+  #planPage .quick-extras{column-gap:8px}
+  #planPage .quick-extras .text-action{font-size:.78rem}
+  #planPage .quick-extras svg{display:none}
+  #recipePage .dish-tools{flex-direction:column;align-items:flex-start}
+}
+@media print {
+  .cookbook-filters,#recipePage .dish-tools{display:none}
+}

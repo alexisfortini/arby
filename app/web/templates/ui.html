@@ -41,7 +41,7 @@
   <div class="food-grid" data-picks>
     {% for dish in picks %}
     <article class="food-card" {% if loop.index > 3 %}hidden{% endif %}
-      {% if searchable %}data-category="{{ dish.category }}" data-name="{{ dish.name }}" data-protein="{{ dish.protein }}" data-tags="{{ dish.tags|join(' ') }}"
+      {% if searchable %}data-category="{{ dish.category }}" data-name="{{ dish.name }}" data-protein="{{ dish.protein }}" data-tags="{{ dish.tags|join(' ') }}" data-minutes="{{ (dish.prep_minutes|default(0)|int) + (dish.cook_minutes|default(0)|int) }}"
         data-search="{{ [dish.name,dish.category,dish.ingredients|join(' '),dish.tags|join(' ')]|join(' ') }}"{% endif %}>
       <a class="photo-link" href="/inspiration/{{ dish.starter }}">
         <h3>{{ dish.name }}</h3>{{ meta(dish) }}

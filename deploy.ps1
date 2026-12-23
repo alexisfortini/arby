@@ -2,7 +2,7 @@
 param(
     [string]$Project = 'gen-lang-client-0397594216',
     [string]$Region = 'us-central1',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.8.1',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.9.0',
     [switch]$StageOnly,
     [switch]$IsolatedBeta,
     [switch]$MigrationWindow
@@ -58,6 +58,7 @@ $secretBindings='FLASK_SECRET=arby-flask-secret:latest'
 if ($IsolatedBeta) {
     $StageOnly=$true
     $channel='rb2'
+    $ownerSetting=',ARBY_APPLE_APP_ID=AA6L2H3F7W.com.alexisfortini.arby.beta'
     $keyStatus=Invoke-ArbyCloud -Arguments @('secrets','versions','describe','1','--secret=arby-beta-credentials',"--project=$Project",'--format=value(state)','--quiet')
     if ($keyStatus -ne 'ENABLED') { throw 'The independent beta credential key must be available.' }
     $secretBindings+=',ARBY_CREDENTIAL_SECRET=arby-beta-credentials:1'

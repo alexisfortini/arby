@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from app.core import quick_suggestions, storage
-from app.core.assistant_workspace import AssistantWorkspace, WireReply, WireReplyWithIdeas
+from app.core.assistant_workspace import AssistantWorkspace, WireReply, TitledWireReplyWithIdeas
 from app.core.households import Households
 from app.core.model_manager import ModelManager
 
@@ -36,7 +36,7 @@ class QuickSuggestionsTests(KitchenTestCase):
         with patch.object(ModelManager, 'choose', return_value='test'), \
                 patch.object(ModelManager, 'generate', return_value=reply) as provider:
             first = self.api('/api/conversations/new/messages', prompt)
-            self.assertIs(provider.call_args.kwargs['schema'], WireReplyWithIdeas)
+            self.assertIs(provider.call_args.kwargs['schema'], TitledWireReplyWithIdeas)
             self.assertNotIn('next_chat_ideas', first['messages'][-1])
             self.assertEqual(self.suggestions()['ideas'], reply['next_chat_ideas'][:2])
             provider.assert_called_once()

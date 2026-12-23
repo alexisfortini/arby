@@ -268,7 +268,12 @@ class SignInTests(unittest.TestCase):
 
         for sub_route in ('/settings', '/settings?tab=connections', '/ideas', '/plan/view'):
             response = self.client.get(sub_route, base_url='https://localhost')
-            self.assertIn(b'ios-back-button', response.data, sub_route)
+            self.assertIn(b'close-tool', response.data, sub_route)
+            if sub_route in ('/settings?tab=connections', '/plan/view'):
+                self.assertIn(b'ios-back-button', response.data, sub_route)
+        pantry = self.client.get('/pantry', base_url='https://localhost')
+        self.assertIn(b'href="/pantry" aria-current="page"', pantry.data)
+        self.assertNotIn(b'href="/plan/grocery" aria-current="page"', pantry.data)
 
         for cooking in ('/cooking', '/plan/cook'):
             response = self.client.get(cooking, base_url='https://localhost')

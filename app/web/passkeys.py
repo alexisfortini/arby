@@ -13,6 +13,43 @@ from webauthn.helpers.structs import AuthenticatorSelectionCriteria, ResidentKey
 from app.core.storage import read_json, write_json, file_lock
 from app.web.auth_sessions import start_session, safe_next
 
+
+def recover_with_passkey(user_manager):
+    """Redeem a fresh WebAuthn approval only for its original account and credential."""
+    keys_path = os.path.join(user_manager.state_dir, 'passkeys.json')
+    challenges_path = os.path.join(user_manager.state_dir, 'passkey_challenges.json')
+    nonce = session.get('passkey_challenge')
+    # Check revocation and consume the approval in the same transaction as the
+    # password change. A replayed browser cookie alone cannot redeem it twice.
+    with file_lock(user_manager.users_file), file_lock(keys_path), file_lock(challenges_path):
+        rows = read_json(challenges_path, {})
+        approval = rows.get(nonce, {})
+        if approval.get('kind') != 'password_reset' or approval['expires'] <= time.time():
+            return None, 'Verify your passkey again to reset your password.'
+        user = user_manager.get_user(approval['user'])
+        key = read_json(keys_path, {}).get(approval['credential'], {})
+        if not user or user.auth_version != approval['version'] or key.get('user') != user.id:
+            return None, 'Your account changed. Verify your passkey again.'
+        if request.method == 'GET':
+            return user, None
+        # Another tab may have opened the form for a different account.
+        if request.form.get('account') != user.id:
+            return None, 'Verify the passkey for the account you want to recover.'
+        password = request.form.get('password', '')
+        if password != request.form.get('confirm_password'):
+            return user, 'The passwords do not match.'
+        error = user_manager.password_error(password)
+        if error:
+            return user, error
+        updated, error = user_manager.update_user(user.id, password=password)
+        if error:
+            return None, error
+        rows.pop(nonce)
+        write_json(challenges_path, rows)
+        session.pop('passkey_challenge', None)
+        return updated, None
+
+
 def install_passkeys(app,user_manager,base_dir):
     bp = Blueprint('passkeys',__name__)
     keys_path = os.path.join(base_dir,'state','passkeys.json')
@@ -32,13 +69,17 @@ def install_passkeys(app,user_manager,base_dir):
                  request.host.split(':')[0] == '127.0.0.1' and public.startswith('http://localhost:'))
         return {'local_passkey_url': public if local else None}
 
-    def issue(kind,challenge,identity=None):
+    def issue(kind, challenge=None, user=None, credential=None):
         with file_lock(challenges_path):
             rows = {k:v for k,v in read_json(challenges_path,{}).items() if v['expires']>time.time()}
             nonce = secrets.token_urlsafe(32)
             if len(rows)>2000: raise ValueError('Too many sign-in requests. Try again shortly.')
-            rows[nonce] = {'kind':kind,'challenge':bytes_to_base64url(challenge),'user':identity,'expires':time.time()+300,
-                           'version':current_user.auth_version if current_user.is_authenticated else None}
+            rows[nonce] = {'kind':kind, 'expires':time.time()+300, 'user':user.id if user else None,
+                           'version':user.auth_version if user else None}
+            if challenge is not None:
+                rows[nonce]['challenge'] = bytes_to_base64url(challenge)
+            if credential is not None:
+                rows[nonce]['credential'] = credential
             write_json(challenges_path,rows)
             session['passkey_challenge']=nonce
 
@@ -70,7 +111,7 @@ def install_passkeys(app,user_manager,base_dir):
         options=generate_registration_options(rp_id=rp,rp_name='Arby',user_id=current_user.id.encode(),user_name=current_user.email,
             user_display_name=current_user.name,exclude_credentials=existing,
             authenticator_selection=AuthenticatorSelectionCriteria(resident_key=ResidentKeyRequirement.REQUIRED,user_verification=UserVerificationRequirement.REQUIRED))
-        issue('register',options.challenge,current_user.id)
+        issue('register',options.challenge,current_user)
         return jsonify(json.loads(options_to_json(options)))
 
     @bp.post('/api/passkeys/register/verify')
@@ -88,16 +129,18 @@ def install_passkeys(app,user_manager,base_dir):
             write_json(keys_path,keys)
         return jsonify(status='ok')
 
-    @bp.post('/api/passkeys/login/options')
-    def login_options():
+    # Keep both purposes under the existing passkey rate limits. Their
+    # challenges are never interchangeable, even in the same browser.
+    @bp.post('/api/passkeys/<any(login,recover):purpose>/options')
+    def login_options(purpose):
         _,rp=origin()
         options=generate_authentication_options(rp_id=rp,user_verification=UserVerificationRequirement.REQUIRED)
-        issue('login',options.challenge)
+        issue(purpose,options.challenge)
         return jsonify(json.loads(options_to_json(options)))
 
-    @bp.post('/api/passkeys/login/verify')
-    def login_verify():
-        row=consume('login'); data=request.get_json() or {}; expected,rp=origin()
+    @bp.post('/api/passkeys/<any(login,recover):purpose>/verify')
+    def login_verify(purpose):
+        row=consume(purpose); data=request.get_json() or {}; expected,rp=origin()
         credential=data.get('credential',{})
         try: identifier=hashlib.sha256(base64url_to_bytes(credential.get('id',''))).hexdigest()
         except Exception: raise ValueError('This passkey could not be read.')
@@ -110,7 +153,18 @@ def install_passkeys(app,user_manager,base_dir):
                 verified=verify_authentication_response(credential=credential,expected_challenge=base64url_to_bytes(row['challenge']),expected_rp_id=rp,expected_origin=expected,
                     credential_public_key=base64url_to_bytes(key['public_key']),credential_current_sign_count=key['sign_count'],require_user_verification=True)
             except Exception: raise ValueError('Passkey verification failed. Try again or sign in with your password.')
+            if purpose == 'recover':
+                # A discoverable assertion must identify the registered owner.
+                handle = credential['response'].get('userHandle')
+                if (not verified.user_verified or bytes_to_base64url(verified.credential_id) != key['credential_id']
+                        or handle != bytes_to_base64url(user.id.encode())):
+                    raise ValueError('Check that you chose your Arby passkey and try again.')
             key['sign_count']=verified.new_sign_count; write_json(keys_path,keys)
+        if purpose == 'recover':
+            # No login, email link or transferable reset token. Keep the grant
+            # in the challenge store, referenced by this browser's signed cookie.
+            issue('password_reset', user=user, credential=identifier)
+            return jsonify(status='ok', url='/reset-password?passkey=1')
         start_session(user,remember=data.get('remember') is True)
         return jsonify(status='ok',url=safe_next(data.get('next')))
 

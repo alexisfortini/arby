@@ -34,7 +34,7 @@
     {% if recovery_ready %}
       <p>Recovery emails are available. Each link works once and expires after 30 minutes.</p>
     {% else %}
-      <p>Recovery email isn’t set up yet. Save your password in your device’s password manager.</p>
+      <p>A saved passkey lets you reset your password from the sign-in screen. Email recovery is unavailable.</p>
     {% endif %}
     {% if recovery_admin %}<a class="workspace-button" href="/admin/recovery-email">Manage recovery email</a>{% endif %}
   </section>

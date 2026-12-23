@@ -16,6 +16,7 @@
   const url = '/api/kitchen/shop';
   const page = $('#shoppingPage');
   const period = $('#period'), search = $('#shopSearch'), input = $('#shoppingInput');
+  const days={0:'today',2:'the next 3 days',6:'the next 7 days',14:'the next 14 days'};
   const edit = $('#changeGrocery'), stock = $('#stockChecked'), list = $('#shopList');
   let group = store.get(key+'-group','meal');
   let hideChecked = store.get(key+'-hide') === 'yes';
@@ -48,6 +49,8 @@
     $('#shopContent').hidden=!data.length;
     $('#emptyShop').hidden=!!data.length;
     $('#shopPeriod span').textContent=period.selectedOptions[0].text;
+    $('#askShopping').dataset.ask=days[period.value] ? 'What groceries should I buy for '+days[period.value]+'?' :
+      period.value==='all'?'Help me organize my upcoming grocery shopping.':'Help me build a shopping list.';
     $('#shopCount').textContent=count ? count+' left of '+data.length : 'All checked';
     $('#shopProgress').max=Math.max(1,data.length);
     $('#shopProgress').value=checked.length;
@@ -56,8 +59,8 @@
     $('#noSearch').hidden=visible.length>0 || !query;
     stock.hidden=!checked.some(row=>!stocked.includes(row.id));
     $('#copyList').disabled=$('#shareList').disabled=!count;
-    $('#shareList').hidden=!data.length;
-    $('#shopOnline').disabled=!count;
+    $('#shareList').hidden=!count;
+    $('#shopOnline').hidden=!count;
     $('#checkAll').disabled=!count;
     $('#uncheckAll').disabled=!checked.length;
     const likely=data.filter(i=>!i.checked && matches.includes(i.id)).length;
@@ -65,6 +68,7 @@
     $('#checkPantry').innerHTML=icon('carrot')+`<span>${likely} possible pantry ${likely===1?'match':'matches'}</span> Review ${icon('chevron-right')}`;
     $$('[data-group]').forEach(el=>el.setAttribute('aria-pressed',String(group===el.dataset.group)));
     $('#toggleDone').textContent=hideChecked?'Show checked':'Hide checked';
+    $('#toggleDone').hidden=!checked.length && !hideChecked;
     const sections=new Map();
     for (const row of visible) {
       const name=group==='aisle' ? aisle(row) : row.custom ? 'My items' :
@@ -97,6 +101,7 @@
     submit(e.submitter,async()=>{
       await pending;
       const result=await request(url,{items:names});
+      store.remove(filterKey);
       store.remove(draftKey);
       input.value='';done(names.length===1?'Added to shopping.':'Added '+names.length+' items.',result,'/plan/grocery');
     },'');

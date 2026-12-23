@@ -9,8 +9,11 @@ import time
 import uuid
 from datetime import datetime, timezone, date, timedelta
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from app.core.chat_buttons import WireButton, button_instructions, resolve_buttons
+from contextlib import nullcontext
+from app.core.reply_preview import publish
+from app.core.chat_titles import TITLE_INSTRUCTIONS, clean_title, local_title, needs_title, upgrade_legacy_title
 from app.core.storage import read_json, write_json, file_lock
 from app.core.document_store import WriteConflict
 from app.core.cookbook_manager import Recipe
@@ -48,6 +51,19 @@ class WireReplyWithIdeas(WireReply):
     next_chat_ideas: list[str] = Field(default_factory=list)
 
 
+class TitledWireReply(WireReply):
+    chat_title: str = Field(default_factory=str)
+
+    @field_validator('chat_title', mode='before')
+    @classmethod
+    def optional_title(cls, value):
+        return value if isinstance(value, str) else ''
+
+
+class TitledWireReplyWithIdeas(TitledWireReply, WireReplyWithIdeas):
+    pass
+
+
 def stamp():
     return datetime.now(timezone.utc).isoformat()
 
@@ -83,7 +99,10 @@ class AssistantWorkspace:
         self.undo_path = os.path.join(agent.personal_state_dir, 'workspace_undo' + suffix + '.json')
 
     def conversations(self):
-        return read_json(self.path, [])
+        rows = read_json(self.path, [])
+        for row in rows:
+            upgrade_legacy_title(row)
+        return rows
 
     def recent(self):
         """Resume a recently answered chat, regardless of the device it was on."""
@@ -116,7 +135,7 @@ class AssistantWorkspace:
     def create(self):
         with file_lock(self.path):
             rows = self.conversations()
-            if rows and not rows[0]['messages'] and rows[0]['title'] == 'New conversation':
+            if rows and not rows[0]['messages'] and needs_title(rows[0]):
                 return rows[0]
             item = self._blank()
             rows.insert(0, item)
@@ -311,12 +330,17 @@ class AssistantWorkspace:
                 # Preserve a rename or a reviewed proposal while Arby was working.
                 conversation = self.get(conversation['id'])
             visible_reply = {k: v for k, v in assistant.items() if k != 'next_chat_ideas'}
+            if needs_title(conversation):
+                if title:
+                    conversation['title'] = title
+                elif not conversation['messages']:
+                    conversation['title'] = local_title(message, visible_reply)
+                # An empty title means the model already had a chance to name it.
+                conversation['title_source'] = 'local' if title is None else 'auto'
             conversation['messages'].extend([
                 {'id': str(uuid.uuid4()), 'role': 'user', 'content': message, 'created_at': stamp()},
                 visible_reply,
             ])
-            if conversation['title'] == 'New conversation':
-                conversation['title'] = ' '.join((title or message).split())[:65]
             conversation['updated_at'] = stamp()
             rows = [row for row in self.conversations() if row['id'] != conversation['id']]
             write_json(self.path, [conversation, *rows])
@@ -325,7 +349,7 @@ class AssistantWorkspace:
             remember_topics(self.agent, conversation['id'], message, selection, assistant.get('next_chat_ideas'))
             return conversation
 
-    def chat(self, conversation_id, message, model_id=None, selection=None, proposal_edit=None, request_id=None):
+    def chat(self, conversation_id, message, model_id=None, selection=None, proposal_edit=None, request_id=None, *, preview=False):
         message = str(message or '').strip()
         if not message or len(message) > 60000:
             raise ValueError('Write a message up to 60,000 characters.')
@@ -357,7 +381,7 @@ class AssistantWorkspace:
             if new:
                 # A client may have explicitly created an empty chat already.
                 rows = self.conversations()
-                if (rows and not rows[0]['messages'] and rows[0]['title'] == 'New conversation'
+                if (rows and not rows[0]['messages'] and needs_title(rows[0])
                         and rows[0]['id'] not in pending):
                     conversation_id = rows[0]['id']
                     new = False
@@ -369,7 +393,8 @@ class AssistantWorkspace:
         # Do not hold a conversation lock or a kitchen snapshot across the
         # provider call. Only the final local commit is safe to retry.
         try:
-            assistant, title = self._respond(conversation, message, model_id, selection, proposal_edit)
+            with publish(self.turns_path, request_id) if preview else nullcontext():
+                assistant, title = self._respond(conversation, message, model_id, selection, proposal_edit)
             for attempt in range(3):
                 try:
                     return self._finish_turn(request_id, conversation, message, assistant, title, selection)
@@ -483,6 +508,7 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
         memory = re.fullmatch(r'(?:please\s+)?(?:remember|save as a preference)(?:\s+that|:)?\s+(.+)', message, re.I)
         next_ideas = []
         buttons = []
+        title = None
         if memory:
             result = {'reply': 'Save this to your personal food preferences?',
                       'actions': [{'tool': 'remember_fact', 'summary': 'Remember for next time',
@@ -493,6 +519,12 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
             instructions += button_instructions(self.can_edit)
             context = for_provider(context, message)
             offer_ideas = should_request_ideas(self.agent, prefs, sources, conversation['id'])
+            request_title = needs_title(conversation)
+            if request_title:
+                instructions += TITLE_INSTRUCTIONS
+                schema = TitledWireReplyWithIdeas if offer_ideas else TitledWireReply
+            else:
+                schema = WireReplyWithIdeas if offer_ideas else WireReply
             if offer_ideas:
                 instructions += (
                     '\nIn next_chat_ideas, suggest four distinct, standalone cooking prompts for a future chat. '
@@ -525,7 +557,7 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
             try:
                 result = manager.generate(
                     model_id=model_id, system_instruction=instructions, user_prompt=prompt(),
-                    schema=WireReplyWithIdeas if offer_ideas else WireReply, **settings)
+                    schema=schema, **settings)
             except ValueError as error:
                 if type(error) is ValueError:
                     raise ValueError(f'{destination.get("name", "The selected model")}: {error}') from None
@@ -533,6 +565,8 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
             try:
                 if offer_ideas and isinstance(result, dict):
                     next_ideas = clean_ideas(result.get('next_chat_ideas'))
+                if request_title and isinstance(result, dict):
+                    title = clean_title(result.get('chat_title'), message)
                 result = WireReply.model_validate(result).model_dump()
             except ValueError:
                 raise ValueError('The model returned an unsupported change. Try a shorter request or use Built-in.') from None
@@ -586,10 +620,6 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
                     'name': prior_recipe['name'],
                     'before': {k:prior_recipe.get(k) for k,v in edited.items() if v != prior_recipe.get(k)}
                 }
-        title = None
-        if len(actions)==1 and (message.startswith(('{','[')) or '\n' in message):
-            recipe = actions[0]['payload'].get('recipe') or actions[0]['payload'].get('meal_data') or {}
-            title = recipe.get('name') or message.splitlines()[0]
         return assistant, title
 
     def _describe_plan_change(self, action, calendar):

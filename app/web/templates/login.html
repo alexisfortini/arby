@@ -4,8 +4,9 @@
 {% block content %}
 <div class="auth-screen">
   <div class="auth-pane">
+    {% include 'chef_produce.html' %}
     <h1 class="ios-large-title">{{ 'Save your kitchen' if signup and trial_mode else 'Create an account' if signup else 'Welcome back' }}</h1>
-    {% if beta_channel %}<p class="muted">Use a separate Arby beta account. {% if not signup %}<a class="inline-link" href="{{ url_for('register', next=request.args.get('next', '/')) }}">Create one</a>{% endif %}</p>
+    {% if beta_channel %}<p class="muted">Use a separate Arby beta account.</p>
     {% endif %}
     {% if trial_mode %}<p class="muted">{{ 'Bring your guest recipes, pantry and plan with you.' if signup else 'Choose what to bring from this guest kitchen after you sign in.' }}</p>
     {% endif %}
@@ -13,14 +14,16 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ request.form.get('next', request.args.get('next', '/')) }}">
       {% if registration_key_required %}<label>Invite code<input name="secret_key" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>{% endif %}
-      <label>Email<input type="email" name="email" id="email" required autocomplete="email" autocapitalize="none" autocorrect="off" inputmode="email" enterkeyhint="next" spellcheck="false" maxlength="254" placeholder="you@example.com" value="{{ request.form.get('email', '') }}"></label>
-      <label>Password<span class="input-action"><input type="password" name="password" id="password" required autocomplete="{{ 'new-password' if signup else 'current-password' }}" enterkeyhint="go" {% if signup %}minlength="12" maxlength="256" placeholder="At least 12 characters"{% endif %}><button class="round quiet" aria-label="Show password" aria-pressed="false" data-reveal="password" type="button">{{ icon('eye') }}</button></span></label>
+      <div class="credentials">
+        <label><span class="sr-only">Email</span><input type="email" name="email" id="email" required autocomplete="email" autocapitalize="none" autocorrect="off" inputmode="email" enterkeyhint="next" spellcheck="false" maxlength="254" placeholder="Email" value="{{ request.form.get('email', '') }}"></label>
+        <label><span class="sr-only">Password</span><span class="input-action"><input type="password" name="password" id="password" required autocomplete="{{ 'new-password' if signup else 'current-password' }}" enterkeyhint="go" {% if signup %}minlength="12" maxlength="256" placeholder="Password · 12+ characters"{% else %}placeholder="Password"{% endif %}><button class="round quiet" aria-label="Show password" aria-pressed="false" data-reveal="password" type="button">{{ icon('eye') }}</button></span></label>
+      </div>
       <div class="actions spread auth-choice">
         <label class="check"><input type="checkbox" name="remember" id="remember" {% if request.method != 'POST' or request.form.get('remember') %}checked{% endif %}>Stay signed in</label>
         {% if not signup %}<a class="text-action" href="/forgot-password">Forgot password?</a>{% endif %}
       </div>
       {% if signup %}<p class="caption">By signing up, you agree to the <a class="inline-link" href="/terms">Terms</a> and acknowledge our <a class="inline-link" href="/privacy">Privacy Notice</a>.</p>{% endif %}
-      <button class="button primary wide" type="submit">{{ 'Create account' if signup else 'Sign in' }} {{ icon('arrow-right') }}</button>
+      <button class="button primary wide" type="submit">{{ 'Create account' if signup else 'Sign in' }}</button>
     </form>
     {% if not signup and local_passkey_url %}
       <a class="button outline-btn wide" href="{{ local_passkey_url }}/login">{{ icon('fingerprint') }} Use a passkey on localhost</a>
@@ -30,7 +33,7 @@
     {% endif %}
     <div class="center">
       {% if signup %}<span>Already a member? <a class="text-action" href="{{ url_for('login', next=request.args.get('next', '/')) }}">Sign in</a></span>
-      {% elif not beta_channel %}<span>New to Arby? <a class="text-action" href="{{ url_for('register', next=request.args.get('next', '/')) }}">Create an account</a></span>{% endif %}
+      {% else %}<span>New to Arby? <a class="text-action" href="{{ url_for('register', next=request.args.get('next', '/')) }}">Create an account</a></span>{% endif %}
     </div>
   </div>
 </div>

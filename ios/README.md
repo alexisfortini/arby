@@ -1,4 +1,4 @@
-# Arby 2.8.1 for iPhone
+# Arby 2.9.0 for iPhone
 
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 
@@ -83,7 +83,7 @@ Use Xcode’s Run command with the shared scheme to test simulated subscriptions
 | Flow | Expected behavior |
 | --- | --- |
 | New kitchen | The web workspace loads through HTTPS and opens sign-in. Register a fictional account. Ask Arby for a drink without setting up Pantry, edit the draft and review it before saving. Test quick app switching, keyboard, bottom inset, notch and rotation. |
-| Ask | Start a new chat and check the illustration changes. Confirm Preferences is centered, the message box clears the tab bar, and profile → Chat history reopens the original conversation. |
+| Ask | Start a new chat and check the illustration changes. Confirm the credit stays under each quote, the composer clears the five tools and × from Pantry reopens the same conversation. Check short titles in Chat history. |
 | Identity | Use a fresh beta account and a password manager. Sign out and sign back in. Test supported passkeys after associated domains are configured. Confirm a separate kitchen is never shown to the next person. |
 | Share into Arby | Share selected text or a public recipe link in Safari. Inspect the private app-group inbox. Sign in before a web import. Cancel once. Review text in the editor before saving. No background scraping. |
 | Camera | Scan a printed recipe and then a receipt. Deny access once. Verify manual entry is still available. Compare original and suggested lines and remove names, order numbers, payment text and mistakes. |

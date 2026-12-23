@@ -8,7 +8,7 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   await ready();
   // Delay delivery to the page after the real backend accepts the request.
   // The first response disappears entirely when the user follows another tab.
-  await page.evaluate(()=>{
+  const delayDelivery=()=>page.evaluate(()=>{
     const send=window.fetch;
     window.fetch=async(path,options)=>{
       const response=await send(path,options);
@@ -19,6 +19,7 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
       return response;
     };
   });
+  await delayDelivery();
   await q('#chatInput').fill('Add a fruit bowl tomorrow at 10 am');
   await button('Send message').click();
   await page.waitForFunction(()=>window.turnAccepted);
@@ -35,6 +36,24 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   assert.ok(await q('#voiceChat').isVisible());
   assert.equal(await q('#stopChat, #sendChat').filter({visible:true}).count(),0);
   assert.equal(sends,1);
+
+  // Every kitchen tool sits over this exact thread. Neither closing the tool
+  // nor preparing an editable handoff can spend a second generation.
+  const tools=await q('.ios-tab-bar').isVisible()?'.ios-tab-bar':'.desktop-nav';
+  await q('#chatInput').fill('Keep my note');
+  await q(tools+' a[href="/pantry"]').click();
+  await q('#pantryList').waitFor();
+  await q('.close-tool').click();
+  await ready();
+  assert.equal(page.url(),thread);
+  assert.equal(await q('#chatInput').inputValue(),'Keep my note');
+  await q(tools+' a[href="/plan/grocery"]').click();
+  await q('#askShopping').click();
+  await ready();
+  assert.equal(page.url(),thread);
+  assert.match(await q('#chatInput').inputValue(),/^Keep my note\n.+/);
+  assert.equal(sends,1);
+  await q('#chatInput').fill('');
 
   // A connection can also disappear after a follow-up was saved. Simulate
   // one dropped status response, then let recovery read the real reply.
@@ -80,4 +99,19 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
     assert.equal(reopened.url(),thread);
     assert.equal(await reopened.locator('.chat-message').count(),4);
   } finally { await reopened.close(); }
+
+  // Ask from a tool while the first answer is in flight. Recover that answer
+  // without adding its already-sent prompt to the new question or sending twice.
+  await delayDelivery();
+  await q('#chatInput').fill('Plan an iced tea for Wednesday');
+  await button('Send message').click();
+  await page.waitForFunction(()=>window.turnAccepted);
+  await q(tools+' a[href="/plan/grocery"]').click();
+  const question=await q('#askShopping').getAttribute('data-ask');
+  await q('#askShopping').click();
+  await ready();
+  assert.equal(await q('.chat-message[data-role=assistant]').count(),1);
+  assert.ok(question);
+  assert.equal(await q('#chatInput').inputValue(),question);
+  assert.equal(sends,3);
 });

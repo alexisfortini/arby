@@ -101,6 +101,6 @@ private struct ShareEditor: View {
                     Button("Save", action: save).disabled(!draft.item.valid || draft.loading)
                 }
             }
-        }.tint(Color(red: 0.77, green: 0.23, blue: 0.09))
+        }.tint(Color(red: 1, green: 0.443, blue: 0.294))
     }
 }

@@ -28,18 +28,20 @@
       <button type="button" data-view="step" aria-pressed="true">Step by step</button>
       <button type="button" data-view="all" aria-pressed="false">Overview</button>
     </div>
-    <section class="panel stack" id="focusStep">
-      <div class="actions spread"><span class="dish-category" id="stepCounter"></span><button type="button" id="showIngredients" class="text-action" data-open="ingredientsSheet">{{ icon('list-checks') }} Ingredients</button></div>
+    <section class="stack" id="focusStep" aria-labelledby="stepCounter">
+      <div class="actions spread"><h2 id="stepCounter"></h2><button type="button" id="showIngredients" class="text-action" data-open="ingredientsSheet">{{ icon('list-checks') }} Ingredients</button></div>
       <progress id="stepProgress" value="0" max="1" aria-label="Steps completed"></progress>
       <p id="currentStep" aria-live="polite"></p>
+      <div id="stepAmounts" hidden><span>Recipe totals</span> <span></span></div>
       <div id="stepTimers" class="actions" aria-label="Timers for this step" role="group" hidden></div>
       <div class="actions spread" id="stepActions">
         <button type="button" class="button soft" id="prevStep">{{ icon('chevron-left') }} Back</button>
         <button type="button" class="button primary" id="nextStep">Next {{ icon('arrow-right') }}</button>
       </div>
-      <div class="cook-audio" role="group" aria-label="Cooking audio">
+      <div class="cook-audio" role="group" aria-label="Cooking help">
         <button type="button" class="text-action" id="readStep" aria-pressed="false">{{ icon('audio-lines') }} <span>Read aloud</span></button>
         <button type="button" class="text-action" id="listenStep" aria-pressed="false">{{ icon('mic') }} <span>Hands-free</span></button>
+        <a id="explainStep" href="/chat" class="text-action" data-ask="" aria-label="Explain this step">{{ icon('sparkles') }} Explain</a>
       </div>
       <p class="caption" role="status" id="cookAudioStatus"></p>
     </section>
@@ -50,12 +52,15 @@
     <div class="recipe-notes" id="cookNotes" hidden><h2>Notes</h2><p></p></div>
     <div class="actions spread cook-foot">
       <a id="cookEditor" class="text-action" href="/library">{{ icon('pencil') }} Edit details</a>
-      <button type="button" id="finishMeal" class="button green"></button>
+      <button type="button" id="finishMeal" class="button primary"></button>
     </div>
     <p class="status" id="cookStatus" role="status"></p>
   </div>
 </div>
-{% call sheet('ingredientsSheet','Ingredients') %}<div id="allIngredients" class="ios-grouped-list"></div>{% endcall %}
+{% call sheet('ingredientsSheet','Ingredients') %}
+  <a id="substituteIngredient" href="/chat" class="text-action" data-ask="">{{ icon('sparkles') }} Missing an ingredient?</a>
+  <div id="allIngredients" class="ios-grouped-list"></div>
+{% endcall %}
 {% call sheet('voiceSheet','Hands-free cooking') %}
   <p>Say “next”, “back”, “repeat” or “read ingredients”. Try “set a timer for five minutes called pasta” or “stop listening”. Tap to log when you finish.</p>
   <p class="caption">Your browser may send audio to its speech service. Arby uses commands on this page only. Listening stops when you leave the page or switch tabs.</p>

@@ -1,22 +1,23 @@
 // Use only Chromium's in-memory virtual authenticator and a new dummy kitchen.
 const crypto = require('node:crypto')
-require('./flow.cjs')('Passkey creation, return sign-in and revocation',async({assert,page,context,nav,q,button,visit,post,shot})=>{
+require('./flow.cjs')('Passkey creation, password recovery, sign-in and revocation',async({assert,page,context,nav,q,button,visit,post,shot})=>{
   const cdp = await context.newCDPSession(page)
   await cdp.send('WebAuthn.enable')
   const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{
     protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,
     automaticPresenceSimulation:true,isUserVerified:true
   }})
+  const original=crypto.randomBytes(22).toString('hex')
   const password=crypto.randomBytes(22).toString('hex')
   try {
     await visit('/register')
     await q('#email').fill('device-'+crypto.randomBytes(7).toString('hex')+'@example.test')
-    await q('#password').fill(password)
+    await q('#password').fill(original)
     await nav(()=>button('Create account').click())
     const identity=await q('body').getAttribute('data-account')
     await visit('/settings/security')
     await q('#passkeyName').fill('QA device')
-    await q('#passkeyPassword').fill(password)
+    await q('#passkeyPassword').fill(original)
     await nav(()=>q('#registerPasskey').click())
     assert.equal(await q('form[action*="/passkey/remove"]').count(),1)
     await shot('registered-key')
@@ -24,6 +25,18 @@ require('./flow.cjs')('Passkey creation, return sign-in and revocation',async({a
     await nav(()=>q('main form[action="/logout"] button').click())
     await visit('/pantry')
     assert.equal(new URL(page.url()).pathname,'/login')
+    await nav(()=>q('a[href="/forgot-password"]').click())
+    await shot('passkey-recovery')
+    await nav(()=>q('#recoverPasskey').click())
+    assert.equal(new URL(page.url()).pathname,'/reset-password')
+    assert.equal(await q('body').getAttribute('data-account'),'')
+    assert.equal(await q('input[name=account]').inputValue(),identity)
+    await shot('passkey-password')
+    await q('#new-password').fill(password)
+    await q('#confirm-password').fill(password)
+    await nav(()=>button('Save new password').click())
+    assert.equal(new URL(page.url()).pathname,'/login')
+    assert.equal(await q('body').getAttribute('data-account'),'')
     await visit('/login?next=/pantry')
     await nav(()=>q('#loginPasskey').click())
     assert.equal(await q('body').getAttribute('data-account'),identity)

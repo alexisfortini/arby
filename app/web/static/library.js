@@ -4,6 +4,7 @@
   const book=$('#myRecipes'), form=$('#filterRecipes'), query=$('#recipeSearch'), bulk=$('#bulkTools');
   const cards=$$('.library-recipe',book), view=$('#viewLibrary'), select=$('#selectRecipes');
   const ideas=$('#libraryPage .inspire'), browse=$('#browseIdeas'), starters=$('#starterCollection');
+  const quick=$('.cookbook-filters'), shortcuts=$$('[data-filter]',quick);
   const scope=document.body.dataset.account+':'+document.body.dataset.kitchen;
   const filterKey=history.state?.filterKey || 'rb-library-'+Math.random().toString(36).slice(2);
   // Make the session key available even when switching tabs before the
@@ -40,6 +41,9 @@
   window.addEventListener('pagehide',remember);
   window.addEventListener('pageshow',event=>{if(event.persisted)display();});
   const visible=()=>cards.filter(c=>!c.hidden);
+  const fits=(data,{minutes,rating,source})=>
+    (!minutes || (Number(data.minutes)>0 && Number(data.minutes)<=Number(minutes))) &&
+    (!rating || Number(data.rating)>=Number(rating)) && (!source || data.pdf==='1');
   const selected=()=>cards.filter(c=>$('input',c).checked).map(c=>c.dataset.id);
   const viewKey='rb-recipes-layout';
   let list=store.get(viewKey,book.dataset.defaultView)==='list', selecting=false;
@@ -52,13 +56,24 @@
   };
   function display() {
     const text=query.value.trim().toLowerCase();
-    const {category,protein,sort,rating,source}=Object.fromEntries(new FormData(form));
-    const filtering=!!(text||category||protein||rating||source);
+    const options=Object.fromEntries(new FormData(form));
+    const {category,protein,sort,rating,source,minutes}=options;
+    const filtering=!!(text||category||protein||rating||source||minutes);
+    $('#askSearch').dataset.ask=text ? 'What could I make with '+query.value.trim()+'?' : 'Suggest a recipe for me.';
+    for(const button of shortcuts) {
+      const name=button.dataset.filter;
+      const active=options[name]===button.value;
+      button.setAttribute('aria-pressed',String(active));
+      // Only offer shortcuts that narrow this cookbook.
+      const matches=cards.filter(c=>fits(c.dataset,{[name]:button.value})).length;
+      button.hidden=!active && (!matches || matches===cards.length);
+    }
+    quick.hidden=shortcuts.every(button=>button.hidden);
     const terms=text.split(/\s+/);
     for(const card of cards) {
       const data=card.dataset;
       card.hidden=!!((category && category!==data.category) || (protein && protein!==data.protein) ||
-        (source==='pdf' && data.pdf!=='1') || Number(data.rating)<Number(rating)|| !terms.every(term=>data.search.toLowerCase().includes(term)));
+        !fits(data,options) || !terms.every(term=>data.search.toLowerCase().includes(term)));
       if(card.hidden) $('input',card).checked=false;
     }
     if(appliedSort!==sort){
@@ -77,7 +92,7 @@
       const data=card.dataset;
       const proteinMatch=!protein || protein===data.protein || data.tags.split(' ').includes(protein.toLowerCase()) ||
         (protein==='Vegetarian' && data.tags.split(' ').includes('vegan'));
-      const show=showIdeas ? !source && !rating && (!category||data.category===category) && proteinMatch &&
+      const show=showIdeas ? fits(data,options) && (!category||data.category===category) && proteinMatch &&
         terms.every(term=>data.search.toLowerCase().includes(term)) &&
         !(filtering && $('.save-mark.saved',card)) : i<3;
       displayPick(card,show);
@@ -149,7 +164,11 @@
     history.replaceState({filterKey},'','/library');
     hide();display();remember();
   };
-  $('#askSearch').onclick=()=>sendAssistantPrompt(query.value?'What could I make with '+query.value+'?':'Suggest a recipe for me.');
+  for(const button of shortcuts) button.onclick=()=>{
+    const choice=form.elements[button.dataset.filter];
+    choice.value=choice.value===button.value?'':button.value;
+    display();
+  };
   book.onclick=e=>{
     const el=e.target.closest('[data-plan-recipe]');
     if(!el) return;
@@ -265,7 +284,8 @@
       }
     },'',catalogStatus);
   });
-  book.addEventListener('error',e=>{if(e.target.tagName==='IMG') e.target.hidden=true;},true);
-  for(const img of $$('img',book)) if(img.complete && !img.naturalWidth && img.loading!=='lazy') img.hidden=true;
+  const removeBrokenPhoto=img=>img.closest('.cover')?.remove();
+  book.addEventListener('error',e=>{if(e.target.tagName==='IMG') removeBrokenPhoto(e.target);},true);
+  for(const img of $$('img',book)) if(img.complete && !img.naturalWidth) removeBrokenPhoto(img);
   setView();display();remember();
 })();

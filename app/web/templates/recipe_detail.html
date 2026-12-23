@@ -16,7 +16,7 @@
         <div class="actions">
           {% if not saved %}<button type="button" id="saveStarter" class="text-action">{{ icon('bookmark') }} Save</button>
           {% else %}<a href="/library/edit/{{ recipe.id }}" class="text-action">{{ icon('pencil') }} Edit</a>{% endif %}
-          <button type="button" data-open="dishOptions" aria-label="Recipe options" class="round outline-btn">{{ icon('ellipsis') }}</button>
+          <button type="button" data-open="dishOptions" aria-label="Recipe options" class="round quiet">{{ icon('ellipsis') }}</button>
         </div>
       </div>
       <h1 class="ios-large-title">{{ recipe.name }}</h1>
@@ -33,7 +33,10 @@
         {% else %}<button class="button primary" type="button" data-make-own>Write recipe</button>{% endif %}
         <button class="button outline-btn" type="button" id="planThis">{{ icon('calendar-plus') }} Add to plan</button>
       </div>
-      {% if saved %}{{ stars(recipe.rating|default(0),recipe.id) }}{% endif %}
+      <div class="actions spread dish-tools">
+        <a class="text-action" id="askDish" href="/chat" data-ask="What would pair well with “{{ recipe.name }}”?">{{ icon('sparkles') }} Ask Arby</a>
+        {% if saved %}{{ stars(recipe.rating|default(0),recipe.id) }}{% endif %}
+      </div>
     </div>
   </div>
   {% if recipe.ingredients or recipe.instructions %}
@@ -86,11 +89,15 @@
   </form>
 {% endcall %}
 {% call sheet('pickIngredients','Add to shopping') %}
-  <p class="muted">Select what you need. Adding this recipe to your plan also lists its ingredients automatically.</p>
+  <div class="actions spread">
+    <p id="ingredientCount" class="muted" role="status"></p>
+    <button class="text-action" type="button" id="toggleIngredients">Deselect all</button>
+  </div>
   <form class="form-stack" id="addIngredients">
     <div id="ingredientChoices" class="ios-grouped-list"></div>
     <p class="status" role="status"></p>
-    <button class="button primary">Add selected items</button>
+    <button type="submit" class="button primary">Add selected items</button>
+    <p class="caption">Planned recipes already include their ingredients in Shop.</p>
   </form>
 {% endcall %}
 <script type="application/json" id="dishData">{{ recipe|tojson }}</script>

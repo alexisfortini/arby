@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from pydantic import ValidationError
 
 from app.core.credentials import seal, unlock
+from app.core.reply_preview import current_preview
 from app.core.schemas import WeeklyPlan
 from app.core import document_store, model_catalog
 from app.core.allowance import Allowance, INCLUDED_ID, PersonalLimits
@@ -159,10 +160,31 @@ class GeminiProvider:
                     simplify_arrays(child)
 
         simplify_arrays(wire_schema)
-        result = self.client.models.generate_content(model=model_id, contents=parts, config={
+        config = {
             'system_instruction': instructions, 'response_mime_type': 'application/json',
             'response_json_schema': wire_schema, 'max_output_tokens': MAX_OUTPUT_TOKENS,
-            **self._thinking(model_id, effort)})
+            **self._thinking(model_id, effort)}
+        preview = current_preview.get()
+        if preview is not None:
+            chunks = []
+            finished = False
+            for chunk in self.client.models.generate_content_stream(model=model_id, contents=parts, config=config):
+                self._check_finish(chunk)
+                if not chunk.candidates:
+                    continue
+                candidate = chunk.candidates[0]
+                if candidate.finish_reason:
+                    if candidate.finish_reason != 'STOP':
+                        raise ProviderOutputError()
+                    finished = True
+                for part in getattr(candidate.content, 'parts', None) or []:
+                    if part.text and not part.thought:
+                        chunks.append(part.text)
+                        preview(part.text)
+            if not finished or not chunks:
+                raise ProviderOutputError()
+            return schema.model_validate_json(''.join(chunks)).model_dump()
+        result = self.client.models.generate_content(model=model_id, contents=parts, config=config)
         self._check_finish(result)
         if result.parsed is not None:
             return schema.model_validate(result.parsed).model_dump()
@@ -194,9 +216,10 @@ class GeminiProvider:
 
 
 class OpenAIProvider:
-    def __init__(self, api_key, base_url=None):
+    def __init__(self, api_key, base_url=None, *, custom=False):
         self.key = api_key
         self.base_url = base_url
+        self.custom = custom
 
     @cached_property
     def client(self):
@@ -243,17 +266,45 @@ class OpenAIProvider:
             _require_reply_text(choice.message.content)
 
     def structured(self, model_id, instructions, content, schema, *, effort=None):
+        preview = None if self.custom else current_preview.get()
         if not self.base_url:
             reasoning = {'reasoning': {'effort': effort}} if effort else {}
-            result = self.client.responses.parse(model=model_id, instructions=instructions, input=content,
-                text_format=schema, store=False, max_output_tokens=MAX_OUTPUT_TOKENS, **reasoning)
+            params = dict(model=model_id, instructions=instructions, input=content,
+                          text_format=schema, store=False, max_output_tokens=MAX_OUTPUT_TOKENS, **reasoning)
+            if preview is None:
+                result = self.client.responses.parse(**params)
+            else:
+                with self.client.responses.stream(**params) as stream:
+                    for event in stream:
+                        if event.type == 'response.output_text.delta':
+                            preview(event.delta)
+                        elif event.type == 'response.incomplete':
+                            self._check_response_status(event.response)
+                            raise ProviderOutputError()
+                        elif event.type == 'response.refusal.delta':
+                            raise ProviderOutputError('blocked')
+                        elif event.type in ('response.failed', 'error'):
+                            raise ProviderOutputError()
+                    result = stream.get_final_response()
+                    if result.status != 'completed':
+                        self._check_response_status(result)
+                        raise ProviderOutputError()
             self._check_response_status(result)
             parsed = result.output_parsed
         else:
-            result = self.client.chat.completions.parse(model=model_id,
+            params = dict(model=model_id,
                 messages=[{'role':'system','content':instructions}, {'role':'user','content':content}],
                 response_format=schema, **self._chat_options(model_id, MAX_OUTPUT_TOKENS, effort))
-            if not result.choices:
+            streaming = preview is not None and self.base_url == 'https://api.x.ai/v1'
+            if streaming:
+                with self.client.chat.completions.stream(**params) as stream:
+                    for event in stream:
+                        if event.type == 'content.delta':
+                            preview(event.delta)
+                    result = stream.get_final_completion()
+            else:
+                result = self.client.chat.completions.parse(**params)
+            if not result.choices or (streaming and result.choices[0].finish_reason != 'stop'):
                 raise ProviderOutputError()
             parsed = result.choices[0].message.parsed
         if parsed is None:
@@ -306,12 +357,28 @@ class AnthropicProvider:
         if files:
             raise ValueError('Use Google for PDF folder imports.')
         options = {'output_config': {'effort': effort}, 'thinking': {'type': 'adaptive'}} if effort else {}
-        response = self.client.messages.parse(model=model_id, max_tokens=MAX_OUTPUT_TOKENS, system=system_instruction,
-            messages=[{'role':'user', 'content':user_prompt}], output_format=schema, **options)
+        params = dict(model=model_id, max_tokens=MAX_OUTPUT_TOKENS, system=system_instruction,
+                      messages=[{'role':'user', 'content':user_prompt}], output_format=schema, **options)
+        preview = current_preview.get()
+        if preview is None:
+            response = self.client.messages.parse(**params)
+        else:
+            finished = False
+            with self.client.messages.stream(**params) as stream:
+                for event in stream:
+                    if event.type == 'text':
+                        preview(event.text)
+                    elif event.type == 'message_stop':
+                        finished = True
+                if not finished:
+                    raise ProviderOutputError()
+                response = stream.get_final_message()
         if response.stop_reason == 'max_tokens':
             raise ProviderOutputError('length')
         if response.stop_reason == 'refusal':
             raise ProviderOutputError('blocked')
+        if preview is not None and response.stop_reason not in ('end_turn', 'stop_sequence'):
+            raise ProviderOutputError()
         if response.parsed_output is None:
             raise ProviderOutputError()
         return schema.model_validate(response.parsed_output).model_dump()
@@ -584,7 +651,7 @@ class ModelManager:
                 key = key or self.keys.get('openai')
             if not key or not endpoint_allowed(row.get('base_url')):
                 raise ValueError('Check the custom connection in Settings.')
-            return OpenAIProvider(key, row.get('base_url'))
+            return OpenAIProvider(key, row.get('base_url'), custom=True)
         return self.providers[model['provider']]
 
     def test_connection(self, model_id):

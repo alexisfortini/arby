@@ -183,6 +183,17 @@ def install_recovery(app, user_manager):
 
     @app.route('/reset-password', methods=['GET', 'POST'])
     def reset_password():
+        if request.args.get('passkey') == '1':
+            from app.web.passkeys import recover_with_passkey
+            user, error = recover_with_passkey(user_manager)
+            if error:
+                flash(error, 'error')
+                if not user:
+                    return redirect(url_for('forgot_password'))
+            elif request.method == 'POST':
+                flash('Password updated. Sign in with your new password. Previous sessions have been signed out.', 'success')
+                return redirect(url_for('login'))
+            return render_template('recovery.html', reset=True, passkey_user=user)
         token = request.form.get('token') if request.method == 'POST' else request.args.get('token', '')
         if request.method == 'GET' and not token:
             # The browser copies the fragment into a hidden POST field. Keep

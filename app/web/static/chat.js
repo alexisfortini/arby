@@ -886,11 +886,17 @@
       if (msg.proposal) article.append(proposalView(msg.proposal));
       messages.append(article);
     }
+    if (queued) {
+      const pending = el('div','pending-reply');
+      pending.setAttribute('aria-hidden','true');
+      pending.append(el('i'),el('i'),el('i'));
+      messages.append(pending);
+    }
     size();
     // Position the new reply before the next paint. Deferring the jump by a
     // frame can undo an immediate scroll to the actions on a short phone.
     if (active) {
-      const latest=messages.lastElementChild;
+      const latest=queued ? messages.lastElementChild?.previousElementSibling : messages.lastElementChild;
       if(!latest) return;
       latest.scrollIntoView({block:'start'});
       // When a normal-sized draft almost fits, keep its actions clear of
@@ -999,18 +1005,32 @@
     try { localStorage.setItem(artKey,JSON.stringify(seen)); } catch {}
   }
   function rotateGreeting() {
-    rotateDrawing();
     const heading = $('heroQuote');
+    const returnKey = 'arby-home:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
+    const quotes = JSON.parse(heading.dataset.greetings);
+    if (document.body.classList.contains('agent-return')) {
+      let previous;
+      try { previous=JSON.parse(store.get(returnKey)); } catch {}
+      const quote=quotes.find(([first,second])=>first+' '+second===previous?.title);
+      if (quote && drawings.includes(previous.art)) {
+        produce.querySelector('use').setAttribute('href','#'+previous.art);
+        heading.replaceChildren(quote[0]+' ',el('span','',quote[1]));
+        $('quoteCredit').textContent=quote[2];
+        return;
+      }
+    }
+    rotateDrawing();
     const key = 'arby-last-greeting';
     const last = store.get(key);
     if (heading.textContent === last) {
-      const choices = JSON.parse(heading.dataset.greetings).filter(([lead, accent]) => lead + ' ' + accent !== last);
+      const choices = quotes.filter(([lead, accent]) => lead + ' ' + accent !== last);
       const [lead, accent, author = ''] = choices[Math.floor(Math.random() * choices.length)];
       heading.replaceChildren(lead + ' ', el('span', '', accent));
       $('quoteCredit').textContent = author;
       $('quoteCredit').hidden = !author;
     }
     store.set(key, heading.textContent);
+    store.set(returnKey,JSON.stringify({title:heading.textContent,art:seen.at(-1)}));
   }
   let lastSuggestion;
   document.addEventListener('click',e=>{
@@ -1099,6 +1119,53 @@
       delay=Math.min(delay*1.5,4000);
     }
   }
+  // The original POST remains authoritative. A separate read-only stream can
+  // disappear when the page closes without cancelling the paid generation.
+  function watchPreview(turn, parent) {
+    const node=messages.querySelector('.pending-reply');
+    if (!turn.preview || !node) return ()=>{};
+    const observer=new AbortController();
+    const {signal}=observer;
+    const stop=()=>observer.abort();
+    parent.addEventListener('abort',stop,{once:true});
+    let frame, content='';
+    const paint=()=>{
+      frame=null;
+      if (!node.isConnected || signal.aborted || !content) return;
+      const pinned=window.scrollY+innerHeight>=document.documentElement.scrollHeight-48;
+      node.classList.add('receiving');
+      node.textContent=content;
+      if (pinned) window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+    };
+    async function read(){
+      for (const delay of [650,950]) {
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        if (signal.aborted || !node.isConnected) return;
+        const response=await fetch('/api/conversations/turns/'+turn.id+'/preview',{signal,cache:'no-store'});
+        if (response.status===204) continue;
+        if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('application/x-ndjson')) return;
+        const reader=response.body.getReader(), decode=new TextDecoder();
+        let buffer='';
+        while (!signal.aborted && node.isConnected) {
+          const {value,done}=await reader.read();
+          if (done) break;
+          buffer+=decode.decode(value,{stream:true});
+          const lines=buffer.split('\n');
+          buffer=lines.pop();
+          for (const line of lines) {
+            const part=JSON.parse(line);
+            if (typeof part!=='string' || !part) continue;
+            if (!content) status();
+            content+=part;
+            frame??=requestAnimationFrame(paint);
+          }
+        }
+        return;
+      }
+    }
+    read().catch(()=>{}); // The validated result or receipt still arrives independently.
+    return ()=>{parent.removeEventListener('abort',stop);stop();if(frame) cancelAnimationFrame(frame);};
+  }
   function showReply(turn, result, preserveDraft=turn.live) {
     const previousKey=draftKey();
     conversation=result;
@@ -1121,14 +1188,16 @@
     restoreEngine();
     status();
     render();
+    messages.lastElementChild?.classList.add('arrived');
     return conversation.messages.at(-1);
   }
-  async function resumeTurn(turn) {
+  async function resumeTurn(turn, hasHandoff=false) {
     controller=new AbortController();
     setBusy(true);
-    const preserveDraft=turn.live || (input.value.trim()!=='' && input.value.trim()!==turn.typed);
+    const preserveDraft=hasHandoff || turn.live || (input.value.trim()!=='' && input.value.trim()!==turn.typed);
     if(!preserveDraft) input.value='';
     render(turn.typed || '');
+    const stopPreview=watchPreview(turn,controller.signal);
     try {
       const result=await waitForTurn(turn,controller.signal);
       return showReply(turn,result,preserveDraft);
@@ -1140,7 +1209,7 @@
       }
       render();
       status(error.name==='AbortError'?'Stopped waiting. Check your chats for the reply.':error.message,true);
-    } finally {controller=null;setBusy(false);size();}
+    } finally {stopPreview();controller=null;setBusy(false);size();}
   }
   async function send(typed, live=false) {
     if(busy || !typed || !allowSend(live?()=>send(typed,true):()=>$('chatComposer').requestSubmit())) return;
@@ -1157,7 +1226,8 @@
     catch {status('Check the advanced edits or reset the draft to continue.',true);return;}
     const originalKey=draftKey(); draft();
     controller=new AbortController(); setBusy(true);
-    status('Preparing a suggestion…');
+    status('Thinking…');
+    let stopPreview;
     try{
       await ensureKitchen();
       if (!live && /^https?:\/\/\S+$/i.test(text)){
@@ -1171,12 +1241,13 @@
       updateEngine();
       const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
       const turn={id,thread:conversation?.id || 'new',started:Date.now(),live,typed:live?'':typed,
-        ingredients:asIngredients,settings:engineSettings()};
+        ingredients:asIngredients,settings:engineSettings(),preview:external() && !live && !!window.ReadableStream};
       store.set(turnKey(), JSON.stringify(turn));
       if (!live){useIngredients(false);input.value='';}
       render(text);
+      stopPreview=watchPreview(turn,controller.signal);
       const payload={
-        request_id:id,message:text,model_id:model.value,proposal_edit,context:{...sourceOptions(),today:localDateISO(),
+        preview:turn.preview,request_id:id,message:text,model_id:model.value,proposal_edit,context:{...sourceOptions(),today:localDateISO(),
           providerOptIn:external(),expectedModel:model.value,expectedRecipient:recipient(),effort:modelEffort(),live,
           shareThread:transferring() && approvedTransfer===transferKey() ? lastReply().id : null}
       };
@@ -1199,7 +1270,7 @@
       if (!live){ input.value=typed; useIngredients(asIngredients); draft(); }
       render();
       status(error.name==='AbortError'?'Stopped waiting. Check your chats for the reply.':error.message,true);
-    } finally {controller=null;setBusy(false);size();}
+    } finally {stopPreview?.();controller=null;setBusy(false);size();}
   }
   // The image never leaves this page. Only explicitly inserted text becomes a draft.
   const photo = $('photoDraft'), file = $('chatPhoto'), review = photo.querySelector('details');
@@ -1302,6 +1373,7 @@
     useIngredients(store.get(draftKey()+':ingredients')==='yes');
     restoreEngine();
     collapseEditor();
+    document.body.classList.remove('agent-return');
     rotateGreeting();
     refreshPicks();
     lastSuggestion=null;
@@ -1383,7 +1455,15 @@
   $('undoChat').onclick=()=>{if(confirm('Undo the last saved suggestion across all chats?')) undo();};
   async function start(){
     const query=new URLSearchParams(location.search);
-    const prepared=store.get('rb-prompt');
+    const promptKey='rb-prompt:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
+    let prepared='';
+    if (!query.has('new')) {
+      try {
+        const item=JSON.parse(store.get(promptKey));
+        if (item && item.thread===(query.get('id')||'') && Date.now()-item.at<60000 && typeof item.text==='string') prepared=item.text;
+      } catch {}
+    }
+    store.remove(promptKey);
     const pending=pendingTurn();
     const fresh=query.get('new')==='1';
     if (fresh) {
@@ -1392,7 +1472,7 @@
     }
     const freshAt=freshChatTime();
     restoreEngine();
-    const resume=!fresh && pending && !prepared && !query.has('prompt') && !query.has('add') &&
+    const resume=!fresh && pending && !query.has('prompt') && !query.has('add') &&
       (query.has('id') || pending.started>=freshAt) &&
       (!query.has('id') || query.get('id')===pending.thread);
     const target=query.get('id') || (resume && pending.thread!=='new' ? pending.thread : null);
@@ -1406,7 +1486,14 @@
       input.value = (text || '').slice(0,input.maxLength);
       if (!handoff && store.get(draftKey()+':ingredients')==='yes') useIngredients(true);
       if (handoff) {
-        store.remove('rb-prompt');
+        const existing=store.get(draftKey());
+        // While a turn is pending its sent text doubles as a retry draft.
+        // Keep only genuine unsent edits alongside a new kitchen question.
+        if (existing && existing!==input.value && !(resume && existing.trim()===pending.typed)) {
+          const combined=existing+'\n'+input.value;
+          input.value=combined.length<=input.maxLength ? combined : existing;
+          if (combined.length>input.maxLength) status('Your current draft is too long to add this suggestion.',true);
+        }
         draft();
         input.focus();
       } else size();
@@ -1444,7 +1531,7 @@
     }
     if (!restoreNow || conversation) restoreDraft(handoff || store.get(draftKey()));
     if(resume && (!target || conversation)) {
-      await resumeTurn(pending);
+      await resumeTurn(pending, Boolean(prepared));
       return;
     }
     render();

@@ -6,7 +6,7 @@
 .recipe-meta{gap:6px;flex-wrap:wrap;line-height:1.4;color:var(--muted);font-size:.855rem;font-weight:490}
 .recipe-meta svg{width:15px;height:15px}
 .meta-dot{margin-inline:2px}
-.save-mark{position:absolute;right:13px;top:13px;width:39px;height:39px;min-height:39px;background:#fffdf5f2;box-shadow:0 2px 8px #23251110;color:#25362c;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.save-mark{position:absolute;right:13px;top:13px;width:39px;height:39px;min-height:39px;background:#fffffff2;box-shadow:0 2px 8px #0001;color:#141414;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .save-mark:after{content:'';position:absolute;inset:-4px;border-radius:50%}
 .save-mark [data-lucide]{width:19px;height:19px;stroke-width:1.85}
 .save-mark.saved{background:var(--pine);color:var(--bg)}
@@ -97,7 +97,7 @@
 .check-round[aria-pressed=true] svg{background:var(--pine);color:var(--bg);border-color:var(--pine)}
 .segments{display:flex;padding:4px;gap:4px;border-radius:16px;background:var(--dim);max-width:100%;width:fit-content}
 .segments>*{flex:1;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:6px 16px;border-radius:12px;color:var(--muted);font-size:.895rem;font-weight:575}
-.segments [aria-current=page],.segments [aria-pressed=true],.segments .active{background:var(--paper);color:var(--text);box-shadow:0 1px 5px #1426170c}
+.segments [aria-current=page],.segments [aria-pressed=true],.segments .active{background:var(--paper);color:var(--text);box-shadow:0 1px 5px #0001}
 .segments+.stack{margin-top:20px}
 .defaults-line legend{font-weight:670;font-size:.92rem}
 .defaults-line .actions{gap:4px 20px}
@@ -148,20 +148,43 @@
   .segments>*{padding-inline:9px}
 }
 
-/* Account access */
-.auth-screen{max-width:480px;margin:clamp(10px,6vh,76px) auto}
-.auth-pane{max-width:415px;width:100%;display:flex;flex-direction:column;gap:13px;margin:0 auto;padding:18px 0}
-.auth-pane h1{font-size:clamp(2.15rem,4vw,2.9rem);margin:0 0 6px}
-.auth-pane form{gap:14px;margin-top:9px}
+/* A single sign-in column keeps the native keyboard and autofill unobstructed. */
+.auth-page .navbar-in{display:grid;grid-template-columns:1fr auto 1fr}
+.auth-page .brand{grid-column:2}
+.auth-page .brand img{width:74px}
+.auth-page .right-tools{justify-self:end}
+.auth-page .arby-content{display:flex;flex-direction:column;justify-content:center;padding-block:18px}
+.auth-page .notice{margin-inline:auto;width:min(100%,400px)}
+.auth-screen{width:min(100%,378px);margin-inline:auto}
+.auth-pane{width:100%;display:flex;flex-direction:column;gap:12px}
+.auth-pane .chef-produce{align-self:center;width:clamp(56px,10svh,96px);height:auto;color:var(--illustration);margin-bottom:4px}
+.auth-pane h1{font:620 clamp(1.85rem,5vw,2.2rem)/1.12 var(--ui);letter-spacing:-.045em;text-align:center;text-wrap:balance}
+.auth-pane>p,.auth-pane>.text-action{align-self:center;text-align:center}
+.auth-pane form{gap:14px;margin-top:14px}
+.credentials{background:var(--paper);border:var(--hair);border-radius:20px}
+.credentials label{padding-inline:16px}
+.credentials label+label{border-top:var(--hair)}
+.credentials label:focus-within{outline:2px solid var(--text);outline-offset:-2px;border-radius:inherit}
+.credentials label:first-child{border-radius:20px 20px 0 0}
+.credentials label:last-child{border-radius:0 0 20px 20px}
+.credentials label:only-child{border-radius:20px}
+.auth-pane .credentials label input:is(#email,#password,#new-password,#confirm-password,#recovery-email){margin:0;padding:13px 0;min-height:54px;outline:none;background:none;border:none}
+.auth-pane .credentials label #password{padding-inline-end:44px}
+.auth-pane .credentials label .input-action{margin:0}
+.auth-pane .input-action>.round{bottom:5px;right:-8px}
 .auth-pane .auth-choice{margin:-5px 0 -3px;gap:0 12px}
 .auth-pane .auth-choice>*{font-size:.875rem}
 .auth-pane .center{color:var(--muted);font-size:.94rem}
+.auth-pane .center a{margin-left:3px}
+.auth-pane .wide{min-height:51px;font-size:1rem}
 .auth-pane .guest-auth{border-top:var(--hair);padding-top:10px;font-size:.9rem}
-.auth-pane.recover{margin:6vh auto}
-@media(max-width:740px){
- .auth-screen{display:block;margin:0 auto}
- .auth-pane{padding:12px 0;gap:10px}
+.auth-page .app-footer{padding-block:8px max(15px,env(safe-area-inset-bottom));gap:0 13px;font-size:.75rem}
+@media(max-height:720px){
+  .auth-pane{gap:8px}
+  .auth-pane form{gap:10px;margin-top:8px}
+  .auth-page .arby-content{padding-block:8px}
 }
+@media(max-height:510px){.auth-page .chef-produce{display:none}}
 
 /* Search, grocery rows, quantities */
 .quick-line textarea{height:44px;resize:none}

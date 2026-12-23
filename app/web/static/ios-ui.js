@@ -25,6 +25,12 @@
   window.escapeHtml = esc;
   window.triggerHaptic = () => {};
   render();
+  const welcomeArt=$('.auth-pane .chef-produce');
+  if (welcomeArt) {
+    const drawings=$$('defs > g[id^="produce-"]',welcomeArt);
+    const choice=drawings[Math.floor(Math.random()*drawings.length)];
+    if (choice) $('use',welcomeArt).setAttribute('href','#'+choice.id);
+  }
   for (const t of $$('time[data-clock]')) {
     const value = new Date('2000-01-01T'+t.dataset.clock);
     if (!Number.isNaN(value.getTime())) t.textContent=value.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
@@ -177,14 +183,26 @@
       }
     });
     const handle = $('.sheet-top',dialog);
+    if (dialog === sidebar) continue;
     let start;
     handle?.addEventListener('touchstart', event => {
       start = event.touches.length === 1 && !event.target.closest('button') ? event.touches[0].clientY : null;
     }, {passive:true});
-    handle?.addEventListener('touchend', event => {
-      if (start != null && event.changedTouches[0].clientY - start > 85) dialog.close();
-      start = null;
-    });
+    handle?.addEventListener('touchmove',event=>{
+      if (start==null || event.touches.length!==1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const distance=Math.max(0,event.touches[0].clientY-start);
+      dialog.style.translate='0 '+Math.min(distance,dialog.offsetHeight)+'px';
+    },{passive:true});
+    const finishDrag = event => {
+      if (start==null) return;
+      if (event.type==='touchend' && event.changedTouches[0].clientY-start>85) dialog.close();
+      else if (dialog.style.translate) dialog.animate([{translate:dialog.style.translate},{translate:'0 0'}],{duration:155,easing:'ease-out'});
+      dialog.style.removeProperty('translate');
+      start=null;
+    };
+    handle?.addEventListener('touchend',finishDrag);
+    handle?.addEventListener('touchcancel',finishDrag);
+    dialog.addEventListener('close',()=>{start=null;dialog.style.removeProperty('translate');});
   }
   async function request(path, data, opts={}) {
     const init = {...opts, headers:{Accept:'application/json', ...opts.headers}};
@@ -242,16 +260,29 @@
   };
   // Restore only on an explicit main-tab switch. Deep links and browser Back
   // keep their own destination. Never copy arbitrary query strings into navigation.
+  let agentThread = () => '';
   if (document.body.classList.contains('has-nav')) {
     const key = 'arby-tab:' + document.body.dataset.account + ':' + document.body.dataset.kitchen + ':';
     const tab = $('#chatWorkspace') ? '/' : location.pathname;
-    const routes = ['/', '/calendar', '/library', '/plan/grocery', '/cooking'];
+    const routes = ['/', '/calendar', '/library', '/pantry', '/plan/grocery', '/cooking'];
     const read = name => {
       try {
         const saved = JSON.parse(store.get(key+name));
         if (saved && Date.now()-saved.at < 6*3600000) return saved;
       } catch {}
     };
+    agentThread = () => {
+      const saved=read('/');
+      if (!/^[a-f0-9-]{36}$/.test(saved?.thread)) return '';
+      const freshKey = 'arby-started-fresh:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
+      let fresh = store.get(freshKey);
+      try { fresh = localStorage.getItem(freshKey) || fresh; } catch {}
+      return !fresh || Number(fresh)<saved.at ? saved.thread : '';
+    };
+    const returning = store.get(key+'destination')===tab;
+    if (returning && tab==='/' && read('/')) {
+      document.body.classList.add('agent-return');
+    }
     if (routes.includes(tab)) {
       addEventListener('pagehide',()=>{
         const state = {at:Date.now(), y:window.scrollY};
@@ -260,10 +291,13 @@
           state.view = $('#planView')?.value;
         }
         if (tab==='/library') state.filterKey = history.state?.filterKey;
-        if (tab==='/') state.thread = new URLSearchParams(location.search).get('id');
+        if (tab==='/') {
+          state.thread = new URLSearchParams(location.search).get('id');
+          state.atEnd = document.documentElement.scrollHeight - window.innerHeight - state.y < 20;
+        }
         store.set(key+tab, JSON.stringify(state));
       });
-      if (store.get(key+'destination')===tab) {
+      if (returning) {
         store.remove(key+'destination');
         const saved = read(tab);
         if (tab==='/library' && /^rb-library-[a-z0-9]+$/.test(saved?.filterKey)) {
@@ -271,14 +305,14 @@
         }
         const restore = () => {
           if (!saved || !Number.isFinite(saved.y)) return;
-          if (tab==='/' && saved.thread!==new URLSearchParams(location.search).get('id')) return;
+          if (tab==='/' && (saved.atEnd || saved.thread!==new URLSearchParams(location.search).get('id'))) return;
           requestAnimationFrame(()=>window.scrollTo({top:saved.y,behavior:'instant'}));
         };
         if (tab==='/') document.addEventListener('rb-chat-ready',restore,{once:true});
         else addEventListener('load',restore,{once:true});
       } else store.remove(key+'destination');
     }
-    for (const link of $$('.desktop-nav a,.ios-tab-bar a')) {
+    for (const link of $$('.desktop-nav a,.ios-tab-bar a,.close-tool,.kitchen-tool .brand')) {
       link.addEventListener('click', event=>{
         if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         const url = new URL(link.href);
@@ -286,15 +320,10 @@
         const saved = read(url.pathname);
         if (!saved) return;
         store.set(key+'destination',url.pathname);
-        if (url.pathname==='/' && /^[a-f0-9-]{36}$/.test(saved.thread)) {
-          // A deliberate New chat, including in another window, always wins.
-          const freshKey = 'arby-started-fresh:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
-          let fresh = store.get(freshKey);
-          try { fresh = localStorage.getItem(freshKey) || fresh; } catch {}
-          if (!fresh || Number(fresh)<saved.at) {
-            event.preventDefault();
-            location.assign('/chat?id='+saved.thread);
-          }
+        if (url.pathname==='/') {
+          event.preventDefault();
+          const id=agentThread();
+          location.assign(id ? '/chat?id='+id : '/chat');
         }
         if (url.pathname==='/calendar' && /^\d{4}-\d{2}-\d{2}$/.test(saved.day)) {
           url.searchParams.set('date',saved.day);
@@ -498,9 +527,22 @@
   });
   window.openBugModal = () => show('bugReportModal');
   window.toggleAssistantDrawer = () => location.assign('/');
+  // Only an explicit handoff prepares a draft. Never put recipe text in a URL.
   window.sendAssistantPrompt = text => {
-    store.set('rb-prompt', text); location.assign('/chat');
+    const key = 'rb-prompt:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
+    const thread=agentThread();
+    if (!store.set(key, JSON.stringify({text,thread,at:Date.now()}))) {
+      showToast('Allow storage in this tab to open a draft.', 'error');
+      return;
+    }
+    location.assign(thread ? '/chat?id='+thread : '/chat');
   };
+  document.addEventListener('click',event=>{
+    const link = event.target.closest('[data-ask]');
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.sendAssistantPrompt(link.dataset.ask);
+  });
   function copyText(text) {
     if (navigator.clipboard?.writeText && window.isSecureContext) return navigator.clipboard.writeText(text);
     const field = document.createElement('textarea');
@@ -658,6 +700,10 @@ for(const input of document.querySelectorAll('.quick-line textarea')) {
   if(!channel || window.top!==window) return;
   const { $, $$, request, ensureKitchen, hide, submit } = RB;
   const send=(action,extra={})=>channel.postMessage({action,scope:document.body.dataset.scope||'',...extra});
+  window.triggerHaptic=()=>send('selection');
+  document.addEventListener('click',e=>{
+    if (e.isTrusted && e.target.closest('.ios-tab-bar a:not([aria-current]),.close-tool,.effort-options label,[data-theme-toggle],[data-glow-toggle]')) window.triggerHaptic();
+  });
   window.print=()=>send('print');
   if(!navigator.share) {
     Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{

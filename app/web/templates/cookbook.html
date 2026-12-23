@@ -8,12 +8,17 @@
     {% if kitchen_role != 'viewer' %}
       <button type="button" class="round primary" data-open="addRecipeMenu" aria-label="Add recipe">{{ icon('plus') }}</button>
     {% endif %}
-    <button type="button" class="round outline-btn" data-open="libraryMenu" aria-label="Recipe options">{{ icon('ellipsis') }}</button>
+    <button type="button" class="round quiet" data-open="libraryMenu" aria-label="Recipe options">{{ icon('ellipsis') }}</button>
   {% endcall %}
   <div class="collection-tools">
     <label class="search-wrap">{{ icon('search') }}<input type="search" id="recipeSearch" name="q" aria-label="Search recipes" placeholder="Search recipes…" autocomplete="off" value="{{ request.args.get('q','') }}"></label>
-    <button type="button" class="round outline-btn" aria-label="Filter and sort recipes" data-open="recipeFilters">{{ icon('sliders-horizontal') }}</button>
+    <button type="button" class="round quiet" aria-label="Filter and sort recipes" data-open="recipeFilters">{{ icon('sliders-horizontal') }}</button>
     <button type="button" class="round quiet" id="viewLibrary" aria-label="List view">{{ icon('list') }}</button>
+  </div>
+  <div class="ios-scroller cookbook-filters" role="group" aria-label="Quick recipe filters" hidden>
+    <button type="button" data-filter="minutes" value="30" aria-pressed="false">{{ icon('clock') }} 30 min or less</button>
+    <button type="button" data-filter="rating" value="4" aria-pressed="false">{{ icon('star') }} 4+ stars</button>
+    {% if pdf_ids %}<button type="button" data-filter="source" value="pdf" aria-pressed="false">{{ icon('file-text') }} PDF</button>{% endif %}
   </div>
   <div class="collection-title actions spread" id="libraryCount">
     <h2 role="status">{{ recipes|length }} saved</h2>
@@ -31,7 +36,7 @@
   </div>
   <div class="food-grid" id="myRecipes" data-default-view="list">
     {% for r in recipes|reverse %}
-      <article class="food-card library-recipe" data-id="{{ r.id }}" data-pdf="{{ 1 if r.id in pdf_ids else 0 }}" data-name="{{ r.name }}" data-category="{{ r.category }}" data-protein="{{ r.protein }}" data-rating="{{ r.rating|default(0) }}" data-search="{{ [r.name, r.category, r.protein, (r.ingredients|default([])|join(' ')), (r.tags|default([])|join(' ')), r.notes|default('')]|join(' ') }}" data-order="{{ loop.index }}">
+      <article class="food-card library-recipe" data-id="{{ r.id }}" data-pdf="{{ 1 if r.id in pdf_ids else 0 }}" data-name="{{ r.name }}" data-category="{{ r.category }}" data-protein="{{ r.protein }}" data-rating="{{ r.rating|default(0) }}" data-minutes="{{ (r.prep_minutes|default(0)|int) + (r.cook_minutes|default(0)|int) }}" data-search="{{ [r.name, r.category, r.protein, (r.ingredients|default([])|join(' ')), (r.tags|default([])|join(' ')), r.notes|default('')]|join(' ') }}" data-order="{{ loop.index }}">
         <a class="photo-link" href="/library/view/{{ r.id }}">
           {% set photo = r.image_url|recipe_photo %}
           {% if photo %}<div class="cover">
@@ -48,13 +53,11 @@
     {% endfor %}
   </div>
   <div class="empty-line" id="noRecipes" hidden>
-    <span class="food-symbol">{{ icon('search') }}</span>
     <h2>No matching recipes</h2>
-    <button type="button" id="askSearch" class="button soft">{{ icon('sparkles') }} Ask Arby</button>
+    <a href="/chat" id="askSearch" data-ask="Suggest a recipe for me." class="text-action">{{ icon('sparkles') }} Ask Arby</a>
   </div>
   {% if not recipes %}
     <div id="bookIntro" class="empty-line">
-      <span class="food-symbol">{{ icon('book-open') }}</span>
       <h2>No saved recipes</h2>
       {% if kitchen_role != 'viewer' %}<a href="/library/import-review?kind=file" class="text-action">{{ icon('file-up') }} Import a cookbook</a>{% endif %}
     </div>
@@ -78,6 +81,7 @@
 {% endcall %}
 {% call sheet('libraryMenu', 'Recipe options') %}
   <div class="ios-grouped-list">
+    <a href="/chat" class="menu-item" data-ask="{{ 'Help me pick three recipes from my cookbook.' if recipes else 'Help me write a recipe.' }}">{{ icon('message-circle') }}<span>{{ 'Choose from my recipes' if recipes else 'Write with Arby' }}</span>{{ icon('chevron-right') }}</a>
     {% if kitchen_role!='viewer' %}
     <button class="menu-item" id="exportAll" type="button" {% if not recipes %}hidden{% endif %}>{{ icon('download') }} Export cookbook</button>
     {% endif %}
@@ -115,6 +119,7 @@
 {% call sheet('recipeFilters','Filter & sort') %}
   <form id="filterRecipes" class="form-stack">
     <label>Order<select name="sort"><option value="recent">Recently added</option><option value="alpha">Name</option><option value="rating">Highest rated</option></select></label>
+    <label>Prep & cooking time<select name="minutes"><option value="">Any duration</option>{% for n in [15,30,45,60] %}<option value="{{ n }}">{{ n }} minutes or less</option>{% endfor %}</select></label>
     <label>Category<select name="category"><option value="">All categories</option>{% for c in categories %}<option {% if c == request.args.get('category') %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
     <label>Protein or diet<select name="protein"><option value="">All types</option>{% for p in proteins %}<option {% if p == request.args.get('protein') %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
     {% if pdf_ids %}<label>Source<select name="source"><option value="">All recipes</option><option value="pdf">PDF library</option></select></label>{% endif %}

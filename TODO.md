@@ -14,7 +14,33 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
-**v2.8.0 · Phases 1 and 2** are ready for [iPhone review](docs/design/README.md#iphone-review). Collect device feedback before starting phase 3. The native shell and subsequent feature redesigns remain in their own phases.
+## 2.9.0 · Agent is Home
+
+The owner chose the five kitchen destinations over a combined Groceries tab. Agent is the default view. Opening a destination fills the screen, selects just that tool and gives the cook a consistent × back to Agent. Keep manual paths available. The eleven work items below supersede the original navigation and palette choices in the historical phases.
+
+1. Neutral light and dark surfaces with the logo’s red and orange as the only interface hues.
+2. Home-only glow in the lower 30%, one short drift and a fade after the first reply. Keep a chef credit under every quote.
+3. Plan, Recipes, Pantry, Shop and Cook above the current conversation. Preserve drafts, position and the six-hour resume rule.
+4. Consistent sign-in, registration, passkeys, recovery and first visit. Validate delivery separately from recovery form behavior.
+5. Align native surfaces, web type, touch targets, safe areas and headers.
+6. Remove redundant cards, heavy dividers, duplicate links and instructional clutter.
+7. Give conversations short titles as part of the reply. Preserve manual names. Simplify actions, progress, previews and editable drafts.
+8. Give every tool a clear job and a direct, editable path back to Agent.
+9. Resume cooking above navigation from a step or timer, including sessions without countdowns.
+10. Add interruptible transitions, native haptics and touch feedback with accessibility fallbacks.
+11. Keep setup optional. A new cook can try an idea with no inventory, preferences or provider key.
+
+### Build 2 checklist
+
+- [x] Implement the eleven items above for the internal beta. Keep the same kitchen routes in the web app and iPhone shell.
+- [x] Check the Python suite, Chrome and WebKit flows, accessibility and native project settings. Verify recovery of pending replies without a duplicate send and isolation between signed-in users during streaming.
+- [ ] Verify the signed archive and Apple processing, then confirm the build is available to the internal group.
+- [ ] Test the on-device keyboard, larger text, cooking interruptions, passkeys, haptics and voice. Check a live model title, a manual rename, a generated draft and an explicitly fresh chat.
+- [ ] Configure a transactional email sender and verify delivery separately. Passkey recovery needs a passkey already enrolled on the account.
+
+**Device gate** · Test the new flow on build 2 before wider distribution. Use the [iPhone walkthrough](docs/design/README.md#iphone-review). Record device-only results separately from local tests. Live Activities and Dynamic Island remain follow-up investigations.
+
+## Earlier phase checklist and further validation
 
 ## 1. Shared design system
 
@@ -26,7 +52,7 @@
 
 - [x] Refine illustration, quote, credit and spacing. Check every illustration and long quotes on short phones.
 - [x] Consolidate the header and add the searchable sidebar with recent and pinned chats. Keep New chat explicit, preserve the six-hour resume window and respect a deliberately fresh chat across reloads.
-- [x] Shorten Shopping and Cooking to Shop and Cook. Verify stable tabs at the bottom on phones and the top on desktops, with each screen’s state preserved.
+- [x] Shorten Shopping and Cooking to Shop and Cook. Give Pantry its own destination. Verify stable tabs at the bottom on phones and the top on desktops, with each screen’s state preserved.
 - [x] Replace chips with two or three personal suggestion rows. Use permitted context, cached ideas and a local fallback. Opening Home should incur zero generation requests.
 - [x] Check keyboard alignment, paste, expansion, attachment removal, dictation, inline voice, Send, Stop, compact model and effort selection, and Preferences. Confirm focus alone leaves the composer size stable.
 - [ ] Review the first working Home screen on iPhone with the keyboard open and closed, beside the chosen mockup. Resolve spacing and interaction issues before expanding to other screens.
@@ -55,9 +81,9 @@ Browser coverage includes [layout, animation and tab state](tools/viewport-flow.
 
 ## 6. Cooking
 
-- [ ] Offer Done, Cook or Resume for each item and keep finished and past items out of the queue. Show future dates below today.
+- [x] Offer Done, Cook or Resume for each item and keep finished and past items out of the queue. Show future dates below today.
 - [ ] Put relevant quantities beside the current instruction. Check timed phrases, multiple timers, Next, Back, overview, read-aloud, hands-free control and Stay awake.
-- [ ] Build the mini-player. Leave for Shop during a timed step, then return in one tap to the same recipe, step and remaining time. Check a session without a timer too.
+- [x] Build the mini-player. Leave for Shop during a timed step, then return in one tap to the same recipe, step and remaining time. Check a session without a timer too.
 
 ## 7. Native iPhone polish
 
@@ -68,6 +94,6 @@ Browser coverage includes [layout, animation and tab state](tools/viewport-flow.
 ## 8. Usability and TestFlight
 
 - [ ] Run the [developer checks](DEVELOPMENT.md#verify-a-change) for affected flows. Capture light and dark screenshots on compact and large phones, landscape, narrow desktop and wide desktop.
-- [ ] Follow the [first TestFlight build guide](ios/README.md#first-testflight-build) once the team is active. Verify capabilities and signing, validate the archive, upload, confirm processing and install through internal testing.
+- [x] Follow the [first TestFlight build guide](ios/README.md#first-testflight-build) once the team is active. Verify capabilities and signing, validate the archive, upload, confirm processing and install through internal testing.
 - [ ] Complete [real iPhone checks](ios/README.md#what-to-check-on-hardware) in Safari and the installed app. Include VoiceOver, large text, keyboard, interruptions, voice, screen lock, multiple timer alerts and offline shopping.
 - [ ] Observe a first-time tester choosing a meal, revising a plan, shopping and resuming a cook without coaching. Compare taps and hesitation against phase 1. Fix blockers, repeat affected tasks and record the tested build before expanding the beta.

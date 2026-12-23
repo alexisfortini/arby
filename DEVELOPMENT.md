@@ -47,7 +47,7 @@ Open [localhost:5005](http://localhost:5005), register a fictional account and s
 The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. You can skip it for these checks.
 
 1. Try an idea above the message box in **Agent**. It opens an editable draft. Start a new chat to change the ideas. From Recipes, tap **+** and paste or import a few of your own recipes. In **Agent**, try “What can I cook tonight?” and then “Something else.” The original ingredients and directions should be preserved.
-2. Ask to plan a lemonade for tomorrow. Switch to Plan and return to Agent while Arby is thinking. Check for one reply. Review the draft before applying, then undo it. From another tab, open the top-left menu, search the title and pin the conversation.
+2. Ask to plan a lemonade for tomorrow. Switch to Plan and use **×** to return to Agent while Arby is thinking. Check for one reply. Review the draft before applying, then undo it. Open the top-left menu in Agent, search the topic and pin the conversation. From another tool, open Chat history through the account menu.
 3. In Agent, tap **Preferences → Food preferences** to set your tastes and share a separate kitchen note. Check **Preferences → Servings**, then return to your draft. Open a saved recipe in **Recipes** to cook it without adding it to Plan. **Cook** shows unfinished planned meals for today and upcoming dates.
 
 ## Find your way around
@@ -55,11 +55,11 @@ The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. 
 | Area | Start here |
 | --- | --- |
 | HTTP, account and kitchen boundaries | `app/web/server.py`, `app/web/workspace.py`, `app/web/kitchen.py` |
-| Navigation and screens | `app/web/templates/base.html`, `app/web/static/rb.css`, `screens.css` |
-| Chat, drafts and interruption recovery | `app/web/static/chat.js`, `app/core/assistant_workspace.py` |
+| Navigation and screens | `app/web/templates/base.html`, `app/web/static/rb.css`, `screens.css`, `kitchen-pages.css`, `ios-ui.js` |
+| Chat, drafts and interruption recovery | `app/web/static/chat.js`, `app/core/assistant_workspace.py`, `app/core/chat_titles.py`, `app/core/reply_preview.py` |
 | [Agent illustrations](docs/screens/produce.png) | `app/web/templates/chef_produce.html`, `app/web/templates/produce/`, `tools/produce-flow.cjs` |
 | New chat ideas and live voice | `app/core/quick_suggestions.py`, `app/web/static/live-voice.js` |
-| Cooking and timers | `app/web/templates/cooking.html`, `app/web/static/cook.js`, `tools/cooking-tab-flow.cjs` |
+| Cooking and timers | `app/web/templates/cooking.html`, `app/web/static/cook.js`, `timer.js`, `player.css`, `tools/cooking-tab-flow.cjs` |
 | Cookbook suggestions | `app/core/recipe_choices.py`, `tools/ask-library-flow.cjs` |
 | Optional model connections | `app/core/model_manager.py`, `app/core/model_catalog.py` |
 | Native app and Share extension | [iPhone guide](ios/README.md) · Debug uses the online beta |

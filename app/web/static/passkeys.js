@@ -3,12 +3,12 @@
   const encode = value => btoa(String.fromCharCode(...new Uint8Array(value))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const status = document.getElementById('passkeyStatus');
   async function send(url,data) { const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}); const result = await response.json(); if(!response.ok) throw new Error(result.message || 'Passkey request failed.'); return result; }
-  async function run(register,button) {
+  async function run(mode,button) {
+    const register=mode==='register';
     if(!window.PublicKeyCredential || !window.isSecureContext) { status.textContent='Passkeys need a supported browser and HTTPS. Open the cloud app in Safari, Chrome, or Edge.'; return; }
     button.disabled=true;
     try {
       status.textContent=register?'Follow your device’s prompts to create a passkey.':'Choose your Arby passkey.';
-      const mode=register?'register':'login';
       const options=await send('/api/passkeys/'+mode+'/options',register?{password:document.getElementById('passkeyPassword').value}:{});
       if(register) document.getElementById('passkeyPassword').value='';
       options.challenge=decode(options.challenge);
@@ -23,6 +23,7 @@
     } catch(error) { status.textContent=error.name==='NotAllowedError'?'Passkey request cancelled or timed out. You can try again.':error.message; }
     finally { button.disabled=false; }
   }
-  document.getElementById('registerPasskey')?.addEventListener('click',event=>run(true,event.currentTarget));
-  document.getElementById('loginPasskey')?.addEventListener('click',event=>run(false,event.currentTarget));
+  for (const mode of ['register','login','recover']) {
+    document.getElementById(mode+'Passkey')?.addEventListener('click',event=>run(mode,event.currentTarget));
+  }
 })();

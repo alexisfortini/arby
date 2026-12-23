@@ -38,6 +38,7 @@ struct KitchenWebView: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
         let kitchen: KitchenModel
+        private var lastSelection: TimeInterval = 0
         private var destinations = [ObjectIdentifier: URL]()
         init(_ kitchen: KitchenModel) { self.kitchen = kitchen }
 
@@ -54,6 +55,12 @@ struct KitchenWebView: UIViewRepresentable {
             }
             guard kitchen.panel == nil else { return }
             switch action {
+            case "selection":
+                let now = ProcessInfo.processInfo.systemUptime
+                guard now - lastSelection > 0.15, !kitchen.scope.isEmpty,
+                      (body["scope"] as? String) == kitchen.scope else { return }
+                lastSelection = now
+                UISelectionFeedbackGenerator().selectionChanged()
             case "timerAlert", "timerStatus", "timerCancel":
                 guard !kitchen.scope.isEmpty, (body["scope"] as? String) == kitchen.scope,
                       let end = body["end"] as? NSNumber else { return }

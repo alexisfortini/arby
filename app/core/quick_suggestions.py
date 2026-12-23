@@ -64,7 +64,7 @@ def clean_ideas(values):
     return result
 
 
-def _topics(text, *, note=False):
+def topic_labels(text, *, note=False):
     # Don't translate negatives, exclusions, or a pasted recipe into preferences.
     if not isinstance(text, str):
         return []
@@ -112,7 +112,7 @@ def remember_topics(agent, thread, message, selection, ideas=None):
     """Called once inside the existing successful turn commit, never on page load."""
     if selection.get('history', selection.get('use_history', True)) is not True:
         return
-    topics = _topics(message)
+    topics = topic_labels(message)
     ideas = clean_ideas(ideas)
     if not topics and not ideas:
         return
@@ -148,7 +148,7 @@ def ranked_prompts(agent, prefs, *, include_ideas=False):
     enabled = saved_sources(agent, prefs, builtin=True)
     scores = Counter()
     if enabled['preferences']:
-        for label in _topics(prefs.get('long_term_preferences', ''), note=True):
+        for label in topic_labels(prefs.get('long_term_preferences', ''), note=True):
             scores[label] += 2
     recent = (_recent(agent) or []) if enabled['history'] else []
     if recent:

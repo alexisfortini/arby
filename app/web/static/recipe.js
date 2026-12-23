@@ -56,11 +56,27 @@
       showToast(result.unchanged.length?'Updated. Check lines without a clear amount.':'Quantities updated.','info');
     },'Scaling…',$('.status',scale));
   };
+  const ingredientsForm=$('#addIngredients');
+  function selection() {
+    const count=$$('input:checked',ingredientsForm).length;
+    $('#ingredientCount').textContent=count+' of '+dish.ingredients.length+' selected';
+    $('#toggleIngredients').textContent=count===dish.ingredients.length?'Deselect all':'Select all';
+    $('button[type=submit]',ingredientsForm).disabled=!count;
+  }
+  ingredientsForm.onchange=selection;
+  $('#toggleIngredients').onclick=()=>{
+    const all=$$('input',ingredientsForm);
+    const check=all.some(input=>!input.checked);
+    all.forEach(input=>input.checked=check);
+    selection();
+  };
   $('#buyIngredients')?.addEventListener('click',()=>{
     $('#ingredientChoices').innerHTML=dish.ingredients.map((ing,i)=>`<label class="menu-item check"><input name="ingredient" type="checkbox" value="${i}" checked><span>${esc(ing)}</span></label>`).join('');
+    $('.status',ingredientsForm).textContent='';
+    selection();
     show('pickIngredients');
   });
-  $('#addIngredients').onsubmit=e=>{
+  ingredientsForm.onsubmit=e=>{
     e.preventDefault();
     const items=new FormData(e.currentTarget).getAll('ingredient').map(i=>dish.ingredients[i]);
     submit(e.submitter,async()=>{

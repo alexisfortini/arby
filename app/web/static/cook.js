@@ -2,17 +2,33 @@
   'use strict';
   const { $, $$, icon, esc, store, request, submit, done, show } = window.RB;
   const viewer=document.body.dataset.role==='viewer';
+  if ($('#cookingHub')) {
+    const active=RB.cookSession.read();
+    for (const link of $$('[data-cook-version]')) {
+      if (link.getAttribute('href')===active?.href && $('b',link)) $('b',link).textContent='Resume';
+    }
+    for (const button of $$('[data-complete]')) {
+      button.onclick=()=>submit(button,async()=>{
+        const {date,complete:key}=button.dataset;
+        const version=$('[data-cook-version]',button.parentElement).dataset.cookVersion;
+        const result=await request('/api/kitchen/entry',{op:'complete',date,key,version,completed:true});
+        RB.cookSession.finish({date,key});
+        done('Marked done.',result,'reload');
+      });
+    }
+    return;
+  }
   const page=$('#cookingPage'), instant=page.dataset.instant==='yes';
   const data=JSON.parse($('#cookingData').textContent);
   const scope=document.body.dataset.account+':'+document.body.dataset.kitchen;
   const localKey='rb-now:'+scope;
   const finish=$('#finishMeal'), status=$('#cookStatus'), next=$('#nextStep');
   let items=data.meals, selected=0, view='step', step=0, meal, saving=false;
+  const source=()=>instant ? {now:true,recipe:meal.name} : {date:meal.date,key:meal.meal_type};
   RB.startCookingTimer=(seconds,label)=>{
-    const source=instant ? {now:true,recipe:meal?.name} : {date:meal?.date,key:meal?.meal_type};
     const prefix=view==='step' && meal?.instructions.length?'Step '+(step+1)+' · ':'';
     const fallback=meal?.name?prefix+meal.name:'Kitchen timer';
-    const item=RB.timer.start(seconds,source,label?.trim()||fallback);
+    const item=RB.timer.start(seconds,meal?source():{hub:true},label?.trim()||fallback);
     if(item) showToast(item.name+' · '+RB.timer.time(item),'success',2200,{label:'Timers',run:()=>show('timerSheet')});
     return item;
   };
@@ -27,14 +43,23 @@
       }
     } catch {}
   }
-  if(!items.length) {$('#cookBlank').hidden=false;return;}
+  if(!items.length) {
+    // A plan entry may have been removed while the cook was away.
+    const missing=RB.cookSession.read();
+    if (missing?.href===location.pathname+location.search) RB.cookSession.finish(missing.source);
+    $('#cookBlank').hidden=false;
+    return;
+  }
   $('#cookWork').hidden=false;
   const checked=new Set([...(data.steps||[]),...(data.ingredients||[])]);
+  let sameRecipe=false;
   if(instant) {
     try {
       const previous=JSON.parse(store.get(localKey+'-progress'));
-      if(previous?.recipe===JSON.stringify(items[0].meal)) previous.done.forEach(k=>checked.add(k));
+      sameRecipe=previous?.recipe===JSON.stringify(items[0].meal);
+      if(sameRecipe) previous.done.forEach(k=>checked.add(k));
     } catch {}
+    if (!sameRecipe && !viewer) store.set(localKey+'-progress',JSON.stringify({recipe:JSON.stringify(items[0].meal),done:[]}));
   }
   const parts=kind=>kind==='step'?meal.instructions:meal.ingredients;
   function list(kind) {
@@ -83,15 +108,35 @@
     }
     stepTimers.hidden=!choices.length;
   }
+  // Show only literal matches from the recipe. A divided ingredient may be used
+  // across steps, so these are labelled recipe totals and never portioned here.
+  function stepAmounts(text) {
+    const amounts=$('#stepAmounts');
+    const words=value=>String(value).toLowerCase().match(/[\p{L}]+/gu)||[];
+    const mentioned=new Set(words(text));
+    const matches=meal.ingredients.filter(line=>{
+      if (!/^\s*[\d¼½¾⅓⅔⅛⅜⅝⅞]/.test(line)) return false;
+      const tokens=words(String(line).split(',')[0]).filter(word=>word.length>2 &&
+        !/^(cups?|tbsp|tsp|tablespoons?|teaspoons?|ounces?|grams?|pinch|large|small|medium|fresh|chopped|sliced|grated|diced|minced|crushed|cloves?|and|for|the|with|into|from)$/.test(word));
+      return tokens.length && tokens.every(token=>mentioned.has(token));
+    });
+    amounts.hidden=!matches.length;
+    amounts.lastElementChild.textContent=matches.join(' · ');
+  }
   function updateStep() {
     const total=meal.instructions.length;
     $('#stepCounter').textContent='Step '+(step+1)+' of '+total;
     $('#stepProgress').max=total||1;
     $('#stepProgress').value=meal.step_keys.filter(id=>checked.has(id)).length;
     const current=meal.instructions[step]||'';
+    $('#explainStep').dataset.ask='I’m cooking '+meal.name+'. Can you explain step '+(step+1)+' in simple terms?\n\n'+current;
     if ($('#currentStep').textContent!==current) {
       $('#currentStep').textContent=current;
       stepTimes(current);
+    }
+    stepAmounts(current);
+    if (!viewer && !saving && !meal.completed && (total || meal.ingredients.length)) {
+      RB.cookSession.save({source:source(),name:meal.name,version:meal.version,step,total,view});
     }
     $('#prevStep').disabled=saving || step===0;
     const last=step===total-1;
@@ -114,11 +159,18 @@
     selected=i;
     meal=items[i];
     const index=meal.step_keys.findIndex(id=>!checked.has(id));
-    step=Math.max(0,index);
+    // The last viewed step can be checked already, especially after going Back.
+    const previous=RB.cookSession.read();
+    const resume=previous?.name===meal.name && previous.total===meal.instructions.length &&
+      (instant ? previous.source.now && sameRecipe : previous.version===meal.version &&
+        previous.source.date===meal.date && previous.source.key===meal.meal_type);
+    step=resume?previous.step:Math.max(0,index);
+    if (meal.completed) RB.cookSession.finish(source());
     $('#cookTitle').textContent=meal.name;
     const mins=(meal.meal.prep_minutes||0)+(meal.meal.cook_minutes||0);
     $('#cookMeta').textContent=[meal.date_formatted,meal.meal_title,meal.meal.servings?(meal.meal.servings+' serving'+(meal.meal.servings===1?'':'s')):'',mins?mins+' min':''].filter(Boolean).join(' · ');
     $('#showIngredients').hidden=!meal.ingredients.length;
+    $('#substituteIngredient').dataset.ask='I’m making '+meal.name+'. What can I use instead of ';
     $('#checkIngredients').innerHTML=$('#allIngredients').innerHTML=list('ingredient');
     $('#checkSteps').innerHTML=list('step');
     $('#cookNotes').hidden=!meal.meal.notes;
@@ -140,7 +192,7 @@
       finish.innerHTML=icon('check')+(instant?'Back to recipes':'Back to plan');
       status.textContent='View only. Your checkmarks last until you leave this screen.';
     }
-    switchView(index<0?'all':'step');
+    switchView(resume?previous.view:index<0?'all':'step');
   }
   let queue=Promise.resolve();
   function setDone(kind,id,yes) {
@@ -212,6 +264,7 @@
         if(button===next) setDone('step',meal.step_keys[step],true);
         await queue;
         const result=await request('/api/kitchen/entry',payload);
+        RB.cookSession.finish(source());
         if(instant) {store.remove(localKey);store.remove(localKey+'-progress');}
         done(instant?'Logged for today.':meal.completed?'Reopened.':'Marked done.',result,'/calendar?date='+result.date);
         saved=true;

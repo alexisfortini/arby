@@ -2,9 +2,10 @@
 require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard geometry',async({assert,page,q,button,shot,visit,nav})=>{
   await q('#chatWorkspace[data-ready=true]').waitFor()
   await page.evaluate(()=>document.fonts.ready)
-  assert.deepEqual(await q('.ios-tab-bar .tab-label').allTextContents(),['Agent','Plan','Recipes','Shop','Cook'])
-  assert.equal((await q('.desktop-nav a[href="/"]').textContent()).trim(),'Agent')
-  assert.equal((await q('.ios-tab-bar a[href="/"]').textContent()).trim(),'Agent')
+  assert.deepEqual(await q('.ios-tab-bar .tab-label').allTextContents(),['Plan','Recipes','Pantry','Shop','Cook'])
+  assert.equal(await q('.desktop-nav [aria-current],.ios-tab-bar [aria-current],.close-tool').count(),0)
+  assert.ok(await q('#quoteCredit').isVisible())
+  assert.ok((await q('#quoteCredit').textContent()).trim())
   const touch=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)
   const layouts=[[320,568,false],[393,667,false],[390,844,false],[568,320,false],
     [700,700,!touch],[730,700,!touch],[932,430,!touch],[1366,768,true]]
@@ -101,11 +102,15 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   for(const width of touch?[390]:[730,1366]){
     await page.setViewportSize({width,height:768})
     const initial=await measureNavigation()
-    for(const path of ['/calendar','/library','/plan/grocery','/cooking','/']){
+    for(const path of ['/calendar','/library','/pantry','/plan/grocery','/cooking']){
       await nav(()=>q(`${navigation} a[href="${path}"]`).click())
       assert.equal(await q(`${navigation} [aria-current=page]`).getAttribute('href'),path)
       assert.deepEqual(await measureNavigation(),initial,`Navigation shifted on ${path} at ${width}px`)
+      assert.ok(await q('.close-tool').isVisible())
     }
+    await nav(()=>q('.close-tool').click())
+    await q('#chatWorkspace[data-ready=true]').waitFor()
+    assert.equal(await q('.desktop-nav [aria-current],.ios-tab-bar [aria-current],.close-tool').count(),0)
   }
   assert.equal(await page.title(),'Agent · Arby')
   const tab = href=>nav(()=>q(navigation+' a[href="'+href+'"]').click())
@@ -113,6 +118,10 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   await ready()
   const moving = ()=>page.evaluate(()=>getComputedStyle(document.querySelector('.ember-wash'),'::after').animationName)
   await page.emulateMedia({reducedMotion:'no-preference'})
+  assert.equal(await moving(),'none','Returning to Agent must not replay the glow')
+  await visit('/chat?new=1')
+  await ready()
+  assert.ok(await q('.ember-wash').evaluate(node=>node.clientHeight<=window.innerHeight*.31))
   assert.equal(await moving(),'ember-drift')
   const glowTransform = () => page.evaluate(() =>
     getComputedStyle(document.querySelector('.ember-wash'),'::after').transform
@@ -143,7 +152,12 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   assert.equal(await q('#recipeSearch').inputValue(),'tomato')
   await tab('/plan/grocery')
   assert.equal(await q('#shoppingInput').inputValue(),'Basil')
-  await tab('/')
+  await tab('/pantry')
+  await q('#pantryList').fill('3 lemons')
+  await tab('/calendar')
+  await tab('/pantry')
+  assert.equal(await q('#pantryList').inputValue(),'3 lemons')
+  await nav(()=>q('.close-tool').click())
   await ready()
   assert.equal(await moving(),'none')
   assert.equal(await q('#chatInput').inputValue(),'Keep this thought')

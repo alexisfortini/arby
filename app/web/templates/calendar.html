@@ -5,18 +5,18 @@
 {% block content %}
 <div id="planPage" class="compact-page" data-date="{{ ref_date }}">
   {% call page('Plan') %}
-    <button type="button" class="button primary" data-open="draftPlan">{{ icon('sparkles') }} Plan with Arby</button>
-    <button type="button" class="round outline-btn" aria-label="Planning tools" data-open="planMore">{{ icon('ellipsis') }}</button>
+    <button type="button" class="button soft" data-open="draftPlan">{{ icon('sparkles') }} Plan with Arby</button>
+    <button type="button" class="round quiet" aria-label="Planning tools" data-open="planMore">{{ icon('ellipsis') }}</button>
   {% endcall %}
   <div class="week-control">
-    <label class="calendar-date">{{ reference.strftime('%B %Y') }}{{ icon('chevron-down') }}<input type="date" id="jumpTo" aria-label="Jump to a date" name="date" value="{{ ref_date }}"></label>
+    <label class="calendar-date"><span id="calendarMonth">{{ reference.strftime('%B %Y') }}</span>{{ icon('chevron-down') }}<input type="date" id="jumpTo" aria-label="Jump to a date" name="date" value="{{ ref_date }}"></label>
     <div class="actions">
       <a href="/calendar?view={{ view_mode }}" class="text-action">Today</a>
-      <a class="round quiet" aria-label="Previous dates" href="/calendar?view={{ view_mode }}&date={{ nav.prev_date }}">{{ icon('chevron-left') }}</a>
-      <a class="round quiet" aria-label="Next dates" href="/calendar?view={{ view_mode }}&date={{ nav.next_date }}">{{ icon('chevron-right') }}</a>
+      <a class="round quiet" id="previousDates" aria-label="Previous dates" href="/calendar?view={{ view_mode }}&date={{ nav.prev_date }}">{{ icon('chevron-left') }}</a>
+      <a class="round quiet" id="nextDates" aria-label="Next dates" href="/calendar?view={{ view_mode }}&date={{ nav.next_date }}">{{ icon('chevron-right') }}</a>
     </div>
   </div>
-  <div class="date-strip {{ 'month' if view_mode=='month' else 'ios-scroller' }}" aria-label="Calendar dates">
+  <div class="date-strip {{ 'month' if view_mode=='month' else 'ios-scroller' }}" role="group" aria-label="Calendar dates">
     {% if view_mode=='month' %}{% for d in ['M','T','W','T','F','S','S'] %}<span class="dow">{{ d }}</span>{% endfor %}{% endif %}
     {% for day in calendar_days %}
     <button class="date-choice{% if not day.in_month and view_mode=='month' %} other-month{% endif %}" type="button" data-show-day="{{ day.date_iso }}" aria-label="{% if view_mode!='month' %}{{ day.day_name[:3] }} {% endif %}{{ day.date_num }} {{ day.date_obj.strftime('%B %Y') }}, {{ day.content|length }} entries" aria-pressed="{{ 'true' if day.date_iso == ref_date else 'false' }}" {% if day.is_today %}aria-current="date"{% endif %}>
@@ -26,7 +26,7 @@
     {% endfor %}
   </div>
   <div class="plan-day-head section-head">
-    <h2 id="chosenDay" data-today="{{ today_date }}">{{ 'Today' if ref_date == today_date else reference.strftime('%A, %b') ~ ' ' ~ reference.day }}</h2>
+    <h2 id="chosenDay" data-today="{{ today_date }}" aria-live="polite">{{ 'Today' if ref_date == today_date else reference.strftime('%A, %b') ~ ' ' ~ reference.day }}</h2>
     <label class="view-picker">{{ icon('calendar') }}<select id="planView" name="view" aria-label="Calendar range">{% for code,name in [('day','Day'),('3day','3 days'),('work_week','5 days'),('week','Week'),('month','Month'),('planning','Custom')] %}<option value="{{ code }}" {% if view_mode==code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>{{ icon("chevron-down") }}</label>
   </div>
   <form class="quick-line" id="planQuick">
@@ -35,7 +35,12 @@
     <button class="round primary" type="submit" aria-label="Add to plan">{{ icon('plus') }}</button>
   </form>
   <datalist id="savedRecipes">{% for r in recipes %}<option value="{{ r.name }}" data-recipe="{{ r.id }}">{{ r.category }}</option>{% endfor %}</datalist>
-  <div class="actions quick-extras"><button class="text-action" type="button" id="planTime">{{ icon('clock') }} Time & repeat</button><a href="/calendar/planning" class="text-action" id="fromLibrary">{{ icon('book-open') }} From recipes</a>{% if kitchen_role!='viewer' %}<a href="/calendar/organize?date={{ ref_date }}" id="editWeek" class="text-action">{{ icon('pen-line') }} Edit week</a>{% else %}<a href="/plan/view" class="text-action">{{ icon('list') }} Upcoming</a>{% endif %}</div>
+  <div class="actions quick-extras">
+    <button class="text-action" type="button" id="planTime">{{ icon('clock') }} Time & repeat</button>
+    <a href="/calendar/planning?date={{ ref_date }}" class="text-action" id="fromLibrary">{{ icon('book-open') }} Recipes</a>
+    {% if kitchen_role!='viewer' %}<a href="/calendar/organize?date={{ ref_date }}" id="editWeek" class="text-action">{{ icon('pen-line') }} Edit week</a>
+    {% else %}<a href="/plan/view" class="text-action">{{ icon('list') }} Upcoming</a>{% endif %}
+  </div>
   {% for day in calendar_days %}
   <section data-schedule="{{ day.date_iso }}" {% if day.date_iso != ref_date %}hidden{% endif %} class="day-panel">
     {% if day.content %}
@@ -44,9 +49,10 @@
       </div>
     {% else %}
       <div class="empty-line">
-        <div class="food-symbol">{{ icon('calendar-plus') }}</div>
-        <h3>Nothing planned yet</h3>
-        <button class="text-action" type="button" data-idea-day="{{ day.date_iso }}">{{ icon('sparkles') }} Suggest a meal</button>
+        <h3>{{ 'No meals recorded' if day.date_iso < today_date else 'Nothing planned yet' }}</h3>
+        {% if day.date_iso >= today_date %}
+        <a class="text-action" href="/chat" data-ask="Suggest three meal ideas for {{ day.date_iso }}.">{{ icon('sparkles') }} Get ideas</a>
+        {% else %}<a class="text-action" href="/history">Cooking history {{ icon('chevron-right') }}</a>{% endif %}
       </div>
     {% endif %}
   </section>
@@ -68,6 +74,8 @@
 {{ entry_editor(recipes) }}
 {% call sheet('planMore','Planning tools') %}
   <div class="ios-grouped-list">
+    <a class="menu-item" href="/chat" id="askDay" data-ask="What’s on my plan for {{ ref_date }}?">{{ icon('message-circle') }}<span>Ask about this day</span>{{ icon('chevron-right') }}</a>
+    <button class="menu-item" type="button" data-idea-day>{{ icon('sparkles') }}<span>Plan just this day</span>{{ icon('chevron-right') }}</button>
     <button type="button" class="menu-item" data-plan-batch>{{ icon('calendar') }}<span>{% if kitchen_role=='viewer' %}Share a range{% else %}Edit or share a range{% endif %}</span>{{ icon('chevron-right') }}</button>
     {% if kitchen_role!='viewer' %}<button type="button" class="menu-item" data-paste-plan>{{ icon('clipboard-paste') }}<span>Paste a plan</span>{{ icon('chevron-right') }}</button>{% endif %}
     {{ setting('/plan/view','Upcoming meals','list') }}
@@ -88,7 +96,7 @@
     <label>One item per line<span class="input-action"><textarea name="text" rows="7" id="planSource" required maxlength="59980" placeholder="Monday&#10;8 am · Coffee&#10;Lunch: Leftover soup&#10;Tuesday&#10;Lemonade at 3 pm"></textarea>{{ field_mic('planSource','Dictate a plan') }}</span></label>
     <label>Start undated items on<input name="start" type="date" value="{{ ref_date }}" required></label>
     {% if recipes %}<label class="check"><input type="checkbox" name="match" {% if prefs.get('data_context',{}).get('use_cookbook',True) %}checked{% endif %}>Include saved recipes with matching names</label>{% endif %}
-    <p class="caption">Weekdays start from this date. Dates in your text take priority. Review in Ask Arby before anything goes on your plan.</p>
+    <p class="caption">Dates in your text take priority. Review the plan with Arby before saving.</p>
     <p class="status" role="status"></p>
     <button class="button primary wide" type="submit">Review entries {{ icon('arrow-right') }}</button>
   </form>

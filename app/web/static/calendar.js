@@ -16,8 +16,10 @@
     page.dataset.date=day;
     for (const button of $$('[data-show-day]')) button.setAttribute('aria-pressed',String(button.dataset.showDay===day));
     for (const block of $$('[data-schedule]')) block.hidden = block.dataset.schedule!==day;
-    const title=$('#chosenDay');
-    title.textContent = day===title.dataset.today ? 'Today' : new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+    const title=$('#chosenDay'), selected=new Date(day+'T12:00:00');
+    title.textContent = day===title.dataset.today ? 'Today' : selected.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+    $('#calendarMonth').textContent=selected.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+    $('#askDay').dataset.ask='What’s on my plan for '+day+'?';
     $('#jumpTo').value=day;
     if ($('#editWeek')) $('#editWeek').href='/calendar/organize?date='+day;
     draft.elements.start.value=day;
@@ -27,7 +29,7 @@
       link.href=url.href;
     }
     $('#planMore input[name="date"]').value=day;
-    history.replaceState({},'',changeDate(day));
+    history.replaceState(history.state,'',changeDate(day));
   }
   function inspect(row){
     const data=JSON.parse(row.dataset.item);
@@ -126,7 +128,38 @@
     },'');
   }
   if(!page) return;
-  for(const button of $$('[data-show-day]')) button.onclick=()=>choose(button.dataset.showDay);
+  const strip=$('.date-strip',page), dates=$$('[data-show-day]',strip);
+  for(const button of dates) button.onclick=()=>choose(button.dataset.showDay);
+  strip.addEventListener('keydown',event=>{
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const index=dates.indexOf(event.target);
+    const distance={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
+    if(index<0 || !distance || (Math.abs(distance)>1 && !strip.classList.contains('month'))) return;
+    event.preventDefault();
+    const target=dates[index+distance];
+    if (target) {
+      target.focus();
+      choose(target.dataset.showDay);
+    } else {
+      const date=new Date(event.target.dataset.showDay+'T12:00:00');
+      date.setDate(date.getDate()+distance);
+      location.assign(changeDate(localDateISO(date)));
+    }
+  });
+  // A wide custom date range already scrolls horizontally. Keep both iOS edge gestures free.
+  let swipe;
+  strip.addEventListener('touchstart',event=>{
+    const touch=event.touches[0];
+    swipe=event.touches.length===1 && touch.clientX>28 && touch.clientX<innerWidth-28 &&
+      strip.scrollWidth<=strip.clientWidth+1 ? touch : null;
+  },{passive:true});
+  strip.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
+  strip.addEventListener('touchend',event=>{
+    if (!swipe) return;
+    const dx=event.changedTouches[0].clientX-swipe.clientX,dy=event.changedTouches[0].clientY-swipe.clientY;
+    swipe=null;
+    if (Math.abs(dx)>Math.max(54,Math.abs(dy)*2)) (dx>0?$('#previousDates'):$('#nextDates')).click();
+  },{passive:true});
   $('#jumpTo').onchange=event=>{if(event.target.value) location.assign(changeDate(event.target.value));};
   $('#planView').onchange=event=>location.assign(changeDate(page.dataset.date,event.target.value));
   if(viewer) return;
@@ -182,8 +215,8 @@
     },'');
   };
   $('#planTime').onclick=()=>window.RB.addEntry({name:name.value.trim(),date:page.dataset.date,recipe_id:selectedRecipe()});
-  for(const button of $$('[data-idea-day]')) button.onclick=()=>{
-    draft.elements.start.value=button.dataset.ideaDay;
+  $('[data-idea-day]').onclick=()=>{
+    draft.elements.start.value=page.dataset.date;
     draft.elements.duration.value=1;
     show('draftPlan');
   };

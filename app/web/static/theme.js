@@ -38,7 +38,7 @@
             button.title = `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`;
         });
         const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.content = theme === 'dark' ? '#171312' : '#fffcf9';
+        if (meta) meta.content = theme === 'dark' ? '#0c0c0c' : '#fafafa';
     }
 
     apply(preference || (system.matches ? 'dark' : 'light'));

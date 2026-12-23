@@ -5,14 +5,17 @@
   const bar = $('#kitchenTimer');
   if (!bar) return;
   const control = $('#timerStop'), display = $('#remainingTime'), resume = $('#resumeCooking');
+  const timerLink = $('#playerTimers'), dismiss = $('#hidePlayer');
+  const title = $('#playerDish'), subtitle = $('#playerStep'), timerName = $('#playerTimerName');
   const instantLink = $('#resumeInstant');
   const cookingControls = !!$('#cookingPage');
   const scope = document.body.dataset.account + ':' + document.body.dataset.kitchen;
   const key = 'rb-timer:' + scope;
+  const sessionKey = 'rb-cook:' + scope;
   const native = window.RBPhone?.timer;
   const maximum = (1440*60 + 59) * 1000;
   const clampLabel = text => Array.from(String(text || '').trim()).slice(0,60).join('');
-  let timers = [], listener, task, returning = false;
+  let timers = [], listener, task, session, returning = false;
   const clock = item => item.paused || Math.max(0,item.end-Date.now());
   const format = ms => {
     const seconds = Math.ceil(ms / 1000);
@@ -25,11 +28,84 @@
         const recipe = JSON.parse(store.get('rb-now:'+scope));
         if (recipe && (!source.recipe || source.recipe===recipe.name)) return '/plan/cook?now=1';
       } catch {}
-      return '/plan/cook#timers';
+      return '/cooking#timers';
     }
     if (/^\d{4}-\d\d-\d\d$/.test(source?.date) && typeof source.key==='string' && source.key.length<=60)
       return '/plan/cook?' + new URLSearchParams({date:source.date,key:source.key});
-    return '/plan/cook';
+    return '/cooking#timers';
+  }
+  // Only a bookmark. The instant recipe or the current plan remains authoritative.
+  // In particular, never use an arbitrary URL from session storage as a link.
+  function readSession() {
+    if (document.body.dataset.role==='viewer') return;
+    try {
+      const saved=JSON.parse(store.get(sessionKey));
+      if (!saved || typeof saved.name!=='string' || !saved.name.trim() ||
+          !Number.isSafeInteger(saved.step) || saved.step<0 ||
+          !Number.isSafeInteger(saved.total) || saved.step>=Math.max(1,saved.total)) return;
+      const href=target(saved.source);
+      if (href==='/cooking#timers') return;
+      const hub=$('#cookingHub');
+      if (hub && !saved.source.now) {
+        const item=[...hub.querySelectorAll('[data-cook-version]')].find(link=>link.getAttribute('href')===href);
+        if (!item || item.dataset.cookVersion!==saved.version) {
+          store.remove(sessionKey);
+          return;
+        }
+      }
+      return {...saved,href};
+    } catch {}
+  }
+  RB.cookSession={
+    read:readSession,
+    save(value) {store.set(sessionKey,JSON.stringify(value));},
+    finish(source) {
+      const href=target(source);
+      if (readSession()?.href===href) store.remove(sessionKey);
+      // A timer can outlive the steps it was started from.
+      for (const item of timers) if (target(item.source)===href) item.source={hub:true};
+      persist();
+    }
+  };
+  dismiss.onclick=()=>{
+    const current=session;
+    if (!current) return;
+    store.remove(sessionKey);
+    session=null;
+    render();
+    showToast('Cooking shortcut hidden.','info',5000,{label:'Undo',run:()=>{
+      RB.cookSession.save(current);
+      session=current;
+      render();
+    }});
+  };
+  function text(node,value) {
+    if (node.textContent!==value) node.textContent=value;
+  }
+  function player(first) {
+    bar.hidden=cookingControls || (!session && !first);
+    document.body.classList.toggle('has-player',!bar.hidden);
+    if (bar.hidden) return;
+    bar.classList.toggle('done',!!first?.finished);
+    bar.classList.toggle('with-dish',!!session);
+    resume.href=session?.href || target(first.source);
+    const more=timers.length>1?' +'+(timers.length-1):'';
+    const detail=session?.total && session.view==='step'?'Step '+(session.step+1)+' of '+session.total:'Overview';
+    text(title,session?.name || first.name);
+    text(subtitle,session?detail:more?'Timers'+more:'');
+    text($('#playerIntent'),session?'Resume':resume.hash==='#timers'?'Open timers':'Return to cooking');
+    timerLink.hidden=!first;
+    control.hidden=!!session;
+    dismiss.hidden=!session;
+    if (first) {
+      const value=first.finished?'Time’s up':format(clock(first));
+      text(display,value);
+      const generic=session && (first.name===session.name || first.name.startsWith('Step '+(session.step+1)+' · '));
+      text(timerName,first.paused?'Paused'+more:session?(generic || more?'Timer':first.name)+more:'');
+      text(control,first.finished?'Dismiss':'Cancel');
+      control.setAttribute('aria-label',control.textContent+' '+first.name);
+      control.onclick=()=>cancel(first);
+    }
   }
   function persist() {
     if (!timers.length) store.remove(key);
@@ -119,21 +195,12 @@
     // Keep timer cards in creation order to avoid moving controls during
     // a tap. The compact banner always shows the next alarm or a finished one.
     const first=timers.reduce((soon,item)=>!soon || (!item.paused && (soon.paused || item.end<soon.end))?item:soon,null);
-    bar.hidden = cookingControls || !first;
-    if(!bar.hidden) {
-      bar.classList.toggle('done',first.finished);
-      const more=timers.length>1?' +'+(timers.length-1):'';
-      $('span',resume).textContent=first.name+more;
-      resume.href=target(first.source);
-      display.textContent=first.finished?'Time’s up':(first.paused?'Paused ':'')+format(clock(first));
-      control.textContent=first.finished?'Dismiss':'Cancel';
-      control.setAttribute('aria-label',control.textContent+' '+first.name);
-      control.onclick=()=>cancel(first);
-    }
+    player(first);
     if (listener) listener(timers,first);
     if(Number.isFinite(delay)) task=setTimeout(render,Math.max(100,delay+8));
   }
   function restore() {
+    session=readSession();
     if (instantLink) {
       instantLink.hidden=true;
       try {
@@ -200,5 +267,7 @@
   document.addEventListener('visibilitychange',()=>{if(!returning)render();});
   window.addEventListener('pagehide',()=>{returning=true;clearTimeout(task);});
   window.addEventListener('pageshow',event=>{if(event.persisted || returning){returning=false;restore();}});
-  document.addEventListener('DOMContentLoaded',restore,{once:true});
+  // Deferred scripts run after the markup is ready. Load before cook.js can
+  // retire a completed meal so unrelated timers are kept intact.
+  restore();
 })();

@@ -1,24 +1,47 @@
 {% extends 'base.html' %}
 {% block title %}Recover your account · Arby{% endblock %}
 {% block content %}
-<section class="auth-pane recover">
-  <h1 class="ios-large-title">{{ 'Set a new password' if reset else 'Recover your account' }}</h1>
-  <form class="form-stack" method="post" {% if reset %}action="/reset-password"{% endif %}>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="auth-screen">
+  <section class="auth-pane">
+    {% include 'chef_produce.html' %}
+    <h1 class="ios-large-title">{{ 'Set a new password' if reset else 'Recover your account' }}</h1>
     {% if reset %}
-    <input type="hidden" name="token" value="{{ token }}">
-    <label>New password<input id="new-password" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="password-guidance"></label>
-    <p id="password-guidance" class="muted">At least 12 characters. Spaces and passphrases are welcome.</p>
-    <label>Confirm password<input id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
-    <button class="button primary" type="submit">Save new password</button>
-    {% elif email_ready %}
-    <p>We’ll send a link to reset your password.</p>
-    <label>Account email<input id="recovery-email" type="email" name="email" autocomplete="email" spellcheck="false" required></label>
-    <button class="button primary" type="submit">Send recovery link</button>
+      <form class="form-stack" method="post" action="/reset-password{% if passkey_user %}?passkey=1{% endif %}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if passkey_user %}
+          <p class="center muted">{{ passkey_user.email }}</p>
+          <input type="hidden" name="account" value="{{ passkey_user.id }}">
+        {% else %}
+          <input type="hidden" name="token" value="{{ token }}">
+        {% endif %}
+        <div class="credentials">
+          <label><span class="sr-only">New password</span><input id="new-password" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="password-guidance" enterkeyhint="next" placeholder="New password"></label>
+          <label><span class="sr-only">Confirm password</span><input id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="256" required enterkeyhint="go" placeholder="Confirm password"></label>
+        </div>
+        <p id="password-guidance" class="caption">Use at least 12 characters.</p>
+        <button class="button primary wide" type="submit">Save new password</button>
+      </form>
     {% else %}
-    <p>This kitchen doesn’t have recovery email yet. Try a saved passkey or ask your administrator for a one-time recovery link.</p>
+      {% if email_ready %}
+        <form class="form-stack" method="post" action="/forgot-password">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="credentials">
+            <label><span class="sr-only">Email</span><input id="recovery-email" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" enterkeyhint="go" placeholder="Email" required></label>
+          </div>
+          <button class="button primary wide" type="submit">Send recovery link</button>
+        </form>
+      {% else %}
+        <p class="muted">Use a passkey you saved with Arby or ask your administrator for a one-time link.</p>
+      {% endif %}
+      {% if local_passkey_url %}
+        <a class="button outline-btn wide" href="{{ local_passkey_url }}/forgot-password">{{ icon('fingerprint') }} Use a passkey on localhost</a>
+      {% else %}
+        <button type="button" id="recoverPasskey" class="button {{ 'outline-btn' if email_ready else 'primary' }} wide">{{ icon('fingerprint') }} Reset with a passkey</button>
+        <p id="passkeyStatus" class="status" role="status" aria-live="polite"></p>
+      {% endif %}
     {% endif %}
-  </form>
-  <a class="text-action" href="/login">{{ icon('arrow-left') }} Back to sign in</a>
-</section>
+    <a class="text-action" href="/login">{{ icon('arrow-left') }} Back to sign in</a>
+  </section>
+</div>
 {% endblock %}
+{% block scripts %}{% if not reset %}<script src="/static/passkeys.js?v={{ asset_version }}" defer></script>{% endif %}{% endblock %}

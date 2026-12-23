@@ -1,0 +1,46 @@
+/* Leave space for the accessory in both page flow and sticky toolbars. */
+:root{--player-height:max(58px,calc(2.35rem + 18px));--player-edge:var(--float-edge,18px)}
+body.has-player:not(.keyboard,.chat-focus):not(:has(#chatWorkspace:is(.editing,.voicing))){
+  --bar:calc(var(--tab-space,0px) + var(--player-height) + 16px);
+  padding-bottom:var(--bar)
+}
+html:has(.has-player:not(.keyboard,.chat-focus)){
+  scroll-padding-bottom:calc(var(--tab-space,0px) + var(--player-height) + 26px)
+}
+#kitchenTimer{
+  position:fixed;z-index:32;bottom:calc(var(--tab-space,0px) + 8px);
+  left:max(var(--player-edge),env(safe-area-inset-left));right:max(var(--player-edge),env(safe-area-inset-right));
+  margin-inline:auto;max-width:540px;height:var(--player-height);padding:4px 6px 4px 14px;
+  display:flex;align-items:center;gap:4px;border:1px solid var(--rim);border-radius:22px;
+  box-shadow:var(--float);background:var(--pane);color:var(--text);font:500 .95rem/1.25 var(--ui);
+  -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)
+}
+body:is(.keyboard,.chat-focus,:has(#chatWorkspace:is(.voicing,.editing))) #kitchenTimer{display:none}
+#kitchenTimer :is(a,button){display:flex;align-items:center;min-height:44px;min-width:44px;border-radius:14px}
+#kitchenTimer :focus-visible{outline-offset:-1px}
+#resumeCooking{flex:1 1 auto;gap:11px}
+#resumeCooking [data-lucide]{color:var(--action);height:23px;width:23px}
+#kitchenTimer.with-dish [data-lucide=timer],#kitchenTimer:not(.with-dish) [data-lucide=cooking-pot]{display:none}
+#resumeCooking>span:last-child,#playerTimers{display:grid;gap:2px;min-width:0}
+#kitchenTimer :is(strong,small,b){display:block;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#kitchenTimer strong{font-weight:630;letter-spacing:-.018em}
+#kitchenTimer small{color:var(--muted);font-size:.775rem;font-weight:500}
+#kitchenTimer small:empty{display:none}
+#kitchenTimer #playerTimers{flex-direction:column;justify-content:center;flex:0 0 auto;max-width:35%;padding:0 5px}
+#remainingTime{font-size:1rem;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#kitchenTimer.done #remainingTime{color:var(--tomato-ink)}
+#timerStop,#hidePlayer{justify-content:center;color:var(--muted);font-size:.87rem;font-weight:560;padding:0 5px}
+@media(hover:hover){
+  #kitchenTimer :is(button,a):hover{background:var(--wash);color:var(--text)}
+}
+@media(max-width:360px){
+  #kitchenTimer{padding-inline:10px 4px;gap:2px}
+  #resumeCooking{gap:6px}
+  #resumeCooking [data-lucide]{width:19px;height:19px}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  #kitchenTimer{background:var(--raised);border-color:var(--border);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media print{
+  #kitchenTimer{display:none}
+}

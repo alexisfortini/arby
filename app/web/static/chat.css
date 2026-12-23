@@ -1,42 +1,37 @@
-/* Keep the composer in place while typing. Expand it only on request. */
-/* The color settles into the static gradient while the interface stays still. */
+/* Keep the only animated color behind the lower edge of an empty Home. */
 .ask-page{
   --ask-field:var(--wash);--ask-action:var(--action);--ask-art:var(--illustration);--ask-rule:var(--border);
-  --sky:linear-gradient(0deg,#ffe2cc,#fff9f2 60%,var(--bg) 87%);
-  --glow:#ff864a;--gold:#ffb05f;--peach:#ffc085;
   isolation:isolate
 }
-[data-theme=dark] .ask-page{
-  --sky:linear-gradient(0deg,#54190d,#1b1211 56%,var(--bg) 87%);
-  --glow:#c8441a;--gold:#82330d;--peach:#752812
-}
 .ember-wash{
-  position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1;background:var(--sky);
-  transition:opacity .5s ease,visibility 0s
+  position:fixed;inset:auto 0 0;height:min(30svh,310px);pointer-events:none;overflow:hidden;z-index:-1;
+  transition:opacity .45s ease,visibility 0s
 }
-.ember-wash::before,.ember-wash::after{content:'';position:absolute;inset:0 -14% -8%;transform-origin:center bottom}
-.ember-wash::before{
-  background:radial-gradient(ellipse 90% 36% at 9% 88%,var(--gold) 10%,transparent 99%),
-             radial-gradient(ellipse 60% 40% at 66% 82%,var(--peach),transparent)
+.ember-wash::before,.ember-wash::after{
+  content:'';position:absolute;inset:0 -18% -20%;transform-origin:center bottom;
+  background:radial-gradient(ellipse 46% 85% at 27% 92%,var(--brand-red),transparent 100%);opacity:.28
 }
-.ember-wash::after{background:radial-gradient(ellipse 70% 36% at 89% 78%,var(--glow) 7%,transparent 98%)}
-[data-theme=dark] .ember-wash::after{background:radial-gradient(ellipse 70% 36% at 90% 87%,var(--glow) 4%,transparent)}
+.ember-wash::after{
+  background:radial-gradient(ellipse 52% 95% at 84% 96%,var(--brand-orange),transparent 100%);opacity:.42
+}
+[data-theme=dark] .ember-wash::before{opacity:.23}
+[data-theme=dark] .ember-wash::after{opacity:.26}
 @keyframes ember-drift{
-  from{transform:translate3d(-12%,-4%,0) scale(1.09)}
+  from{transform:translate3d(-33%,6%,0) scale(.95);opacity:0}
+  32%{opacity:.42}
   to{transform:none}
 }
 @keyframes ember-fill{
-  from{transform:translate3d(9%,3%,0) scale(1.06)}
+  from{transform:translate3d(29%,12%,0);opacity:0}
+  42%{opacity:.32}
   to{transform:none}
 }
 @media(prefers-reduced-motion:no-preference){
-  :root:not([data-still]) .ember-wash::before{animation:ember-fill 3.6s cubic-bezier(.2,.65,.25,1)}
-  :root:not([data-still]) .ember-wash::after{animation:ember-drift 4.2s cubic-bezier(.2,.65,.25,1)}
+  :root:not([data-still]) .ask-page:not(.agent-return) .ember-wash::before{animation:ember-fill 3.2s cubic-bezier(.25,.5,.26,1)}
+  :root:not([data-still]) .ask-page:not(.agent-return) .ember-wash::after{animation:ember-drift 3.5s cubic-bezier(.25,.5,.26,1)}
 }
-.chatting:not(.first-turn-pending) .ember-wash{opacity:0;visibility:hidden;transition-delay:0s,.5s}
-:root[data-still] .ember-wash{
-  transition:none
-}
+.chatting:not(.first-turn-pending) .ember-wash{opacity:0;visibility:hidden;transition-delay:0s,.45s}
+:root[data-still] .ember-wash{transition:none}
 .ask-page .arby-content{padding-block:0;--size:720px}
 .chat-flow{width:100%;margin-inline:auto}
 .ask-page:not(.chatting) :is(.arby-content,#chatWorkspace,.chat-flow){
@@ -136,7 +131,7 @@
 .model-transfer-head{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .model-transfer-head p{min-width:0;overflow-wrap:anywhere}
 .model-transfer .actions{justify-content:flex-end;gap:8px}
-.composer-row :is(.voice-launch,.primary){color:var(--action-ink);background:var(--ask-action);box-shadow:inset 0 1px 1px #ffc69a77,0 5px 12px #ff73232f}
+.composer-row :is(.voice-launch,.primary){color:var(--action-ink);background:var(--ask-action);box-shadow:inset 0 1px 1px #fff4,0 5px 12px #0001}
 .composer-row .round svg{width:23px;height:23px}
 .composer-row :is(.voice-launch,.primary) svg{stroke-width:2.2}
 .composer-row .mic[aria-pressed=false],
@@ -225,8 +220,23 @@
 .chatting textarea#chatInput{min-height:30px;height:30px;max-height:min(31vh,280px);margin-bottom:5px;font-size:1.03rem}
 .chat-messages{display:grid;gap:28px;padding:28px 0 18px}
 .chat-message{max-width:100%;min-width:0;overflow-wrap:anywhere;scroll-margin-top:78px}
-.chat-message[data-role=user]{justify-self:end;max-width:min(86%,580px);background:var(--tint);color:var(--text);border-radius:23px 23px 5px 23px;padding:12px 18px}
-.chat-message[data-role=assistant]{padding-inline:3px}
+.chat-message[data-role=user]{justify-self:end;max-width:min(86%,580px);background:var(--tint);color:var(--text);border-radius:23px 23px 8px 23px;padding:12px 18px}
+.chat-message[data-role=assistant]{padding-inline:3px;line-height:1.56}
+.chat-response-actions .soft{background:transparent;box-shadow:inset 0 0 0 1px var(--border);font-size:.9rem;padding:9px 15px}
+@media(prefers-reduced-motion:no-preference){
+  .chat-message.arrived{animation:reply-in .24s ease-out}
+  @keyframes reply-in{from{opacity:.3;transform:translateY(5px)}}
+}
+.pending-reply{display:flex;gap:5px;align-items:center;min-height:28px;padding-inline:3px}
+.pending-reply i{width:6px;height:6px;background:var(--muted);border-radius:50%}
+.pending-reply.receiving{display:block;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.56}
+.pending-reply.receiving::after{content:'';display:inline-block;width:7px;height:7px;background:var(--action);border-radius:50%;margin:0 0 2px 6px}
+@media(prefers-reduced-motion:no-preference){
+  .pending-reply i{animation:thinking 1.1s ease-in-out infinite alternate}
+  .pending-reply i:nth-child(2){animation-delay:.18s}
+  .pending-reply i:nth-child(3){animation-delay:.36s}
+}
+@keyframes thinking{from{opacity:.28}to{opacity:1;transform:translateY(-2px)}}
 .chat-response-tools{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
 .chat-response-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
 .chat-response-actions .button{min-height:44px;max-width:100%;text-align:start;overflow-wrap:anywhere}
@@ -246,16 +256,15 @@
 .message-table :is(th,td){padding:7px;border:var(--hair)}
 .saved-options{margin-top:13px}
 .saved-options-list{
-  list-style:none;padding:0;margin:0;border-radius:18px;
-  border:var(--hair);background:var(--paper)
+  list-style:none;padding:0;margin:0;border-block:var(--hair)
 }
-.saved-option{display:flex;align-items:center;gap:8px;min-width:0;padding:3px 12px 3px 4px}
+.saved-option{display:flex;align-items:center;gap:8px;min-width:0;padding:3px 0}
 .saved-option+.saved-option{border-top:var(--hair)}
 .saved-option-open{
   display:flex;min-width:0;flex:1;align-items:center;gap:12px;
-  min-height:60px;padding:10px 12px;border-radius:14px
+  min-height:66px;padding:10px 6px;border-radius:14px
 }
-.saved-option-photo{width:48px;height:48px;flex:none;object-fit:cover;border-radius:10px}
+.saved-option-photo{width:56px;height:56px;flex:none;object-fit:cover;border-radius:10px}
 .saved-option-body{min-width:0}
 .saved-option-body h3{font:640 1rem/1.26 var(--ui);letter-spacing:-.02em;margin:0}
 .saved-option-meta{margin:4px 0 0;color:var(--muted);font-size:.81rem;line-height:1.34}
@@ -273,7 +282,7 @@
   .saved-option-open{padding-inline:8px;gap:8px}
   .saved-option-photo{width:34px;height:34px}
 }
-.proposal{margin-top:16px;padding:17px;border:var(--hair);background:var(--paper);border-radius:var(--r)}
+.proposal{margin-top:16px;padding:16px 0;border-block:var(--hair)}
 .proposal-line{display:flex;align-items:center;gap:12px;min-width:0}
 .proposal-line>div{min-width:0;flex:1}
 .proposal-row+.proposal-row{margin-top:14px;padding-top:14px;border-top:var(--hair)}
@@ -350,7 +359,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 @media(max-width:690px){
   .chat-messages{gap:20px;padding:22px 0}
   .chat-message[data-role=user]{padding:11px 15px}
-  .proposal{padding:14px}
+  .proposal{padding:14px 0}
   .proposal-row h3{font-size:1.18rem}
   .proposal-row .thumb{width:60px;height:62px}
   .proposal-line{gap:9px}
@@ -393,7 +402,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 /* Only the visible part of the sky remains behind the composer while typing.
    The visual viewport can move independently when Safari pans to the input. */
 .ask-page.keyboard:not(.chatting){min-height:calc(var(--viewport,100dvh) + var(--pan-top,0px))}
-.ask-page.keyboard .ember-wash{inset:var(--pan-top,0px) 0 var(--keyboard-inset,0px)}
+.ask-page.keyboard .ember-wash{bottom:var(--keyboard-inset,0px);height:min(30svh,calc(var(--viewport,100dvh)*.3))}
 .ask-page.keyboard:not(.chatting) .chat-flow{justify-content:flex-end;padding-block:8px}
 .ask-page.keyboard:not(.chatting) #chatInput{max-height:calc(var(--viewport,100dvh) * .3)}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing #chatInput{max-height:none}
@@ -442,7 +451,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 #voiceEngine{margin-top:12px;font:400 .8rem/1.35 var(--ui);text-wrap:balance}
 .voice-bar{display:flex;align-items:center;gap:16px;justify-content:center}
 .voice-bar .round{width:52px;height:52px}
-#voiceEnd{background:#b8322c;color:white}
+#voiceEnd{background:var(--brand-red);color:var(--action-ink)}
 #voiceToggle{min-height:52px;font:600 1rem var(--ui);min-width:min(42%,172px);background:var(--ask-field)}
 #voiceToggle svg{width:18px;height:18px}
 #voiceSound[aria-pressed=true]{color:var(--tomato-ink);background:var(--apricot)}

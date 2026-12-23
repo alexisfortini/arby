@@ -21,7 +21,7 @@ from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
 from app.core.recipe_choices import is_pdf_recipe, is_saved_recipe
 
-VERSION = '2.8.1'
+VERSION = '2.9.0'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 
@@ -1080,12 +1080,14 @@ def grocery_plan_page():
 @app.get('/cooking')
 @login_required
 def cooking():
+    from app.web.kitchen import digest
     agent = get_agent()
     today = kitchen_today()
     meals = agent.calendar_manager.get_upcoming_meals(today, days_ahead=None)
     active = [meal for meal in meals if not meal['completed'] and not meal['meal'].get('history_only')]
     checked = set(get_progress('checked_cooking_steps'))
     for meal in active:
+        meal['version'] = digest(meal['meal'])
         meal['steps_done'] = sum(meal_item_key(meal, i, 'instructions') in checked
                                  for i in range(len(meal['instructions'] or [])))
     return render_template('cooking.html', planned=active, today=today, tomorrow=today + timedelta(days=1))

@@ -4,8 +4,8 @@
 {% block content %}
 <div class="narrow-page" id="shoppingPage" data-today="{{ today_iso }}">
   {% call page('Shopping') %}
-    <button type="button" class="button primary" id="shopOnline">{{ icon('store') }} Shop</button>
-    <button type="button" class="round outline-btn" aria-label="Shopping options" data-open="listOptions">{{ icon('ellipsis') }}</button>
+    <button type="button" class="button soft" id="shopOnline" hidden>{{ icon('store') }} Shop</button>
+    <button type="button" class="round quiet" aria-label="Shopping options" data-open="listOptions">{{ icon('ellipsis') }}</button>
   {% endcall %}
   <form class="quick-line" id="addGrocery">
     <textarea name="items" id="shoppingInput" aria-label="Shopping list items" rows="1" required autocomplete="off" enterkeyhint="done" maxlength="40000"></textarea>
@@ -14,8 +14,8 @@
   </form>
   <div class="actions quick-extras">
     <button type="button" id="shopPeriod" data-open="listOptions" class="text-action">{{ icon('calendar-days') }} <span>Next 2 weeks</span> {{ icon('chevron-down') }}</button>
+    <a href="/chat" class="text-action" id="askShopping" data-ask="What groceries should I buy?">{{ icon('sparkles') }} Ask Arby</a>
     <button type="button" id="shareList" class="round quiet" aria-label="Share list" title="Share list">{{ icon('share') }}</button>
-    <a href="/pantry" class="text-action">{{ icon('carrot') }} Pantry</a>
   </div>
   <div id="shopContent">
     <div id="shoppingSummary" class="stack tight">
@@ -36,7 +36,6 @@
     <p class="empty-line" id="noSearch" hidden>No matches in this list.</p>
   </div>
   <div class="empty-line blank-pantry" id="emptyShop" hidden>
-    <span class="food-symbol">{{ icon('shopping-basket') }}</span>
     {% if kitchen_role=='viewer' %}<h2>This list is empty</h2>{% else %}
     <h2>Your list is empty</h2>
     {% endif %}
@@ -51,6 +50,7 @@
   </select></label>
   <p class="caption">Excludes leftovers and completed meals.</p>
   <div class="ios-grouped-list">
+    {{ setting('/pantry','Pantry','carrot') }}
     {% if kitchen_role!='viewer' %}<button type="button" class="menu-item" id="pasteReceipt">{{ icon('scan-line') }} Scan or paste a receipt</button>{% endif %}
     <button type="button" class="menu-item" id="copyList">{{ icon('copy') }} Copy list</button>
     <button type="button" class="menu-item" id="checkAll">{{ icon('check-check') }} Check all</button>
