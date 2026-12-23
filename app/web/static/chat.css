@@ -248,11 +248,15 @@ html:has(.ask-page){overscroll-behavior-y:none}
   .pending-reply i:nth-child(3){animation-delay:.36s}
 }
 @keyframes thinking{from{opacity:.28}to{opacity:1;transform:translateY(-2px)}}
-.chat-response-tools{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
+.chat-response-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 8px;margin-top:8px}
 .chat-response-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
 .chat-response-actions .button{min-height:44px;max-width:100%;text-align:start;overflow-wrap:anywhere}
-.chat-response-tools .message-copy{display:grid;place-items:center;flex:none;width:44px;height:44px;color:var(--muted);border-radius:50%}
-.chat-response-tools:has(.chat-response-actions) .message-copy{margin-inline-start:auto}
+.message-controls{display:flex;flex:none}
+.chat-response-actions+.message-controls{margin-inline-start:auto}
+.message-controls button{display:grid;place-items:center;width:44px;height:44px;color:var(--muted);border-radius:50%}
+.message-controls svg{width:18px;height:18px}
+.message-controls .message-rating[aria-pressed=true]{color:var(--tomato-ink);background:var(--tint)}
+.message-rating[aria-pressed=true] svg{fill:currentColor}
 .chat-message[data-role=user] .message-body{white-space:pre-wrap}
 .pasted-message>summary{font-size:.96rem;gap:12px;min-height:28px}
 .pasted-message[open]>summary{margin-bottom:10px}
@@ -362,7 +366,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 .assistant-sources fieldset .check+.check{border-top:var(--hair)}
 .assistant-sources fieldset .check:first-of-type{border-top:var(--hair)}
 @media(hover:hover){
-  .message-copy:hover{background:var(--wash);color:var(--text);border-color:var(--dim)}
+  .message-controls button:hover{background:var(--wash);color:var(--text)}
 }
 @media(max-width:900px), (pointer:coarse) and (max-height:520px){
   .chatting.keyboard .composer-dock{bottom:var(--keyboard-inset,0px)}

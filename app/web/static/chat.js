@@ -104,7 +104,8 @@
   // the effort selected in the composer or stored in the conversation draft.
   const modelEffort = (live=false) => {
     if (destination()?.dataset.effort !== '1') return null;
-    return live && model.value === 'gemini-helium' ? 'low' : effort.value;
+    const helium = ['gemini-helium','arby-included','arby-included:google:gemini-helium'].includes(model.value);
+    return live && helium ? 'low' : effort.value;
   };
   const recipient = () => destination()?.dataset.recipient || '';
   const defaultSources = mode => Object.fromEntries(checks.map(c => [c.dataset.context, c.dataset[mode] === '1']));
@@ -414,6 +415,40 @@
     } catch { return null; }
   }
   const replyButtonPath = /^\/(?:library(?:\/(?:add|import-review|(?:view|cook)\/[\w-]{1,100}))?|calendar|plan\/grocery|pantry|cooking|settings)$/;
+  const pendingRatings = new Map();
+  function showRating(group, message) {
+    const pending = pendingRatings.has(message.id);
+    const choice = pending ? pendingRatings.get(message.id) : message.rating;
+    for (const control of group.querySelectorAll('[data-rating]')) {
+      control.setAttribute('aria-pressed', String(choice === control.dataset.rating));
+      control.setAttribute('aria-disabled', String(pending));
+    }
+  }
+  async function rateReply(message, vote) {
+    if (pendingRatings.has(message.id)) return;
+    const thread = conversation.id;
+    const rating = message.rating === vote ? null : vote;
+    // A new turn can redraw the entire transcript during this save.
+    const refresh = () => {
+      if (conversation?.id !== thread) return;
+      const reply = conversation.messages.find(row => row.id === message.id);
+      const group = messages.querySelector(`[data-reply="${CSS.escape(message.id)}"]`);
+      if (reply && group) showRating(group, reply);
+    };
+    pendingRatings.set(message.id, rating);
+    refresh();
+    try {
+      const url = `/api/conversations/${encodeURIComponent(thread)}/messages/${encodeURIComponent(message.id)}/rating`;
+      const result = await request(url, {rating}, {keepalive:true});
+      const reply = conversation?.id === thread && conversation.messages.find(row => row.id === message.id);
+      if (reply) reply.rating = result.rating;
+    } catch (error) {
+      if (conversation?.id === thread) showToast(error.message, 'error');
+    } finally {
+      pendingRatings.delete(message.id);
+      refresh();
+    }
+  }
   function responseTools(message, hasRecipes) {
     const tools = el('div', 'chat-response-tools');
     const actions = el('div', 'chat-response-actions');
@@ -450,7 +485,23 @@
     copyButton.innerHTML = icon('copy');
     copyButton.setAttribute('aria-label', 'Copy response');
     copyButton.title = 'Copy response';
-    tools.append(copyButton);
+    const controls = el('div', 'message-controls');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'Response controls');
+    controls.append(copyButton);
+    if (message.id) {
+      controls.dataset.reply = message.id;
+      for (const [vote, label, symbol] of [['up','Helpful',icon('thumbs-up')], ['down','Not helpful',icon('thumbs-down')]]) {
+        const rate = button('', () => rateReply(message, vote), 'message-rating');
+        rate.dataset.rating = vote;
+        rate.setAttribute('aria-label', label);
+        rate.title = label;
+        rate.innerHTML = symbol;
+        controls.append(rate);
+      }
+      showRating(controls, message);
+    }
+    tools.append(controls);
     return tools;
   }
   const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
@@ -1221,7 +1272,8 @@
     }
     forgetTurn(turn);
     restoreEngine();
-    status();
+    status(Number.isFinite(result.credits_left)
+      ? result.credits_left + ' beta credits left this month. Built-in is free.' : '');
     render('',position);
     if (position==='reply') messages.lastElementChild?.classList.add('arrived');
     return conversation.messages.at(-1);

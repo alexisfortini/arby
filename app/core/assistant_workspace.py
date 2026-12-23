@@ -15,8 +15,11 @@ from contextlib import nullcontext
 from app.core.reply_preview import publish
 from app.core.chat_titles import TITLE_INSTRUCTIONS, clean_title, local_title, needs_title, upgrade_legacy_title
 from app.core.storage import read_json, write_json, file_lock
+from app.core import document_store
+from app.core.allowance import LABELS as PROVIDER_NAMES
 from app.core.document_store import WriteConflict
 from app.core.cookbook_manager import Recipe
+from app.core.model_catalog import HELIUM_ID
 from app.core.model_manager import CHAT_EFFORTS, MAX_INPUT_BYTES
 from app.core.plan_commands import copy_for_plan
 from app.core.quick_suggestions import clean_ideas, remember_topics, should_request_ideas
@@ -67,6 +70,25 @@ class TitledWireReplyWithIdeas(TitledWireReply, WireReplyWithIdeas):
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
+
+
+_FEEDBACK_FILE = 'beta_reply_counts.json'
+
+
+def beta_feedback_summary(accounts):
+    """Read counters only. The owner dashboard never needs to open anyone's conversations."""
+    totals = {}
+    for account in accounts:
+        if not account.get('invited'):
+            continue
+        path = f"users/{account['user'].id}/{_FEEDBACK_FILE}"
+        rows = json.loads(document_store.read(path, lambda: None) or '[]')
+        for row in rows:
+            key = (row['provider'], row['model'])
+            counts = totals.setdefault(key, dict(provider=PROVIDER_NAMES[key[0]], model=key[1], up=0, down=0))
+            counts['up'] += row['up']
+            counts['down'] += row['down']
+    return sorted(totals.values(), key=lambda row: (row['provider'], row['model']))
 
 
 def personalize(reply, tone):
@@ -128,6 +150,52 @@ class AssistantWorkspace:
         if not item:
             raise ValueError('This conversation no longer exists. Start a new chat.')
         return item
+
+    def _save_feedback(self, rows):
+        # Sponsored AI is only available in a tester's personal kitchen. Rebuild
+        # this small index on vote changes and deletions in the same transaction.
+        if self.agent.user_state_dir != self.agent.personal_state_dir:
+            return
+        counts = {}
+        for row in rows:
+            for msg in row['messages']:
+                source = msg.get('answered_by', {})
+                rating = msg.get('rating')
+                if not source.get('sponsored') or rating not in ('up', 'down'):
+                    continue
+                provider, model = source['provider'], source['model']
+                if provider in PROVIDER_NAMES and model:
+                    entry = counts.setdefault((provider, model), dict(provider=provider, model=model, up=0, down=0))
+                    entry[rating] += 1
+        write_json(os.path.join(self.agent.personal_state_dir, _FEEDBACK_FILE), list(counts.values()))
+
+    def rate_reply(self, conversation_id, message_id, rating):
+        if rating not in ('up', 'down', None):
+            raise ValueError('Choose a thumbs up or thumbs down.')
+        with file_lock(self.path):
+            rows = self.conversations()
+            reply = next((msg for row in rows if row['id'] == conversation_id
+                          for msg in row['messages'] if msg.get('id') == message_id
+                          and msg['role'] == 'assistant'), None)
+            if not reply:
+                raise ValueError('This reply is no longer available.')
+            if reply.get('rating') != rating:
+                if rating is None:
+                    reply.pop('rating', None)
+                else:
+                    reply['rating'] = rating
+                # Ratings never reorder chats or extend auto-resume.
+                write_json(self.path, rows)
+                if reply.get('answered_by', {}).get('sponsored'):
+                    self._save_feedback(rows)
+            return reply.get('rating')
+
+    def delete_conversation(self, item):
+        with file_lock(self.path):
+            rows = [c for c in self.conversations() if c['id'] != item['id']]
+            write_json(self.path, rows)
+            if any(msg.get('rating') and msg.get('answered_by', {}).get('sponsored') for msg in item['messages']):
+                self._save_feedback(rows)
 
     @staticmethod
     def _blank():
@@ -435,12 +503,15 @@ class AssistantWorkspace:
         if effort is not None and effort not in CHAT_EFFORTS:
             raise ValueError('Choose Low, Medium or High effort.')
         live = selection.get('live') is True
-        default_effort = 'low' if live and model_id == 'gemini-helium' else 'medium'
+        actual_model = destination.get('actual_model', model_id)
+        default_effort = 'low' if live and actual_model == HELIUM_ID else 'medium'
         effort = (effort or default_effort) if manager.supports_effort(destination) else None
         settings = {'effort': effort} if effort else {}
         # Keep the composer's effort on the reply for reloads and other devices.
         # Only the effective effort goes to the provider.
-        reply_settings = settings.copy()
+        # A local recipe lookup or preference proposal can bypass the selected
+        # model. Only a successful provider request below changes this source.
+        reply_settings = {**settings, 'answered_by': {'provider': 'builtin', 'model': 'builtin'}}
         if live and effort:
             typed_effort = selection.get('typedEffort')
             if typed_effort is not None and typed_effort not in CHAT_EFFORTS:
@@ -580,6 +651,10 @@ Never invent IDs or claim uncited nutrition accuracy. User changes to scheduled 
                 result = manager.generate(
                     model_id=model_id, system_instruction=instructions, user_prompt=prompt(),
                     schema=schema, **settings)
+                reply_settings['answered_by'] = {
+                    'provider': destination.get('provider'), 'model': actual_model,
+                    'sponsored': bool(destination.get('included') and manager.allowance.invitation),
+                }
             except ValueError as error:
                 if type(error) is ValueError:
                     raise ValueError(f'{destination.get("name", "The selected model")}: {error}') from None

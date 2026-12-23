@@ -277,7 +277,7 @@ def register_workspace(app, get_agent):
         with file_lock(service.path):
             item = service.get(conversation_id)
             if request.method == 'DELETE':
-                write_json(service.path, [c for c in service.conversations() if c['id'] != conversation_id])
+                service.delete_conversation(item)
                 forget_topics(service.agent, conversation_id)
                 return jsonify(status='ok')
             if request.method == 'PATCH':
@@ -310,10 +310,21 @@ def register_workspace(app, get_agent):
         return Response(stream, mimetype='application/x-ndjson',
                         headers={'Cache-Control':'no-store', 'X-Accel-Buffering':'no'})
 
+    def usage_for_reply(reply):
+        # Only attach the fresh warning to the response, never to chat history.
+        messages = reply.get('messages', [])
+        if messages and messages[-1].get('answered_by', {}).get('sponsored'):
+            meter = get_agent().model_manager.allowance.status()
+            if meter.get('warning') is True:
+                reply['credits_left'] = meter['left']
+
     @bp.get('/api/conversations/turns/<request_id>')
     @login_required
     def chat_turn_status(request_id):
-        return jsonify(AssistantWorkspace(get_agent()).turn_status(request_id))
+        result = AssistantWorkspace(get_agent()).turn_status(request_id)
+        if result.get('status') == 'done':
+            usage_for_reply(result['conversation'])
+        return jsonify(result)
 
     @bp.route('/api/conversations/<conversation_id>/messages', methods=['POST'])
     @login_required
@@ -324,12 +335,22 @@ def register_workspace(app, get_agent):
                 conversation_id, data.get('message'), data.get('model_id'),
                 data.get('context'), data.get('proposal_edit'), data.get('request_id'),
                 preview=data.get('preview') is True)
+            usage_for_reply(reply)
             return jsonify(reply), 202 if reply.get('status') == 'pending' else 200
         except ValueError:
             raise
         except Exception:
             app.logger.warning('Chat provider request failed')
             return jsonify(status='error', message='Your AI provider could not complete this request. Your draft is still here. Check Settings → Connections or try again.'), 502
+
+    @bp.post('/api/conversations/<conversation_id>/messages/<message_id>/rating')
+    @login_required
+    def rate_reply(conversation_id, message_id):
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) != {'rating'}:
+            raise ValueError('Choose a rating for this reply.')
+        rating = AssistantWorkspace(get_agent()).rate_reply(conversation_id, message_id, data['rating'])
+        return jsonify(rating=rating)
 
     @bp.route('/api/conversations/<conversation_id>/proposals/<proposal_id>', methods=['POST'])
     @login_required

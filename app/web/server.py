@@ -21,7 +21,7 @@ from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
 from app.core.recipe_choices import is_pdf_recipe
 
-VERSION = '2.9.5'
+VERSION = '2.9.6'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 
@@ -193,7 +193,14 @@ def admin_dashboard():
     from app.web.readiness import check_setup
     from app.core.allowance import beta_dashboard
     sponsor = beta_dashboard(session.get('admin_owner'), user_stats) if is_owner() else None
-    return render_template('admin.html', user_stats=user_stats,checks=check_setup(base_dir), sponsor=sponsor)
+    from app.core.assistant_workspace import beta_feedback_summary
+    from app.core.sponsored_rates import RATES
+    feedback = beta_feedback_summary(user_stats) if sponsor else []
+    for row in feedback:
+        if row['model'] in RATES:
+            row['model'] = RATES[row['model']].label
+    return render_template('admin.html', user_stats=user_stats, checks=check_setup(base_dir), sponsor=sponsor,
+                           feedback=feedback)
 
 
 @app.post('/admin/user/<user_id>/included-ai')
@@ -207,8 +214,8 @@ def admin_included_ai(user_id):
         abort(404)
     action = request.form.get('action')
     if action == 'grant' and request.form.get('permission') != 'yes':
-        raise ValueError('Confirm that this tester can use your Google allowance.')
-    grant_beta_ai(current_user.id, user_id, action)
+        raise ValueError('Confirm that this tester can use your beta AI budget.')
+    grant_beta_ai(current_user.id, user_id, action, request.form.get('offer'))
     flash('Invite ready. Ask the tester to open Settings → Arby Pro.' if action == 'grant'
           else 'Beta AI access removed.', 'success')
     return redirect('/admin#beta-ai')
@@ -1896,6 +1903,12 @@ def estimate_cost_endpoint():
         return jsonify(status='ok', estimate='This draft uses no paid AI requests.', cost=0)
     if model.get('included'):
         current = agent.model_manager.allowance.status()
+        if current['sponsored']:
+            from app.core.sponsored_rates import RATES, CREDIT
+            rate = RATES[model['actual_model']]
+            estimated = (input_tokens * rate.input + output_tokens * rate.output) / CREDIT
+            return jsonify(status='ok', cost=0, estimate=f"About {estimated:.2f} beta credits. "
+                           f"{current['left']:g} left this month. Actual usage can vary.")
         return jsonify(status='ok', estimate=f"1–3 shared AI credits depending on the text length. {current['left']} left this month. No extra fees.", cost=0)
     if not (model['cost_in'] or model['cost_out']):
         return jsonify(status='ok', estimate='Enter model rates under Settings to estimate cost.', cost=None)

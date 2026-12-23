@@ -22,7 +22,7 @@ from app.core.credentials import seal, unlock
 from app.core.reply_preview import current_preview
 from app.core.schemas import WeeklyPlan
 from app.core import document_store, model_catalog
-from app.core.allowance import Allowance, BETA_LABEL, INCLUDED_ID, PersonalLimits
+from app.core.allowance import Allowance, INCLUDED_ID, PersonalLimits, is_included
 from app.core.storage import file_lock, read_json, write_json
 
 MAX_INPUT_BYTES = 96_000
@@ -94,9 +94,32 @@ def catalog():
     ]
 
 
-class GeminiProvider:
+def _token_counts(*values):
+    return all(type(value) is int and value >= 0 for value in values)
+
+
+def _optional_count(value):
+    return 0 if value is None else value
+
+
+class _MeteredProvider:
+    """Only sponsored clients have a callback. Missing usage leaves the hold intact."""
+
+    usage_callback = None
     output_limit = MAX_OUTPUT_TOKENS
 
+    def _limit(self, maximum=MAX_OUTPUT_TOKENS):
+        if self.usage_callback is None:
+            return min(self.output_limit, maximum)
+        return min(self.output_limit, maximum, MAX_PLAIN_TOKENS)
+
+    def _record(self, inputs, outputs, cached, total):
+        if (_token_counts(inputs, outputs, cached, total) and inputs > 0 and outputs > 0
+                and cached <= inputs and inputs + outputs == total):
+            self.usage_callback(input_tokens=inputs, output_tokens=outputs, cached_tokens=cached)
+
+
+class GeminiProvider(_MeteredProvider):
     def __init__(self, api_key):
         self.key = api_key
 
@@ -110,33 +133,52 @@ class GeminiProvider:
             'httpx_client': httpx.Client(follow_redirects=False, timeout=90, trust_env=False),
         })
 
-    @staticmethod
-    def _thinking(model_id, effort=None):
+    def _thinking(self, model_id, effort=None):
+        # Each SDK continuation would be another request against one reservation.
+        options, body = {}, {}
+        if self.usage_callback is not None:
+            options['automatic_continuation'] = False
+            # Prevent Gemini 4 paid cache writes while allowing discounted reads.
+            body['cacheControl'] = {'mode': 'OFF'}
         if model_id in EFFORT_MODELS['google']:
             # Its high default can spend an interactive request's entire
             # token cap on thinking before the first visible reply.
             # The pinned SDK serializes the nested option as thinking_level.
             # Use Google's documented REST field name on the wire.
-            return {'http_options': {'extra_body': {
-                'generationConfig': {'thinkingConfig': {'thinkingLevel': (effort or 'low').upper()}}
-            }}}
-        return {}
+            body['generationConfig'] = {'thinkingConfig': {'thinkingLevel': (effort or 'low').upper()}}
+        if body:
+            options['http_options'] = {'extra_body': body}
+        return options
 
-    @staticmethod
-    def _check_finish(result):
+    def _usage(self, result):
+        if self.usage_callback is None:
+            return
+        usage = getattr(result, 'usage_metadata', None)
+        if not usage or usage.tool_use_prompt_token_count:
+            return
+        visible = _optional_count(usage.candidates_token_count)
+        thoughts = _optional_count(usage.thoughts_token_count)
+        if _token_counts(visible, thoughts):
+            self._record(usage.prompt_token_count, visible + thoughts,
+                         _optional_count(usage.cached_content_token_count), usage.total_token_count)
+
+    def _check_finish(self, result, *, streaming=False):
         for candidate in result.candidates or []:
             reason = candidate.finish_reason
             if reason == 'MAX_TOKENS':
+                self._usage(result)
                 raise ProviderOutputError('length')
             if reason in ('SAFETY', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'RECITATION'):
                 raise ProviderOutputError('blocked')
         if getattr(result.prompt_feedback, 'block_reason', None) not in (None, 'BLOCKED_REASON_UNSPECIFIED'):
             raise ProviderOutputError('blocked')
+        if not streaming and result.candidates and result.candidates[0].finish_reason == 'STOP':
+            self._usage(result)
 
     def ping(self, model_id):
         thinking = self._thinking(model_id)
         result = self.client.models.generate_content(model=model_id, contents='Reply OK.',
-            config={'max_output_tokens': 256 if thinking else 16, **thinking})
+            config={'max_output_tokens': self._limit(256 if model_id in EFFORT_MODELS['google'] else 16), **thinking})
         self._check_finish(result)
         _require_reply_text(result.text)
 
@@ -164,14 +206,14 @@ class GeminiProvider:
         simplify_arrays(wire_schema)
         config = {
             'system_instruction': instructions, 'response_mime_type': 'application/json',
-            'response_json_schema': wire_schema, 'max_output_tokens': self.output_limit,
+            'response_json_schema': wire_schema, 'max_output_tokens': self._limit(),
             **self._thinking(model_id, effort)}
         preview = current_preview.get()
         if preview is not None:
             chunks = []
             finished = False
             for chunk in self.client.models.generate_content_stream(model=model_id, contents=parts, config=config):
-                self._check_finish(chunk)
+                self._check_finish(chunk, streaming=True)
                 if not chunk.candidates:
                     continue
                 candidate = chunk.candidates[0]
@@ -185,6 +227,8 @@ class GeminiProvider:
                         preview(part.text)
             if not finished or not chunks:
                 raise ProviderOutputError()
+            # Stream metadata is cumulative. Only the terminal chunk counts.
+            self._usage(chunk)
             return schema.model_validate_json(''.join(chunks)).model_dump()
         result = self.client.models.generate_content(model=model_id, contents=parts, config=config)
         self._check_finish(result)
@@ -206,7 +250,7 @@ class GeminiProvider:
 
     def simple_generate(self, model_id, system_instruction, user_prompt):
         result = self.client.models.generate_content(model=model_id, contents=user_prompt,
-            config={'system_instruction': system_instruction, 'max_output_tokens': MAX_PLAIN_TOKENS,
+            config={'system_instruction': system_instruction, 'max_output_tokens': self._limit(MAX_PLAIN_TOKENS),
                     **self._thinking(model_id)})
         self._check_finish(result)
         _require_reply_text(result.text)
@@ -217,7 +261,7 @@ class GeminiProvider:
             return self.client.files.upload(file=source, config={'mime_type': mime_type})
 
 
-class OpenAIProvider:
+class OpenAIProvider(_MeteredProvider):
     def __init__(self, api_key, base_url=None, *, custom=False):
         self.key = api_key
         self.base_url = base_url
@@ -232,12 +276,46 @@ class OpenAIProvider:
                       http_client=httpx.Client(follow_redirects=False, timeout=90, trust_env=False))
 
     def _chat_options(self, model_id, tokens, effort=None):
+        if self.usage_callback is not None:
+            # Grok caps only visible output. 4.3 supports explicitly disabling
+            # reasoning so a single request can't exceed the output reservation.
+            if self.base_url != 'https://api.x.ai/v1' or model_id != 'grok-4.3':
+                raise ValueError('This model cannot cap sponsored reasoning.')
+            return {'max_completion_tokens': self._limit(tokens), 'reasoning_effort': 'none'}
         if self.base_url == 'https://api.x.ai/v1' and model_id in EFFORT_MODELS['xai']:
-            return {'max_completion_tokens': tokens, 'reasoning_effort': effort or 'low'}
-        return {'max_tokens': tokens}
+            return {'max_completion_tokens': self._limit(tokens), 'reasoning_effort': effort or 'low'}
+        return {'max_tokens': self._limit(tokens)}
 
-    @staticmethod
-    def _check_response_status(result):
+    def _sponsored_options(self):
+        # Avoid project-level priority pricing and GPT-6 implicit cache writes.
+        if self.usage_callback is None:
+            return {}
+        return {'service_tier': 'default', 'prompt_cache_options': {'mode': 'explicit'}}
+
+    def _usage(self, result):
+        if self.usage_callback is None or not getattr(result, 'usage', None):
+            return
+        usage = result.usage
+        if not self.base_url and (result.status == 'completed' or
+                (result.status == 'incomplete' and getattr(result.incomplete_details, 'reason', None) == 'max_output_tokens')):
+            details = usage.input_tokens_details
+            if getattr(details, 'cache_write_tokens', None):
+                return
+            # Responses output_tokens already includes reasoning.
+            reasoning = _optional_count(getattr(usage.output_tokens_details, 'reasoning_tokens', None))
+            if _token_counts(usage.output_tokens, reasoning) and reasoning <= usage.output_tokens:
+                self._record(usage.input_tokens, usage.output_tokens,
+                             _optional_count(getattr(details, 'cached_tokens', None)), usage.total_tokens)
+        elif (self.base_url == 'https://api.x.ai/v1' and result.choices
+              and result.choices[0].finish_reason in ('stop', 'length')):
+            # Grok Chat Completions adds reasoning separately to total_tokens.
+            reasoning = _optional_count(getattr(usage.completion_tokens_details, 'reasoning_tokens', None))
+            cached = _optional_count(getattr(usage.prompt_tokens_details, 'cached_tokens', None))
+            if _token_counts(usage.completion_tokens, reasoning):
+                self._record(usage.prompt_tokens, usage.completion_tokens + reasoning, cached, usage.total_tokens)
+
+    def _check_response_status(self, result):
+        self._usage(result)
         details = getattr(result, 'incomplete_details', None)
         reason = getattr(details, 'reason', None)
         if reason == 'max_output_tokens':
@@ -249,17 +327,18 @@ class OpenAIProvider:
         if not self.base_url:
             reasoning = {'reasoning': {'effort': 'none'}} if model_id.startswith(('gpt-6-', 'gpt-6.')) else {}
             result = self.client.responses.create(model=model_id, input='Reply OK.',
-                max_output_tokens=32, store=False, **reasoning)
+                max_output_tokens=self._limit(32), store=False, **reasoning, **self._sponsored_options())
             self._check_response_status(result)
             _require_reply_text(result.output_text)
         else:
             options = self._chat_options(model_id, 16)
             if 'reasoning_effort' in options:
-                options['max_completion_tokens'] = 256
+                options['max_completion_tokens'] = self._limit(256)
             result = self.client.chat.completions.create(model=model_id,
                 messages=[{'role':'user', 'content':'Reply OK.'}], **options)
             if not result.choices:
                 raise ProviderOutputError()
+            self._usage(result)
             choice = result.choices[0]
             if choice.finish_reason == 'length':
                 raise ProviderOutputError('length')
@@ -269,12 +348,25 @@ class OpenAIProvider:
 
     def structured(self, model_id, instructions, content, schema, *, effort=None):
         preview = None if self.custom else current_preview.get()
+        sponsored = self.usage_callback is not None
+        if sponsored:
+            # Reuse the SDK's strict JSON schema conversion, but postpone local
+            # validation until after billing. SDK auto-parsers can raise on cut-off
+            # JSON before exposing the terminal usage event. No tools are sent.
+            from openai import pydantic_function_tool
+            strict = pydantic_function_tool(schema)['function']['parameters']
+            spec = {'name': schema.__name__, 'strict': True, 'schema': strict}
         if not self.base_url:
             reasoning = {'reasoning': {'effort': effort}} if effort else {}
             params = dict(model=model_id, instructions=instructions, input=content,
-                          text_format=schema, store=False, max_output_tokens=MAX_OUTPUT_TOKENS, **reasoning)
+                          store=False, max_output_tokens=self._limit(),
+                          **reasoning, **self._sponsored_options())
+            if sponsored:
+                params['text'] = {'format': {'type': 'json_schema', **spec}}
+            else:
+                params['text_format'] = schema
             if preview is None:
-                result = self.client.responses.parse(**params)
+                result = self.client.responses.create(**params) if sponsored else self.client.responses.parse(**params)
             else:
                 with self.client.responses.stream(**params) as stream:
                     for event in stream:
@@ -292,20 +384,35 @@ class OpenAIProvider:
                         self._check_response_status(result)
                         raise ProviderOutputError()
             self._check_response_status(result)
+            if sponsored:
+                if result.status != 'completed' or not result.output_text:
+                    raise ProviderOutputError()
+                return schema.model_validate_json(result.output_text).model_dump()
             parsed = result.output_parsed
         else:
             params = dict(model=model_id,
                 messages=[{'role':'system','content':instructions}, {'role':'user','content':content}],
-                response_format=schema, **self._chat_options(model_id, MAX_OUTPUT_TOKENS, effort))
+                response_format={'type': 'json_schema', 'json_schema': spec} if sponsored else schema,
+                **self._chat_options(model_id, MAX_OUTPUT_TOKENS, effort))
             streaming = preview is not None and self.base_url == 'https://api.x.ai/v1'
             if streaming:
+                if sponsored:
+                    params['stream_options'] = {'include_usage': True}
                 with self.client.chat.completions.stream(**params) as stream:
                     for event in stream:
                         if event.type == 'content.delta':
                             preview(event.delta)
-                    result = stream.get_final_completion()
+                    result = stream.current_completion_snapshot if sponsored else stream.get_final_completion()
             else:
-                result = self.client.chat.completions.parse(**params)
+                client = self.client.chat.completions
+                result = client.create(**params) if sponsored else client.parse(**params)
+            if sponsored:
+                self._usage(result)
+                if result.choices and result.choices[0].finish_reason == 'length':
+                    raise ProviderOutputError('length')
+                if not result.choices or result.choices[0].finish_reason != 'stop':
+                    raise ProviderOutputError()
+                return schema.model_validate_json(result.choices[0].message.content).model_dump()
             if not result.choices or (streaming and result.choices[0].finish_reason != 'stop'):
                 raise ProviderOutputError()
             parsed = result.choices[0].message.parsed
@@ -320,11 +427,15 @@ class OpenAIProvider:
 
     def simple_generate(self, model_id, system_instruction, user_prompt):
         if not self.base_url:
-            return self.client.responses.create(model=model_id, instructions=system_instruction, input=user_prompt,
-                                                store=False, max_output_tokens=MAX_PLAIN_TOKENS).output_text
-        return self.client.chat.completions.create(model=model_id,
+            result = self.client.responses.create(model=model_id, instructions=system_instruction, input=user_prompt,
+                store=False, max_output_tokens=self._limit(MAX_PLAIN_TOKENS), **self._sponsored_options())
+            self._usage(result)
+            return result.output_text
+        result = self.client.chat.completions.create(model=model_id,
             messages=[{'role':'system','content':system_instruction}, {'role':'user','content':user_prompt}],
-            **self._chat_options(model_id, MAX_PLAIN_TOKENS)).choices[0].message.content
+            **self._chat_options(model_id, MAX_PLAIN_TOKENS))
+        self._usage(result)
+        return result.choices[0].message.content
 
     def photo(self, model_id, prompt, image, schema):
         src = 'data:image/jpeg;base64,' + base64.b64encode(image).decode('ascii')
@@ -335,9 +446,30 @@ class OpenAIProvider:
         return self.structured(model_id, prompt, content, schema)
 
 
-class AnthropicProvider:
+class AnthropicProvider(_MeteredProvider):
     def __init__(self, api_key):
         self.key = api_key
+
+    def _sponsored_options(self):
+        if self.usage_callback is None:
+            return {}
+        return {'service_tier': 'standard_only', 'inference_geo': 'global'}
+
+    def _usage(self, result):
+        if (self.usage_callback is None or result.stop_reason not in ('end_turn', 'stop_sequence', 'max_tokens')
+                or not getattr(result, 'usage', None)):
+            return
+        usage = result.usage
+        tools = usage.server_tool_use
+        if usage.cache_creation_input_tokens or (tools and (tools.web_search_requests or tools.web_fetch_requests)):
+            return
+        # Anthropic reports the uncached input separately. Thinking is included in output_tokens.
+        cached = _optional_count(usage.cache_read_input_tokens)
+        thoughts = _optional_count(getattr(usage.output_tokens_details, 'thinking_tokens', None))
+        if (_token_counts(usage.input_tokens, usage.output_tokens, cached, thoughts)
+                and thoughts <= usage.output_tokens):
+            inputs = usage.input_tokens + cached
+            self._record(inputs, usage.output_tokens, cached, inputs + usage.output_tokens)
 
     @cached_property
     def client(self):
@@ -347,8 +479,9 @@ class AnthropicProvider:
                          timeout=90, http_client=httpx2.Client(follow_redirects=False, timeout=90, trust_env=False))
 
     def ping(self, model_id):
-        result = self.client.messages.create(model=model_id, max_tokens=32,
-            messages=[{'role':'user','content':'Reply OK.'}])
+        result = self.client.messages.create(model=model_id, max_tokens=self._limit(32),
+            messages=[{'role':'user','content':'Reply OK.'}], **self._sponsored_options())
+        self._usage(result)
         if result.stop_reason == 'max_tokens':
             raise ProviderOutputError('length')
         if result.stop_reason == 'refusal':
@@ -359,11 +492,19 @@ class AnthropicProvider:
         if files:
             raise ValueError('Use Google for PDF folder imports.')
         options = {'output_config': {'effort': effort}, 'thinking': {'type': 'adaptive'}} if effort else {}
-        params = dict(model=model_id, max_tokens=MAX_OUTPUT_TOKENS, system=system_instruction,
-                      messages=[{'role':'user', 'content':user_prompt}], output_format=schema, **options)
+        sponsored = self.usage_callback is not None
+        if sponsored:
+            # The SDK's automatic block parser runs before the final usage delta.
+            from anthropic import transform_schema
+            options.setdefault('output_config', {})['format'] = {
+                'type': 'json_schema', 'schema': transform_schema(schema.model_json_schema())}
+        else:
+            options['output_format'] = schema
+        params = dict(model=model_id, max_tokens=self._limit(), system=system_instruction,
+                      messages=[{'role':'user', 'content':user_prompt}], **options, **self._sponsored_options())
         preview = current_preview.get()
         if preview is None:
-            response = self.client.messages.parse(**params)
+            response = self.client.messages.create(**params) if sponsored else self.client.messages.parse(**params)
         else:
             finished = False
             with self.client.messages.stream(**params) as stream:
@@ -375,12 +516,17 @@ class AnthropicProvider:
                 if not finished:
                     raise ProviderOutputError()
                 response = stream.get_final_message()
+        self._usage(response)
         if response.stop_reason == 'max_tokens':
             raise ProviderOutputError('length')
         if response.stop_reason == 'refusal':
             raise ProviderOutputError('blocked')
-        if preview is not None and response.stop_reason not in ('end_turn', 'stop_sequence'):
+        if (preview is not None or sponsored) and response.stop_reason not in ('end_turn', 'stop_sequence'):
             raise ProviderOutputError()
+        if sponsored:
+            text = ''.join(part.text for part in response.content if part.type == 'text')
+            _require_reply_text(text)
+            return schema.model_validate_json(text).model_dump()
         if response.parsed_output is None:
             raise ProviderOutputError()
         return schema.model_validate(response.parsed_output).model_dump()
@@ -392,8 +538,9 @@ class AnthropicProvider:
         return self.generate(model_id, prompt, content, schema=schema)
 
     def simple_generate(self, model_id, system_instruction, user_prompt):
-        message = self.client.messages.create(model=model_id, max_tokens=MAX_PLAIN_TOKENS, system=system_instruction,
-            messages=[{'role':'user','content':user_prompt}])
+        message = self.client.messages.create(model=model_id, max_tokens=self._limit(MAX_PLAIN_TOKENS), system=system_instruction,
+            messages=[{'role':'user','content':user_prompt}], **self._sponsored_options())
+        self._usage(message)
         return ''.join(part.text for part in message.content if part.type=='text')
 
 
@@ -515,6 +662,8 @@ class ModelManager:
     @property
     def personal_override(self):
         """One connection per provider, even when the kitchen has shared credits."""
+        if self.allowance.invitation:
+            return all(provider in self.providers for _, provider, _ in self.allowance.sponsored_models.values())
         return self.allowance.provider in self.providers
 
     def get_available_models(self):
@@ -538,14 +687,18 @@ class ModelManager:
                 if mid not in known:
                     models.append({'id':mid, 'name':name, 'provider':provider, 'recommended':False})
                     known.add(mid)
-        models.extend({**m, 'is_custom':True} for m in custom if m['id'] != INCLUDED_ID)
+        models.extend({**m, 'is_custom':True} for m in custom if not is_included(m['id']))
         allowance = self.allowance
-        if not self.personal_override and allowance.consented():
-            result.append({'id': INCLUDED_ID, 'provider': allowance.provider, 'included': True,
-                           'name': 'Included · ' + (BETA_LABEL if allowance.invitation else allowance.provider_name),
-                           'recipient': recipient_id(allowance.provider, allowance.model, 'included'),
-                           'locked': False, 'recommended': True, 'health': {'status':'ok'},
-                           'cost_in': 0, 'cost_out': 0})
+        if allowance.consented():
+            choices = allowance.sponsored_models or {
+                INCLUDED_ID: (allowance.model, allowance.provider, allowance.provider_name)}
+            for alias, (mid, provider, label) in choices.items():
+                if provider not in self.providers:
+                    result.append({'id': alias, 'provider': provider, 'included': True, 'actual_model': mid,
+                                   'name': 'Included · ' + label,
+                                   'recipient': recipient_id(provider, mid, 'included'),
+                                   'locked': False, 'recommended': True, 'health': {'status':'ok'},
+                                   'cost_in': 0, 'cost_out': 0})
         for model in models:
             mid = model['id']
             health = config.get('health', {}).get(mid, {})
@@ -609,7 +762,7 @@ class ModelManager:
         # is outside the chat menu, prefer the lighter curated everyday option.
         current = self.choose(requested)
         provider = next((m['provider'] for m in models if m['id'] == current), None)
-        if current == INCLUDED_ID or provider in (None, 'custom'):
+        if is_included(current) or provider in (None, 'custom'):
             return current
         own = {m['id'] for m in models if m['provider'] == provider}
         if provider == 'openai':
@@ -617,7 +770,7 @@ class ModelManager:
         return next((mid for mid in picks if mid in own), current)
 
     def supports_effort(self, model):
-        model_id = self.allowance.model if model.get('included') else model.get('id')
+        model_id = model.get('actual_model', model.get('id'))
         return model_id in EFFORT_MODELS.get(model.get('provider'), ())
 
     def _set(self, role, model_id):
@@ -657,7 +810,7 @@ class ModelManager:
         model = next((m for m in self.get_available_models() if m['id']==model_id and not m['locked']), None)
         if not model:
             raise ValueError('Choose a connected provider in Settings.')
-        if model_id == INCLUDED_ID:
+        if is_included(model_id):
             raise ValueError('Included AI is for kitchen prompts and photos only. Use your own key for file sync.')
         if model.get('provider')=='custom':
             row = next(m for m in self.load_config()['custom_models'] if m['id']==model_id)
@@ -670,7 +823,7 @@ class ModelManager:
         return self.providers[model['provider']]
 
     def test_connection(self, model_id):
-        if model_id == INCLUDED_ID:
+        if is_included(model_id):
             return ('unchecked', 'Use a kitchen request to test included AI. No credits used.')
         provider = self._get_provider_for_model(model_id)
         self.personal_limits.reserve()
@@ -685,7 +838,7 @@ class ModelManager:
         return status, msg
 
     def add_custom_model(self, model_id, name, provider, base_url=None, api_key=None):
-        if not re.fullmatch(r'[A-Za-z0-9._:/-]{1,160}', model_id or '') or model_id in ('auto','builtin',INCLUDED_ID):
+        if not re.fullmatch(r'[A-Za-z0-9._:/-]{1,160}', model_id or '') or model_id in ('auto','builtin') or is_included(model_id):
             raise ValueError('Enter a valid model ID.')
         if not name or len(name)>160 or provider not in ('google','openai','anthropic','xai','custom'):
             raise ValueError('Choose a provider and a name under 160 characters.')
@@ -760,16 +913,21 @@ class ModelManager:
         return {'discovered':len(available - known), 'tested':0, 'results':results,
                 'changed':available != known}
 
-    def _included(self, instructions, prompt, schema, photo=None, *, effort=None):
-        # Reject stale requests rather than substituting a different payer.
-        if self.personal_override:
-            raise ValueError('Your personal key now covers this provider. Choose a model again.')
+    def _included(self, model_id, instructions, prompt, schema, photo=None, *, effort=None):
+        # Reject stale requests rather than substituting a different payer or model.
         pool = self.allowance
-        adapter = {'google': GeminiProvider, 'openai': OpenAIProvider,
-                   'anthropic': AnthropicProvider}.get(pool.provider)
-        with pool.request(instructions, prompt, photo=photo is not None, provider_class=adapter) as (actual_model, provider):
-            if pool.invitation:
-                provider.output_limit = 4096
+        if pool.invitation:
+            if model_id not in pool.sponsored_models:
+                raise ValueError('Choose an available beta model.')
+            name = pool.sponsored_models[model_id][1]
+        else:
+            name = pool.provider
+        if name in self.providers:
+            raise ValueError('Your personal key now covers this provider. Choose a model again.')
+        adapter = {'google': GeminiProvider, 'openai': OpenAIProvider, 'anthropic': AnthropicProvider,
+                   'xai': lambda key: OpenAIProvider(key, 'https://api.x.ai/v1')}.get(name)
+        with pool.request(instructions, prompt, photo=photo is not None,
+                          provider_class=adapter, model_id=model_id) as (actual_model, provider):
             try:
                 if photo is not None:
                     return provider.photo(actual_model, instructions, photo, schema)
@@ -789,10 +947,10 @@ class ModelManager:
 
     def generate(self, model_id, system_instruction, user_prompt, files=None, schema=WeeklyPlan, *, effort=None):
         _bounded_text(system_instruction, user_prompt)
-        if model_id == INCLUDED_ID:
+        if is_included(model_id):
             if files:
                 raise ValueError('Use a personal Google connection for file sync.')
-            return self._included(system_instruction, user_prompt, schema, effort=effort)
+            return self._included(model_id, system_instruction, user_prompt, schema, effort=effort)
         provider = self._get_provider_for_model(model_id)
         if files:
             if (not isinstance(provider, GeminiProvider) or len(files) != 1
@@ -805,8 +963,8 @@ class ModelManager:
     def generate_image(self, model_id, prompt, image_bytes, schema):
         _bounded_text(prompt)
         _bounded_photo(image_bytes)
-        if model_id == INCLUDED_ID:
-            return self._included(prompt, '', schema, photo=image_bytes)
+        if is_included(model_id):
+            return self._included(model_id, prompt, '', schema, photo=image_bytes)
         provider = self._get_provider_for_model(model_id)
         return self._personal_call(provider.photo, model_id, prompt, image_bytes, schema)
 

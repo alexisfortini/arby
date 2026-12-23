@@ -20,12 +20,29 @@
   </div>
   {% if sponsor %}
   <section class="panel stack tight" id="beta-ai">
-    <div class="section-head"><h2>Beta AI</h2><strong>{{ sponsor.left }} of {{ sponsor.maximum }} left</strong></div>
-    <p>{{ sponsor.model }} · {{ sponsor.credits }} credits per invited account each month.</p>
-    <p class="caption">Your Google connection pays for requests. All attempts count toward this shared monthly limit and <a class="inline-link" href="/settings?tab=models#personalLimits">your personal limits</a>, including failures. Limits reset in UTC.</p>
-    {% if sponsor.connected %}
-      <p class="caption">Confirm which account your friend registered, then invite them below. They opt in under Settings → Arby Pro in their own kitchen. No email is sent.</p>
-    {% else %}<a class="text-action" href="/settings?tab=connections">Connect Google to invite testers</a>{% endif %}
+    <div class="section-head"><h2>Beta AI</h2>{% if not sponsor.paused %}<strong>{{ sponsor.left|round(2) }} of {{ sponsor.limit }} credits left</strong>{% endif %}</div>
+    {% if sponsor.paused %}
+      <p class="notice">Beta spending is paused. Review the usage meter.</p>
+    {% else %}
+      <p>{{ sponsor.credits }} credits ($2) per tester · $8 across all testers each month.</p>
+      {% if sponsor.held %}<p class="caption">{{ sponsor.held }} credits reserved for pending or unconfirmed calls.</p>{% endif %}
+      {% if sponsor.connected %}
+        <p class="caption">{{ sponsor.providers }} · Your connections pay for these calls. Tester credits reset monthly in UTC, separately from your personal requests. Pausing your personal limits also pauses sponsorship.</p>
+        <p class="caption">Invite registered accounts below. Friends accept under Settings → Arby Pro. No email is sent.</p>
+      {% else %}<a class="text-action" href="/settings?tab=connections">Connect a provider to invite testers</a>{% endif %}
+      {% if sponsor.breakdown %}
+      <details class="fold"><summary>Usage by model {{ icon('chevron-down') }}</summary>
+        {% for row in sponsor.breakdown %}
+        <p><strong>{{ row.label }}</strong> · {{ row.credits }} credits<br><span class="caption">{{ row.calls }} calls · {{ row.input }} input ({{ row.cached }} cached) · {{ row.output }} output tokens</span></p>
+        {% endfor %}
+      </details>
+      {% endif %}
+      {% if feedback %}
+      <details class="fold"><summary>Reply ratings {{ icon('chevron-down') }}</summary>
+        {% for row in feedback %}<p>{{ row.provider }} · {{ row.model }}<br><span class="caption">{{ row.up }} helpful · {{ row.down }} unhelpful</span></p>{% endfor %}
+      </details>
+      {% endif %}
+    {% endif %}
   </section>
   {% endif %}
   <section class="stack tight">
@@ -38,12 +55,14 @@
         {% if sponsor and stat.invited is defined %}
         {% if stat.invited %}
         <form method="post" action="{{ url_for('admin_included_ai', user_id=stat.user.id) }}" class="form-stack">
-          <p>{{ sponsor.model }} · {{ 'Invited' if stat.active else 'Connection changed. Remove access before inviting again.' }}</p>
+          <p>{{ stat.active_providers or 'No active providers' }}{% if stat.meter %} · {{ stat.meter.left|round(2) }} credits left{% endif %}</p>
+          {% if stat.changed %}<p class="caption">Connections changed. Remove and reinvite to update access.</p>{% endif %}
           <button class="button soft" name="action" value="revoke">Remove beta AI access</button>
         </form>
         {% elif sponsor.connected %}
         <form method="post" action="{{ url_for('admin_included_ai', user_id=stat.user.id) }}" class="form-stack">
-          <label class="check"><input name="permission" type="checkbox" value="yes" required>Let {{ stat.user.email }} use {{ sponsor.credits }} credits per month on my Google connection.</label>
+          <input type="hidden" name="offer" value="{{ sponsor.offer }}">
+          <label class="check"><input name="permission" type="checkbox" value="yes" required>Let {{ stat.user.email }} use {{ sponsor.credits }} credits per month on my connected providers ({{ sponsor.providers }}).</label>
           <button class="button soft" name="action" value="grant">Invite to beta AI</button>
         </form>
         {% endif %}

@@ -4,7 +4,7 @@
 
 ## Who should try this version?
 
-Start with two or three people who will cook an actual dinner. Give each a separate web beta account. Let them register themselves. The default Built-in experience can find starter recipes, use a personal cookbook, plan and shop. It has a limited vocabulary. Access to the owner’s Google connection requires a personal invitation and explicit consent. A personal connection uses the tester’s key. Keep owner credentials and private cookbooks out of the test.
+Start with two or three people who will cook an actual dinner. Give each a separate web beta account. Let them register themselves. The default Built-in experience can find starter recipes, use a personal cookbook, plan and shop. It has a limited vocabulary. Access to the owner’s connected providers requires a personal invitation and explicit consent. A personal connection uses the tester’s key. Keep owner credentials and private cookbooks out of the test.
 
 Before an unattended test, verify email recovery from an actual inbox. In a short supervised test, have each person save their password, enroll a passkey in Settings and sign back in immediately. A passkey helps with recovery only if it was already enrolled. Check external tester availability separately before promising TestFlight access.
 
@@ -12,9 +12,17 @@ Before an unattended test, verify email recovery from an actual inbox. In a shor
 
 1. In [About](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/settings?tab=system) check the web version. TestFlight updates the native iPhone features independently. Older builds show “Arby for iPhone” without a build number.
 2. As the owner, open Settings → Administration → Manage recovery email. Use a dedicated sender with a provider-issued SMTP credential. Enter it only in the private setup form. Save the sender and send a test to yourself. Verify the reset link on a second device before relying on it.
-3. Check your personal limits and Google account billing. In Administration, confirm the registered account with your friend, check permission and choose **Invite to beta AI**. This grants access inside Arby without sending email. The beta uses the owner ID from the ignored file `.venv/beta-owner-id` during isolated deployment and the owner’s encrypted Google connection.
-4. The friend opens Settings → Review AI invitation → Enable included AI in their own kitchen. Ask one short question and check the counters. Try revoking the invitation and confirm that Built-in still works. Replacing the owner’s Google credential requires a fresh invitation.
-5. Each invited tester can spend 5 credits each UTC month. Everyone shares 30 sponsored credits per UTC month. Longer inputs and photos can use more than one credit. Attempts including failures count against the shared allowance and the owner’s personal limits. These limits count usage in Arby. Check the provider bill separately. Personal connections use each tester’s own key, model selection and limits.
+3. Check billing at each provider. Keep account-level caps or prepaid limits wherever available. In Administration → Beta AI, review the available providers and monthly budget. Verify the registered account before selecting **Invite to beta AI**. This does not send email. Only the configured owner on the isolated beta can grant access, using their encrypted connections.
+4. The tester opens Settings → Review AI invitation in their personal kitchen and accepts the listed providers. Gemini 4 Helium is the first choice when available. Use the model menu to switch to Neon or another included option. Each personal key takes over its own provider. It is billed separately and uses personal request limits.
+5. Ask one short question. Rate the reply, check Settings → Arby Pro, then verify the owner’s Administration → Beta AI usage and ratings. Revocation stops new sponsored requests. Connection replacements and old Google-only invitations require a new invitation and consent. Reinviting the same account preserves its spending.
+
+## How the budget works
+
+- Each tester has **200 credits ($2)**. All testers together share **800 credits ($8)**. The monthly UTC ledger also limits Google to $8 and each of OpenAI, Anthropic and xAI to $5 within the pool. The first limit reached applies. Owner and tester personal-key activity is separate. Pausing the owner’s personal limits pauses sponsorship.
+- One credit represents one US cent of estimated usage. The server uses integer nanodollars and [reviewed per-model prices](../../app/core/sponsored_rates.py). Personal price edits and newly discovered, unpriced models never change the meter.
+- The server reserves a conservative input and output allowance before a request, including extra room for photos. The provider’s terminal token counts determine the final cost. Cached reads and reported reasoning tokens are counted according to the provider. Sponsored Grok 4.3 disables reasoning since the visible output cap alone does not cover it. Sponsored requests disable automatic SDK retries.
+- At 80% usage the app warns the tester. A request can be declined before the balance reaches zero if its reservation will not fit. Switch to a lighter model or Built-in. Unconfirmed calls keep their reservation until the monthly reset. If counts exceed the reservation, sponsored calls pause for review.
+- The dashboard reports sponsored calls and optional aggregate ratings on retained replies from active invitees. It does not display message content. Compare usage to provider dashboards before expanding access. Taxes, account-level discounts, rate changes, calls outside Arby and personal-key charges can make invoices differ.
 
 ## Observe a dinner, then a second visit
 

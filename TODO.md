@@ -14,12 +14,14 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
-## 2.9.5 · Model names and tester budgets
+## 2.9.6 · Sponsored beta testing
 
-- [x] Display Gemini 4 Helium in the model list, voice controls and beta invitations, preserving the same Google API ID. Continue using Helium for sponsored calls. Keep Recipy disconnected.
-- [ ] Before expanding sponsored access, compare Gemini 4 Helium and Neon on the same saved recipes and requests. Check quantities, substitutions, skipped steps, time to answer and actual spend.
-- [ ] Proposed budget, pending approval. Show 500 credits for $5 per tester per month. Use sub-cent accounting, reserve a maximum before each call, then settle against actual usage. Limit the whole group and each provider. Include retries, voice, photos and background requests. Block models without verified prices. Maintain separate personal-key usage.
-- [ ] Start with two Google text models and two invited testers. Verify partial responses, concurrent use, retries, provider bills and month boundaries before opening other providers. Keep existing limits until then.
+- [x] Replace the proposed $5 with **200 credits ($2) per invited account** and an **800 credit ($8) shared monthly limit**. Reserve before each paid request and reconcile reported token counts. Keep owner-funded calls separate from personal keys. See [budget and consent](docs/design/FRIENDS.md#how-the-budget-works).
+- [x] Offer priced models from all four connected providers. Default to Gemini 4 Helium with Medium effort for text and Low for voice. Offer Neon for direct comparisons. Keep Recipy disconnected.
+- [x] Add helpful and unhelpful ratings to replies and aggregate sponsored results by model for the owner.
+- [ ] Run a supervised test with one consenting account. Check each provider’s report against the usage breakdown for text, cached input, reasoning, voice, a photo and a cancelled request. Verify pending holds. Recheck rates and controls when providers change their billing.
+- [ ] Compare Helium and Neon on the same saved recipes. Check quantities, substitutions, skipped steps, time to answer, cost and ratings before changing the default. Invite the next friends after checking real bills.
+- [ ] Revisit newer sponsored Grok models when reasoning is bounded. Keep provider-side budgets in place.
 
 ## 2.9.4 · Cooking and friend onboarding
 
@@ -27,7 +29,7 @@
 
 - [x] Show separate web and iPhone versions in About. Offer an explicit refresh without interrupting drafts, timers or cooking.
 - [x] Improve Cook with larger text, visible step progress and ingredient totals. Improve native restart, scanning, sharing and offline shopping feedback.
-- [x] Make Google Helium available only to invited, consenting testers in their own kitchen. Limit sponsored use to 5 credits each and 30 pooled each UTC month, subject to owner limits. Keep personal provider choice.
+- [x] Make Google Helium available only to invited, consenting testers in their own kitchen. The 2.9.6 spending ledger supersedes the original fixed credits. Keep personal provider choice.
 - [x] Add secure sender validation, an owner inbox test and passkey guidance. Keep recovery email off until configured.
 - [ ] Save a dedicated sender in Administration. Confirm test delivery, request a real reset, sign in on another device and check that the link cannot be reused.
 - [ ] Verify a single supervised invitation through acceptance, usage counters and revocation. Confirm Google billing limits before wider testing.

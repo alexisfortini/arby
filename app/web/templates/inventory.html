@@ -86,7 +86,7 @@
     <input type="hidden" name="provider" value="{{ reader_provider }}">
     <label>Photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" name="image"></label>
     <label>Or paste a list<span class="input-action"><textarea id="scanText" rows="3" name="text" placeholder="I picked up a quart of milk…"></textarea>{{ field_mic('scanText') }}</span></label>
-    <p class="caption">Arby sends the photo or text to {{ reader_name }}. {% if reader == 'arby-included' %}A photo uses two AI credits. {% endif %}Crop out personal information first. You can review everything before saving.</p>
+    <p class="caption">Arby sends the photo or text to {{ reader_name }}. Crop out personal information first. You can review everything before saving.</p>
     <p class="status" role="status"></p>
     <button type="submit" class="button primary">Read items</button>
   </form>

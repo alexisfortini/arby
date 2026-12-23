@@ -1,19 +1,18 @@
 """Personal request caps and household allowance for invited tests.
 
-A debit is committed before the external call, independently of any kitchen
-transaction. Failures count against personal limits. Included credits are
-refunded on failure but still count as attempts. Both meters omit prompts,
-keys and responses.
+Sponsored calls reserve a maximum before sending and reconcile provider usage.
+Legacy included-key plans use fixed credits. Personal keys use attempt limits.
 """
 from contextlib import contextmanager
+from functools import partial
 from datetime import date, datetime, timezone
 import hashlib
 import json
 import os
 import re
 import secrets
-from app.core import credentials, document_store, paths
-from app.core.model_catalog import HELIUM_ID, HELIUM_LABEL
+from app.core import credentials, document_store, paths, sponsored_budget as budget, sponsored_rates as rates
+from app.core.model_catalog import HELIUM_ID
 
 INCLUDED_ID = 'arby-included'
 PROVIDERS = {
@@ -23,9 +22,7 @@ PROVIDERS = {
 }
 LIMITS = {'free': 5, 'pro': 60, 'personal': 0}
 DEFAULT = {'used': 0, 'attempts': 0}
-BETA_POOL = 30
 BETA_MODEL = HELIUM_ID
-BETA_LABEL = HELIUM_LABEL
 BETA_UNAVAILABLE = 'The beta AI allowance is unavailable. Choose Built-in or try again later.'
 
 
@@ -169,17 +166,6 @@ class PersonalLimits:
     def reserve(self, count=1):
         return self._change(count=count)
 
-    def sponsor(self, work):
-        """Debit the same owner meter as a direct request, within the grant transaction."""
-        try:
-            row = self._read(work)
-            self._require(self._view(row), 1)
-        except Exception:
-            raise ValueError(BETA_UNAVAILABLE) from None
-        row['today'] += 1
-        row['used'] += 1
-        work.write(self.name, json.dumps(row))
-
 
 def beta_sponsor():
     """Opt in only on the isolated deployment. Keep hosted-key setups independent."""
@@ -194,55 +180,86 @@ def _invitation(user_id):
     return f'users/{user_id}/beta_ai_grant.json'
 
 
-def _connection(work, owner):
-    # Read only inside the private server transaction. A replacement key requires
-    # a new grant. No owner credentials are written to a tester's documents.
+def is_included(model_id):
+    return model_id == INCLUDED_ID or (isinstance(model_id, str) and model_id.startswith(INCLUDED_ID + ':'))
+
+
+LABELS = {'google': 'Google', 'openai': 'OpenAI', 'anthropic': 'Anthropic', 'xai': 'xAI'}
+
+
+def _connections(work, owner):
+    # Only the server can use these keys. Replacements require a fresh grant.
     raw = work.read(f'users/{owner}/preferences.json', lambda: None)
-    encrypted = json.loads(raw or '{}').get('api_keys', {}).get('google')
-    if not isinstance(encrypted, str) or not encrypted.startswith(credentials.PREFIX):
-        return None, None
-    return encrypted, hashlib.sha256(encrypted.encode()).hexdigest()
+    keys = json.loads(raw or '{}').get('api_keys', {})
+    return {name: keys[name] for name in LABELS
+            if isinstance(keys.get(name), str) and keys[name].startswith(credentials.PREFIX)}
 
 
-def _pool(work, month, count=0):
-    name = f'limits/beta_ai_{month}.json'
-    raw = work.read(name, lambda: None)
-    used = 0 if work.reads[name][0] is None else json.loads(raw or 'null')
-    if type(used) is not int or used < 0 or used + count > BETA_POOL:
-        raise ValueError(BETA_UNAVAILABLE)
-    if count:
-        work.write(name, json.dumps(used + count))
-    return BETA_POOL - used
+def _pins(connections):
+    return {name: hashlib.sha256(value.encode()).hexdigest() for name, value in connections.items()}
+
+
+def _offered(work, owner, connections):
+    raw = work.read(f'users/{owner}/model_catalog.json', lambda: None)
+    catalog = json.loads(raw or '{}')
+    choices = []
+    for mid, rate in rates.RATES.items():
+        listed = catalog.get(rate.provider, {}).get('models')
+        if (rate.provider in connections and rates.available(mid)
+                and (listed is None or mid in listed)):
+            choices.append(mid)
+    return choices
+
+
+def _names(choices):
+    return ', '.join(dict.fromkeys(LABELS[rates.RATES[mid].provider] for mid in choices))
+
+
+def _offer_id(pins, choices):
+    return hashlib.sha256(json.dumps([pins, choices, budget.PERSON, budget.POOL], sort_keys=True).encode()).hexdigest()
 
 
 def beta_dashboard(owner, accounts):
     if not owner or owner != beta_sponsor():
         return None
     work = document_store.UnitOfWork()
-    _, connection = _connection(work, owner)
+    connections = _connections(work, owner)
+    pins = _pins(connections)
+    choices = _offered(work, owner, connections)
+    try:
+        ledger = budget.Budget(work, period())
+        view = ledger.view()
+    except Exception:
+        # Keep revocation available even during a meter outage.
+        ledger, view = None, dict(paused=True)
     for account in accounts:
         member = account['user'].id
         if _identity(member) and member != owner:
             grant = json.loads(work.read(_invitation(member), lambda: None) or '{}')
             account['invited'] = bool(grant and grant.get('owner') == owner)
-            account['active'] = bool(account['invited'] and connection and grant.get('connection') == connection
-                                     and grant.get('model') == BETA_MODEL)
-    return dict(left=_pool(work, period()), maximum=BETA_POOL, credits=LIMITS['free'],
-                model=BETA_LABEL, connected=bool(connection))
+            active = [mid for mid in choices if mid in grant.get('models', [])
+                      and grant.get('pins', {}).get(rates.RATES[mid].provider) == pins[rates.RATES[mid].provider]]
+            account['active_providers'] = _names(active)
+            account['changed'] = active != choices or active != grant.get('models')
+            if ledger and account['invited']:
+                account['meter'] = ledger.view(member)
+    return dict(view, credits=budget.PERSON // rates.CREDIT, providers=_names(choices),
+                connected=bool(choices and not view['paused']), offer=_offer_id(pins, choices))
 
 
-def grant_beta_ai(owner, member, action):
+def grant_beta_ai(owner, member, action, offer=None):
     if (not owner or owner != beta_sponsor() or not _identity(member) or member == owner
             or action not in ('grant', 'revoke')):
         raise ValueError('Choose a registered beta tester.')
     with document_store.atomic() as work:
         grant = {}
         if action == 'grant':
-            _, connection = _connection(work, owner)
-            if not connection:
-                raise ValueError('Connect Google in Settings first.')
-            grant = dict(owner=owner, connection=connection, model=BETA_MODEL,
-                         invitation=secrets.token_hex(16))
+            connections = _connections(work, owner)
+            choices = _offered(work, owner, connections)
+            pins = _pins(connections)
+            if not choices or offer != _offer_id(pins, choices):
+                raise ValueError('Review the available providers and beta budget before inviting.')
+            grant = dict(owner=owner, pins=pins, models=choices, invitation=secrets.token_hex(16))
         work.write(_invitation(member), json.dumps(grant))
 
 
@@ -262,16 +279,24 @@ class Allowance:
                     self.plan = tier
                     break
         self.invitation = None
+        self.sponsored_models = {}
         sponsor = beta_sponsor()
         if (sponsor and self.valid and self.member == self.kitchen and sponsor != self.member
                 and self.plan == 'beta'):
             grant = self._read(_invitation(self.member))
-            if (grant.get('owner') == sponsor and grant.get('model') == BETA_MODEL
-                    and grant.get('invitation')):
-                self.invitation = grant['invitation']
-                self.model = BETA_MODEL
-                self.plan = 'free'
-        self.limit = LIMITS.get(self.plan, 0)
+            # Old single-provider invites never confer broader permissions.
+            if (grant.get('owner') == sponsor and grant.get('pins') and grant.get('invitation')
+                    and isinstance(grant.get('models'), list)):
+                for mid in grant['models']:
+                    if rates.available(mid):
+                        rate = rates.RATES[mid]
+                        alias = INCLUDED_ID if mid == BETA_MODEL else f'{INCLUDED_ID}:{rate.provider}:{mid}'
+                        self.sponsored_models[alias] = (mid, rate.provider, rate.label)
+                if self.sponsored_models:
+                    self.invitation = grant['invitation']
+                    self.model = grant['models'][0]
+                    self.provider_name = _names(row[0] for row in self.sponsored_models.values())
+        self.limit = budget.PERSON // rates.CREDIT if self.invitation else LIMITS.get(self.plan, 0)
         self.available = bool(self.limit and self.provider_name and
                               (self.invitation or os.environ.get('ARBY_INCLUDED_KEY')))
         self.permission = f'users/{self.member}/included_{self.kitchen}.json'
@@ -292,13 +317,23 @@ class Allowance:
 
     def status(self):
         month = period()
+        if self.invitation:
+            enabled = self.consented()
+            try:
+                view = budget.Budget(document_store.UnitOfWork(), month).view(self.member)
+            except Exception:
+                view = dict(limit=self.limit, left=0, used=0, held=0, paused=True, warning=True)
+            view['warning'] = enabled and (view['warning'] or view['paused'])
+            return dict(view, plan=self.plan, sponsored=True, available=True, enabled=enabled,
+                        provider=self.provider_name, display_model=next(iter(self.sponsored_models.values()))[2],
+                        model=self.model, continued=True, month=month, invitation=self.invitation)
         bucket = self._read(self.ledger(month)) if self.available else {}
         used = bucket.get('used', 0)
         left = max(0, self.limit - used)
         enabled = self.consented()
         continued = enabled and self._read(self.permission).get('continue') == month
         return dict(plan=self.plan, available=self.available, enabled=enabled, used=used,
-                    sponsored=bool(self.invitation), display_model=BETA_LABEL if self.invitation else self.model,
+                    sponsored=False, display_model=self.model,
                     limit=self.limit, left=left, provider=self.provider_name, model=self.model,
                     warning=enabled and used >= self.limit * .8, continued=continued, month=month)
 
@@ -349,19 +384,6 @@ class Allowance:
                 raise ValueError('Many requests have failed this month. Use Built-in or contact support.')
             if current['used'] >= self.limit * .8 and consent.get('continue') != month:
                 raise ValueError(f'{left} AI credits left. Confirm continued use in Settings → Arby Pro or choose Built-in.')
-            if self.invitation:
-                owner = beta_sponsor()
-                grant = json.loads(work.read(_invitation(self.member), lambda: None) or '{}')
-                if (not owner or grant.get('owner') != owner or grant.get('model') != self.model
-                        or grant.get('invitation') != self.invitation):
-                    raise ValueError(BETA_UNAVAILABLE)
-                encrypted, connection = _connection(work, owner)
-                if not connection or grant.get('connection') != connection:
-                    raise ValueError(BETA_UNAVAILABLE)
-                # Failure refunds a tester's credits, never the two sponsor meters.
-                _pool(work, month, count)
-                PersonalLimits(owner).sponsor(work)
-                key = credentials.unlock(encrypted, owner, 'google')
             if not key:
                 raise ValueError(BETA_UNAVAILABLE)
             current['used'] += count
@@ -370,10 +392,55 @@ class Allowance:
         work.commit()
         return key
 
+    def _sponsored_request(self, model_id, instructions, prompt, photo, provider_class):
+        choice = self.sponsored_models.get(model_id)
+        if not choice or not provider_class:
+            raise ValueError(BETA_UNAVAILABLE)
+        mid, provider, _ = choice
+        amount = rates.reserve(mid, instructions, prompt, photo=photo)
+        for _ in range(5):
+            try:
+                work = document_store.UnitOfWork()
+                owner = beta_sponsor()
+                grant = json.loads(work.read(_invitation(self.member), lambda: None) or '{}')
+                consent = json.loads(work.read(self.permission, lambda: None) or '{}')
+                if (not owner or grant.get('owner') != owner or not self._allowed(consent)
+                        or grant.get('invitation') != self.invitation or mid not in grant.get('models', [])):
+                    raise ValueError(BETA_UNAVAILABLE)
+                connections = _connections(work, owner)
+                if (not connections.get(provider) or grant['pins'].get(provider) != _pins(connections)[provider]
+                        or mid not in _offered(work, owner, connections)):
+                    raise ValueError(BETA_UNAVAILABLE)
+                # Honoring the owner's pause is independent of personal request counts.
+                limits = PersonalLimits(owner)._read(work)
+                if not limits['daily'] or not limits['monthly']:
+                    raise ValueError(BETA_UNAVAILABLE)
+                key = credentials.unlock(connections[provider], owner, provider)
+                if not key:
+                    raise ValueError(BETA_UNAVAILABLE)
+                adapter = provider_class(key)
+                adapter.output_limit = rates.MAX_OUTPUT
+                month = period()
+                ledger = budget.Budget(work, month)
+            except Exception:
+                raise ValueError(BETA_UNAVAILABLE) from None
+            try:
+                token = ledger.hold(self.member, mid, amount)
+            except document_store.WriteConflict:
+                continue
+            adapter.usage_callback = partial(budget.reconcile, month, token)
+            return mid, adapter
+        raise ValueError(BETA_UNAVAILABLE)
+
     @contextmanager
-    def request(self, instructions, prompt, photo=False, *, provider_class=None):
+    def request(self, instructions, prompt, photo=False, *, provider_class=None, model_id=INCLUDED_ID):
         if not self.available:
             raise ValueError('Included AI is unavailable. Use Built-in or connect a personal key.')
+        if self.invitation:
+            yield self._sponsored_request(model_id, instructions, prompt, photo, provider_class)
+            return
+        if model_id != INCLUDED_ID:
+            raise ValueError(BETA_UNAVAILABLE)
         count = units(instructions, prompt, photo)
         month = period()
         key = self._reserve(month, count)

@@ -88,7 +88,7 @@ class PersonalControlTests(KitchenTestCase):
                                user_keys=dict.fromkeys(('google', 'openai', 'anthropic', 'xai'), 'fixture'))
         def visible():
             return [m['id'] for m in engine_options(manager, for_chat=True) if m['curated']]
-        picks = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-4-carbon',
+        picks = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon',
                  'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra',
                  'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2']
         self.assertEqual(visible(), picks + ['grok-4.7'])
@@ -113,7 +113,7 @@ class PersonalControlTests(KitchenTestCase):
         page = BeautifulSoup(self.get('/chat?new=1').data, 'html.parser')
         menu = page.select_one('#chatModel')
         self.assertEqual([o['value'] for o in menu.select('option:not([hidden])')],
-                         ['builtin', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-4-carbon'])
+                         ['builtin', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'])
         self.assertEqual(menu.select_one('option[value="gemini-helium"]').get_text(strip=True), 'Gemini 4 Helium')
         self.assertEqual(page.select_one('#chatEffort option[selected]')['value'], 'medium')
         selected = menu.select_one('option[selected]')

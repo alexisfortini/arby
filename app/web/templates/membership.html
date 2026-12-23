@@ -11,9 +11,36 @@
   </div>
   <section class="panel stack tight">
     <div class="actions spread"><h2>AI usage</h2><span class="caption">{{ active_kitchen.name }}</span></div>
-    {% if meter.available %}
-      <p><strong>{{ meter.left }} of {{ meter.limit }}</strong> {{ 'beta' if meter.sponsored else 'shared' }} credits left this month</p>
-      {% if meter.sponsored %}<p class="caption">Your invitation covers {{ meter.display_model }} in your personal kitchen. The beta has a shared spending limit. If it runs out, you can still use Built-in.</p>{% endif %}
+    {% if meter.sponsored %}
+      {% if meter.paused %}
+        <p class="notice">Beta AI is paused. Built-in is still available.</p>
+      {% else %}
+        <p><strong>{{ meter.left|round(2) }} of {{ meter.limit }}</strong> credits left this month</p>
+        <progress aria-label="Monthly AI credits used" value="{{ meter.used }}" max="{{ meter.limit }}"></progress>
+        {% if meter.held %}<p class="caption">{{ meter.held }} credits reserved. If a provider never confirms usage, the reservation stays until next month.</p>{% endif %}
+        {% if meter.warning %}<p class="notice">{{ 'You’re down to your last 20%. Try a lighter model or Built-in.' if meter.left else 'Out of credits. Use Built-in until next month.' }}</p>{% endif %}
+        <p class="caption">One credit covers 1¢ of estimated AI usage. Larger models and longer replies use more. The beta covers up to $2 per person each month, subject to a shared limit. Resets on the first at 00:00 UTC.</p>
+        {% if meter.breakdown %}
+        <details class="fold"><summary>Usage by model {{ icon('chevron-down') }}</summary>
+          {% for row in meter.breakdown %}<p>{{ row.label }} · {{ row.credits }} credits</p>{% endfor %}
+        </details>
+        {% endif %}
+      {% endif %}
+      <p>{{ meter.provider }}</p>
+      {% if keys %}<p class="caption">Where you’ve connected your own key, it pays for that provider instead.</p>{% endif %}
+      {% if meter.enabled %}
+        <form method="post"><button class="text-action" name="action" value="pause">Turn off included AI</button></form>
+      {% elif not personal_override and not meter.paused %}
+        <form method="post" class="stack">
+          <p>Enable {{ meter.display_model }} and other included models in your personal kitchen. Switch models in the message box.</p>
+          <input type="hidden" name="model" value="{{ meter.model }}">
+          <input type="hidden" name="invitation" value="{{ meter.invitation }}">
+          <label class="check"><input type="checkbox" name="permission" value="yes" required>I agree to send requests, recent messages, selected kitchen sources and photos I submit to the provider of the model I use.</label>
+          <button class="button primary" name="action" value="enable">Enable included AI</button>
+        </form>
+      {% endif %}
+    {% elif meter.available %}
+      <p><strong>{{ meter.left }} of {{ meter.limit }}</strong> shared credits left this month</p>
       <progress aria-label="Monthly AI credits used" value="{{ meter.used }}" max="{{ meter.limit }}"></progress>
       {% if personal_override %}
         <p>Your key covers all available {{ meter.provider }} models. Shared credits stay untouched.</p>

@@ -16,7 +16,7 @@ HELIUM_LABEL = 'Gemini 4 Helium'
 # Display order only. Settings, imports and existing conversations keep access
 # to the full connected catalog, including explicitly selected custom models.
 CHAT_PICKS = {
-    'google': (HELIUM_ID, 'gemini-4-hydrogen', 'gemini-4-carbon'),
+    'google': (HELIUM_ID, 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'),
     'openai': ('gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'),
     'anthropic': ('claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'),
 }

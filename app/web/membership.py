@@ -60,6 +60,8 @@ def register_membership(app, get_agent):
                 raise ValueError('Your personal key already covers this provider.')
             if action == 'enable' and request.form.get('permission') != 'yes':
                 raise ValueError('Review the provider and confirm before enabling included AI.')
+            if pool.invitation and action != 'pause' and request.form.get('invitation') != pool.invitation:
+                raise ValueError('This invitation changed. Review the available providers again.')
             pool.choose(action, request.form.get('model'))
             flash('AI choice saved for this kitchen.', 'success')
             return redirect('/settings/pro')

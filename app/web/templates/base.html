@@ -105,7 +105,7 @@
       {% for category, message in messages %}<div role="status" class="notice {{ category }}">{{ message }}</div>{% endfor %}
     {% endwith %}
     {% if show_nav and usage_notice %}
-    <a class="notice" href="/settings/pro">{{ usage_notice.left }} included AI credits left this month. {{ 'Review usage' if usage_notice.left else 'Use Built-in for free' }} {{ icon('arrow-right') }}</a>
+    <a class="notice" href="/settings/pro">{{ usage_notice.left|round(2) }} included AI credits left this month. {{ 'Review usage' if usage_notice.left else 'Use Built-in for free' }} {{ icon('arrow-right') }}</a>
     {% endif %}
     {% if show_nav and guest_items and kitchen_role == 'owner' %}
       {% include 'save_guest.html' %}
