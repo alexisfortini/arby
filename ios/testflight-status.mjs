@@ -1,12 +1,9 @@
-// No third-party dependencies. Keep Apple credentials in the protected environment.
+// Protected runner only. The sole mutation adds one processed build to Arby Internal.
 import { sign } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
 
 const app = '6850923112'
-const version = process.env.IOS_VERSION
-const number = process.env.BUILD_NUMBER
-if (!/^\d+\.\d+\.\d+$/.test(version ?? '') || !/^[1-9]\d*$/.test(number ?? '')) {
-  throw Error('Check the release version and build number')
-}
 const groupName = 'Arby Internal'
 const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url')
 
@@ -21,16 +18,18 @@ function authorization() {
   return 'Bearer '+message+'.'+signature.toString('base64url')
 }
 
-async function apple(path) {
+async function apple(path, buildId) {
+  const method = buildId ? 'POST' : 'GET'
   const result = await fetch('https://api.appstoreconnect.apple.com/v1/'+path, {
-    redirect:'error', signal:AbortSignal.timeout(15000), headers:{Authorization:authorization()}
+    method, redirect:'error', signal:AbortSignal.timeout(15000),
+    headers:{Authorization:authorization(), 'Content-Type':'application/json'},
+    body:buildId ? JSON.stringify({data:[{type:'builds',id:buildId}]}) : undefined
   })
-  const json = await result.json()
   if (!result.ok) {
-    const codes = (json.errors || []).map(e=>String(e.code).replace(/[^A-Za-z0-9_.-]/g,'')).join(', ')
-    throw Error('Apple GET '+path.split('?')[0]+' returned '+result.status+' '+codes)
+    throw Object.assign(Error('Apple '+method+' '+path.split('?')[0]+' returned '+result.status),
+                        {status:result.status})
   }
-  return json
+  return result.status === 204 ? null : result.json()
 }
 
 function only(rows, label) {
@@ -38,33 +37,80 @@ function only(rows, label) {
   return rows[0]
 }
 
-async function readBuild() {
-  const result = await apple('builds?'+new URLSearchParams({
+async function readBuild(request, version, number) {
+  const result = await request('builds?'+new URLSearchParams({
     'filter[app]':app, 'filter[version]':number, include:'preReleaseVersion,buildBetaDetail'
   }))
   const related = (b,key) => result.included?.find(x=>x.id===b.relationships?.[key]?.data?.id)?.attributes
-  const row = only(result.data.filter(b=>{
+  const rows = result.data.filter(b=>{
     const v = related(b,'preReleaseVersion')
     return v?.version===version && v.platform==='IOS' && b.attributes.version===number
-  }), 'Arby iOS build')
+  })
+  if (result.links?.next) throw Error('Check build pagination')
+  if (!rows.length) return null
+  const row = only(rows, 'Arby iOS build')
   const a = row.attributes
   const state = related(row,'buildBetaDetail')?.internalBuildState
   console.log('Arby Beta',version,'('+number+')',a.processingState,'Internal',state,'Non-exempt encryption',a.usesNonExemptEncryption ?? 'unset')
-  if (a.processingState!=='VALID' || a.expired!==false || !state) throw Error('Build is not eligible')
-  return row.id
+  if (a.processingState==='PROCESSING') return null
+  if (a.processingState!=='VALID' || a.expired!==false) throw Error('Build is not eligible')
+  return {id:row.id, state, encryption:a.usesNonExemptEncryption}
 }
 
-async function main() {
-  const buildId = await readBuild()
-  const groups = await apple('apps/'+app+'/betaGroups?limit=200')
-  const group = only(groups.data.filter(g=>g.attributes.isInternalGroup===true && g.attributes.name===groupName), 'internal group')
-  const path = 'betaGroups/'+group.id+'/relationships/builds'
-  const links = await apple(path+'?limit=200')
-  if (links.links?.next) throw Error('Check group pagination')
-  console.log(groupName,'assigned',links.data.some(b=>b.type==='builds' && b.id===buildId))
+export async function checkInternal({version, number, distribute=false, request=apple, wait=delay, attempts=60}) {
+  if (!/^\d+\.\d+\.\d+$/.test(version ?? '') || !/^[1-9]\d*$/.test(number ?? '')) {
+    throw Error('Check the release version and build number')
+  }
+  let submitted = false
+  let buildId, groupId
+  for (let i=0; i<(distribute ? attempts : 1); i++) {
+    if (i) await wait(15000)
+    const build = await readBuild(request, version, number)
+    if (!build) {
+      console.log('Waiting for Apple to process this build')
+      continue
+    }
+    if (buildId && build.id!==buildId) throw Error('Build identity changed')
+    buildId = build.id
+    const groups = await request('apps/'+app+'/betaGroups?limit=200')
+    if (groups.links?.next) throw Error('Check group pagination')
+    const group = only(groups.data.filter(g=>g.attributes.isInternalGroup===true &&
+      g.attributes.name===groupName), 'internal group')
+    if (groupId && group.id!==groupId) throw Error('Group identity changed')
+    groupId = group.id
+    const path = 'betaGroups/'+group.id+'/relationships/builds'
+    const links = await request(path+'?limit=200')
+    if (links.links?.next) throw Error('Check group build pagination')
+    const assigned = links.data.some(b=>b.type==='builds' && b.id===build.id)
+    console.log(groupName,'assigned',assigned)
+    if (build.encryption!==false || build.state==='MISSING_EXPORT_COMPLIANCE') {
+      throw Error('Check export compliance for this build in App Store Connect. No declaration submitted.')
+    }
+    if (assigned && build.state==='IN_BETA_TESTING') return
+    if (!distribute) break
+    if (assigned || submitted || group.attributes.hasAccessToAllBuilds) continue
+    if (!['READY_FOR_BETA_TESTING','IN_BETA_TESTING'].includes(build.state)) continue
+    // Never blindly repeat a POST after an ambiguous timeout or conflict.
+    submitted = true
+    try {
+      await request(path, build.id)
+      console.log('Requested assignment to',groupName)
+    } catch (error) {
+      if (![409,500,502,503,504].includes(error.status) &&
+          !['TimeoutError','TypeError'].includes(error.name)) throw error
+      console.log('Assignment uncertain. Checking membership again.')
+    }
+  }
+  throw Error('Internal testing is not confirmed. Recheck this build without uploading again.')
 }
 
-main().catch(error=>{
-  console.error(error.message)
-  process.exitCode=1
-})
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const distribute = process.argv[2] === '--distribute'
+  if (distribute && (process.env.GITHUB_REF!=='refs/heads/main' ||
+      process.env.GITHUB_REPOSITORY!=='alexisfortini/arby' ||
+      process.env.GITHUB_ACTOR!=='alexisfortini' || process.env.GITHUB_TRIGGERING_ACTOR!=='alexisfortini')) {
+    throw Error('Internal distribution requires the repository owner on main')
+  }
+  checkInternal({version:process.env.IOS_VERSION, number:process.env.BUILD_NUMBER, distribute})
+    .catch(error=>{console.error(error.message);process.exitCode=1})
+}

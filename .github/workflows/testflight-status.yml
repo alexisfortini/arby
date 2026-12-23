@@ -12,6 +12,10 @@ on:
         type: string
         required: true
         default: '3'
+      distribute:
+        description: Resume internal distribution of this existing build without uploading
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,7 +25,7 @@ jobs:
   status:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     environment: arby-testflight
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -34,4 +38,10 @@ jobs:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           IOS_VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ inputs.build_number }}
-        run: node ios/testflight-status.mjs
+          DISTRIBUTE: ${{ inputs.distribute }}
+        run: |
+          if [[ "$DISTRIBUTE" == true ]]; then
+            node ios/testflight-status.mjs --distribute
+          else
+            node ios/testflight-status.mjs
+          fi

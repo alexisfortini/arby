@@ -1,21 +1,24 @@
 name: iPhone builds
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "!ios/**/*.md"
+      - "tests/test_testflight_archive.py"
+      - "tools/check_ios_files.py"
+      - ".github/workflows/ios.yml"
+      - ".github/workflows/testflight*.yml"
   pull_request:
     paths:
       - "ios/**"
+      - "!ios/**/*.md"
+      - "tests/test_testflight_archive.py"
       - "tools/check_ios_files.py"
       - ".github/workflows/ios.yml"
+      - ".github/workflows/testflight*.yml"
   workflow_dispatch:
-    inputs:
-      runner:
-        description: GitHub-hosted macOS runner
-        required: true
-        type: choice
-        default: macos-26
-        options:
-          - macos-26
-          - macos-26-intel
 
 permissions:
   contents: read
@@ -27,7 +30,7 @@ concurrency:
 jobs:
   check:
     name: TestFlight archive and simulator tests
-    runs-on: ${{ inputs.runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-26' }}
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -35,7 +38,11 @@ jobs:
           persist-credentials: false
       - name: Check bundle metadata
         run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
           python3 tools/check_ios_files.py
+          python3 -m unittest discover -s tests -p 'test_testflight_archive.py'
+          node --test ios/testflight-status.test.mjs
           bash -n ios/testflight-upload.sh
       - name: Build and inspect unsigned TestFlight archive
         run: |

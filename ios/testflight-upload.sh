@@ -90,7 +90,9 @@ xcodebuild -quiet -project ios/RBKitchen.xcodeproj -scheme 'Arby TestFlight' \
     -destination 'generic/platform=iOS' -archivePath "$archive" \
     "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual 'CODE_SIGN_IDENTITY=Apple Distribution' \
     "RB_TESTFLIGHT_BUILD_NUMBER=$BUILD_NUMBER" "RB_APP_PROFILE=$app_profile" "RB_SHARE_PROFILE=$share_profile" archive
-python3 ios/check_testflight_archive.py "$archive"
+python3 ios/check_testflight_archive.py "$archive" --expected-build "$BUILD_NUMBER"
+version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$archive/Products/Applications/RBKitchen.app/Info.plist")"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid marketing version.' >&2; exit 2; }
 codesign --verify --deep --strict "$archive/Products/Applications/RBKitchen.app"
 
 python3 - "$scratch/ExportOptions.plist" "$APPLE_TEAM_ID" "$bundle_id" "$app_profile" "$share_profile" <<'PY'
@@ -113,7 +115,11 @@ xcodebuild -quiet -exportArchive -archivePath "$archive" -exportPath "$export_di
 shopt -s nullglob
 packages=("$export_dir"/*.ipa)
 [[ "${#packages[@]}" == 1 ]] || { echo 'Expected one signed Arby IPA.' >&2; exit 2; }
+python3 ios/check_testflight_archive.py "${packages[0]}" --expected-build "$BUILD_NUMBER" --expected-version "$version"
 echo 'Verified one signed Arby Beta IPA.'
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'version=%s\nnumber=%s\n' "$version" "$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+fi
 
 if [[ "${UPLOAD_TO_TESTFLIGHT:-true}" == false ]]; then
     exit 0

@@ -4,23 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       build_number:
-        description: Next unused TestFlight build number
-        required: true
+        description: Build number (leave blank to use the workflow run number)
+        required: false
         type: string
       upload:
-        description: Send the verified build to App Store Connect
+        description: Upload to Apple and distribute to Arby Internal
         required: true
         type: boolean
         default: true
-      runner:
-        description: GitHub-hosted macOS runner
-        required: true
-        type: choice
-        default: macos-26
-        options:
-          - macos-26
-          - macos-26-intel
-
 permissions:
   contents: read
 
@@ -30,17 +21,27 @@ concurrency:
 
 jobs:
   upload:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.runner }}
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: xcode-27
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      number: ${{ steps.package.outputs.number }}
     timeout-minutes: 25
     environment: arby-testflight
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
+      - name: Check native release settings
+        run: |
+          python3 tools/check_ios_files.py
+          node --test ios/testflight-status.test.mjs
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${sdk%%.*}" -ge 27
       - name: Sign and verify the archive
+        id: package
         env:
-          BUILD_NUMBER: ${{ inputs.build_number }}
+          BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
           UPLOAD_TO_TESTFLIGHT: ${{ inputs.upload }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
@@ -51,3 +52,22 @@ jobs:
           APP_PROFILE_B64: ${{ secrets.APP_PROFILE_B64 }}
           SHARE_PROFILE_B64: ${{ secrets.SHARE_PROFILE_B64 }}
         run: bash ios/testflight-upload.sh
+
+  distribute:
+    needs: upload
+    if: inputs.upload && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: arby-testflight
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Verify Apple processing and enable only Arby Internal
+        env:
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          IOS_VERSION: ${{ needs.upload.outputs.version }}
+          BUILD_NUMBER: ${{ needs.upload.outputs.number }}
+        run: node ios/testflight-status.mjs --distribute
