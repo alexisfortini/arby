@@ -220,7 +220,9 @@ class SDKTests(unittest.TestCase):
             requests.append((host,request.url.path))
             if host == 'generativelanguage.googleapis.com':
                 if request.url.params.get('pageToken') == 'next':
-                    data = {'models':[{'name':'models/gemini-a','supportedGenerationMethods':['generateContent']}]}
+                    data = {'models':[{'name':'models/gemini-a','supportedGenerationMethods':['generateContent']},
+                                      {'name':'models/gemini-helium','displayName':'Gemini Helium',
+                                       'supportedGenerationMethods':['generateContent']}]}
                 else:
                     data = {'models':[{'name':'models/gemini-b','supportedGenerationMethods':['embedContent']}],
                             'nextPageToken':'next'}
@@ -239,7 +241,7 @@ class SDKTests(unittest.TestCase):
                 httpx2.Client(transport=httpx2.MockTransport(send)) as second:
             google.client = genai.Client(api_key=KEY,vertexai=False,http_options={'httpx_client':client})
             self.addCleanup(google.client.close)
-            self.assertEqual(fetch_models('google',google),{'gemini-a':'gemini-a'})
+            self.assertEqual(fetch_models('google',google),{'gemini-a':'gemini-a','gemini-helium':'Gemini 4 Helium'})
             anthropic.client = Anthropic(api_key=KEY,http_client=second,max_retries=0)
             self.assertEqual(fetch_models('anthropic',anthropic),{'claude-a':'Claude A'})
             for provider,host,mid in [('openai','https://api.openai.com/v1','gpt-a'),('xai','https://api.x.ai/v1','grok-a')]:
@@ -423,6 +425,8 @@ class ProviderPolicyTests(unittest.TestCase):
                    {'gemini-helium':'Gemini Helium'} if name == 'google' else {'gpt-6-luna':'GPT-6 Luna'}):
             manager.discover_and_refresh_models(automatic=True)
         self.assertEqual(manager.choose(), 'builtin')
+        self.assertEqual(next(m['name'] for m in manager.get_available_models() if m['id'] == 'gemini-helium'),
+                         'Gemini 4 Helium')
         self.assertEqual(manager.load_config()['core_model'], 'gemini-4-hydrogen')
         self.assertEqual(manager.choose('gpt-6-luna'), 'gpt-6-luna')
 

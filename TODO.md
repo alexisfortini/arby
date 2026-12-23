@@ -14,6 +14,13 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.9.5 · Model names and tester budgets
+
+- [x] Display Gemini 4 Helium in the model list, voice controls and beta invitations, preserving the same Google API ID. Continue using Helium for sponsored calls. Keep Recipy disconnected.
+- [ ] Before expanding sponsored access, compare Gemini 4 Helium and Neon on the same saved recipes and requests. Check quantities, substitutions, skipped steps, time to answer and actual spend.
+- [ ] Proposed budget, pending approval. Show 500 credits for $5 per tester per month. Use sub-cent accounting, reserve a maximum before each call, then settle against actual usage. Limit the whole group and each provider. Include retries, voice, photos and background requests. Block models without verified prices. Maintain separate personal-key usage.
+- [ ] Start with two Google text models and two invited testers. Verify partial responses, concurrent use, retries, provider bills and month boundaries before opening other providers. Keep existing limits until then.
+
 ## 2.9.4 · Cooking and friend onboarding
 
 [Owner and tester walkthrough](docs/design/FRIENDS.md) · [Check the running version](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/settings?tab=system)
@@ -27,7 +34,8 @@
 - [x] Publish [web beta 2.9.4](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat). Verify both disposable accounts are removed after testing sign-in, uninvited access, recovery options, meal selection, planning, shopping, large cooking text and About.
 - [x] Sign and [upload 2.9.4 (3)](https://github.com/alexisfortini/arby/actions/runs/51399342185) with the Intel Mac fallback. Apple confirmed the upload. See the SDK deadline below.
 - [x] Pass the [iPhone Simulator run](https://github.com/alexisfortini/arby/actions/runs/51399168202) with 10 tests and zero failures. The backend suite passed all 224 tests.
-- [ ] In [App Store Connect](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) check processing, complete any required export compliance with the owner’s approval for this build and confirm internal group availability.
+- [x] Confirm Apple processed build 3 as VALID. The owner approved “None of the algorithms mentioned above” for this build only.
+- [ ] In [App Store Connect](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) save the approved export answer for 2.9.4 (3) and verify Arby Internal testing. [The Developer key could read status but Apple denied the update](https://github.com/alexisfortini/arby/actions/runs/51419436120). Use the Account Holder session. Do not re-upload build 3.
 - [ ] Verify build 3 in TestFlight on a physical iPhone. Check a cold start, background and resume, offline list, timer notifications, import review and VoiceOver. Check external testing separately.
 - [ ] Try a known crab cake recipe. Compare quantities, binder, chilling and instructions against the original through Shop and Cook. Observe two other cooks without coaching.
 - [ ] Start with private imports and a small reviewed collection. Compare uncited suggestions with sourced ones before adding any free API. Defer paid licenses.

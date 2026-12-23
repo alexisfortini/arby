@@ -9,10 +9,14 @@ from app.core.storage import file_lock, read_json, write_json
 REFRESH_INTERVAL = 24 * 3600
 RETRY_INTERVAL = 15 * 60
 
+# The generation number belongs in the display name only.
+HELIUM_ID = 'gemini-helium'
+HELIUM_LABEL = 'Gemini 4 Helium'
+
 # Display order only. Settings, imports and existing conversations keep access
 # to the full connected catalog, including explicitly selected custom models.
 CHAT_PICKS = {
-    'google': ('gemini-helium', 'gemini-4-hydrogen', 'gemini-4-carbon'),
+    'google': (HELIUM_ID, 'gemini-4-hydrogen', 'gemini-4-carbon'),
     'openai': ('gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'),
     'anthropic': ('claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'),
 }
@@ -95,7 +99,7 @@ def fetch_models(name, provider):
             break
         mid = _model_id(name, model)
         if mid:
-            title = getattr(model, 'display_name', '') or mid
+            title = HELIUM_LABEL if mid == HELIUM_ID else getattr(model, 'display_name', '') or mid
             models[mid] = ' '.join(title.split())[:128]
     return models
 

@@ -1,11 +1,12 @@
 // No third-party dependencies. Keep Apple credentials in the protected environment.
 import { sign } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
 
 const app = '6850923112'
-const version = '2.9.4'
-const number = '3'
-const release = process.env.RELEASE_BUILD_3 === 'true'
+const version = process.env.IOS_VERSION
+const number = process.env.BUILD_NUMBER
+if (!/^\d+\.\d+\.\d+$/.test(version ?? '') || !/^[1-9]\d*$/.test(number ?? '')) {
+  throw Error('Check the release version and build number')
+}
 const groupName = 'Arby Internal'
 const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url')
 
@@ -20,18 +21,14 @@ function authorization() {
   return 'Bearer '+message+'.'+signature.toString('base64url')
 }
 
-async function apple(path, method='GET', data) {
-  if (!release && method !== 'GET') throw Error('Read-only check')
+async function apple(path) {
   const result = await fetch('https://api.appstoreconnect.apple.com/v1/'+path, {
-    method, redirect:'error', signal:AbortSignal.timeout(15000),
-    headers: {Authorization:authorization(), 'Content-Type':'application/json'},
-    body:data ? JSON.stringify({data}) : undefined
+    redirect:'error', signal:AbortSignal.timeout(15000), headers:{Authorization:authorization()}
   })
-  if (result.status === 204) return
   const json = await result.json()
   if (!result.ok) {
     const codes = (json.errors || []).map(e=>String(e.code).replace(/[^A-Za-z0-9_.-]/g,'')).join(', ')
-    throw Error('Apple '+method+' '+path.split('?')[0]+' returned '+result.status+' '+codes)
+    throw Error('Apple GET '+path.split('?')[0]+' returned '+result.status+' '+codes)
   }
   return json
 }
@@ -54,46 +51,17 @@ async function readBuild() {
   const state = related(row,'buildBetaDetail')?.internalBuildState
   console.log('Arby Beta',version,'('+number+')',a.processingState,'Internal',state,'Non-exempt encryption',a.usesNonExemptEncryption ?? 'unset')
   if (a.processingState!=='VALID' || a.expired!==false || !state) throw Error('Build is not eligible')
-  return {id:row.id, encryption:a.usesNonExemptEncryption, state}
+  return row.id
 }
 
 async function main() {
-  let build = await readBuild()
+  const buildId = await readBuild()
   const groups = await apple('apps/'+app+'/betaGroups?limit=200')
   const group = only(groups.data.filter(g=>g.attributes.isInternalGroup===true && g.attributes.name===groupName), 'internal group')
   const path = 'betaGroups/'+group.id+'/relationships/builds'
-  const member = async () => {
-    const links = await apple(path+'?limit=200')
-    if (links.links?.next) throw Error('Check group pagination')
-    const assigned = links.data.some(b=>b.type==='builds' && b.id===build.id)
-    console.log(groupName,'assigned',assigned)
-    return assigned
-  }
-  const assigned = await member()
-  if (!release) return
-  if (build.encryption===true) throw Error('Existing declaration conflicts with approval')
-  if (build.encryption == null) {
-    if (build.state!=='MISSING_EXPORT_COMPLIANCE') throw Error('Confirm the compliance state in App Store Connect')
-    await apple('builds/'+build.id, 'PATCH', {
-      type:'builds', id:build.id, attributes:{usesNonExemptEncryption:false}
-    })
-    console.log('Apple accepted compliance for build 3')
-  }
-  let added = assigned
-  for (let count=0; count<12; count++) {
-    await delay(4000)
-    const current = await readBuild()
-    if (current.id!==build.id || current.encryption!==false) throw Error('Verify build and declaration')
-    if (current.state==='MISSING_EXPORT_COMPLIANCE') continue
-    if (await member()) {
-      if (current.state==='IN_BETA_TESTING') return
-    } else if (!added && !group.attributes.hasAccessToAllBuilds && current.state==='READY_FOR_BETA_TESTING') {
-      await apple(path,'POST',[{type:'builds',id:build.id}])
-      console.log('Assigned build 3 to Arby Internal')
-      added = true
-    }
-  }
-  throw Error('Confirm internal tester availability in App Store Connect')
+  const links = await apple(path+'?limit=200')
+  if (links.links?.next) throw Error('Check group pagination')
+  console.log(groupName,'assigned',links.data.some(b=>b.type==='builds' && b.id===buildId))
 }
 
 main().catch(error=>{

@@ -114,6 +114,7 @@ class PersonalControlTests(KitchenTestCase):
         menu = page.select_one('#chatModel')
         self.assertEqual([o['value'] for o in menu.select('option:not([hidden])')],
                          ['builtin', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-4-carbon'])
+        self.assertEqual(menu.select_one('option[value="gemini-helium"]').get_text(strip=True), 'Gemini 4 Helium')
         self.assertEqual(page.select_one('#chatEffort option[selected]')['value'], 'medium')
         selected = menu.select_one('option[selected]')
         self.assertEqual(selected['value'], default)

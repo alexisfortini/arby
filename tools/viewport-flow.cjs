@@ -282,11 +282,12 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   // A full catalog must fit on a compact phone and leave effort reachable.
   await visit('/chat?new=1')
   await q('#chatWorkspace[data-ready=true]').waitFor()
-  const names=['Gemini Helium','Gemini 4 Hydrogen','Gemini 4 Carbon','GPT-6.3 Astra','GPT-6.2 Sol',
+  const names=['Gemini 4 Helium','Gemini 4 Hydrogen','Gemini 4 Carbon','GPT-6.3 Astra','GPT-6.2 Sol',
     'GPT-6.1 Terra','Claude Sonnet 5.5','Claude Opus 5.5','Claude Fable 5.2','Grok 4.7']
   const refresh=labels=>q('#chatModel').evaluate((menu,labels)=>{
     menu.dispatchEvent(new CustomEvent('arby:models',{detail:labels.map(name=>({
-      name,id:name.toLowerCase().replaceAll(' ','-'),recipient:'fixture',providerName:'Test',curated:true,effort:true
+      name,id:name==='Gemini 4 Helium'?'gemini-helium':name.toLowerCase().replaceAll(' ','-'),
+      recipient:'fixture',providerName:'Test',curated:true,effort:true
     }))}))
   },labels)
   await refresh(names.slice(1))
@@ -297,6 +298,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   await q('#modelPicker').click()
   await q('#modelPopover').waitFor({state:'hidden'})
   assert.equal(await q('#engineLabel').textContent(),'Helium')
+  assert.equal(await q('#modelPicker').getAttribute('title'),'Gemini 4 Helium')
   const theme=await page.evaluate(()=>matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')
   await shot('agent-header-'+theme)
   await page.setViewportSize({width:320,height:568})

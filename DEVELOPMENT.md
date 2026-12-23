@@ -52,7 +52,7 @@ The [API key guide](docs/API_KEYS.md) covers Google, OpenAI, Anthropic and xAI. 
 
 ### Chat model checks
 
-A new automatic Google chat prefers Helium when available. The picker follows the connected account’s catalog. Google offers Helium, Hydrogen and Carbon. OpenAI offers Astra, Sol and Terra. Anthropic offers Sonnet, Opus and Fable. Show one current stable numbered Grok. Keep Built-in available without keys and keep explicit selections and existing threads intact. The full model catalog stays in Settings.
+A new automatic Google chat prefers Gemini 4 Helium (API ID `gemini-helium`) when available. The picker follows the connected account’s catalog. Google offers Helium, Hydrogen and Carbon. OpenAI offers Astra, Sol and Terra. Anthropic offers Sonnet, Opus and Fable. Show one current stable numbered Grok. Keep Built-in available without keys and keep explicit selections and existing threads intact. The full model catalog stays in Settings.
 
 Voice uses the selected model. Helium uses Low for live turns and keeps the typed setting (initially Medium) for the next message. Other models use their selected effort. Browser speech recognition supplies the transcript and speech synthesis reads the completed reply. Use `tools/voice-flow.cjs` for simulated speech, `tools/viewport-flow.cjs` for the full picker and `tests/test_key_controls.py` for discovery and pins. These checks do not measure a live provider’s latency.
 

@@ -64,11 +64,11 @@ class BetaInvitations(KitchenTestCase):
         self.assertFalse(Allowance(self.member, self.owner).available)
         self.assertEqual(self.manager().choose_chat(), 'builtin')
         self.assertIn(b'Review AI invitation', self.get('/settings', self.friend).data)
-        self.assertIn(b'Gemini Helium', self.get('/settings/pro', self.friend).data)
+        self.assertIn(b'Gemini 4 Helium', self.get('/settings/pro', self.friend).data)
         for invalid in [dict(self.accept, model='gemini-4-carbon'), dict(self.accept, permission='')]:
             self.assertEqual(self.post('/settings/pro', form=invalid, client=self.friend).status_code, 400)
         self.assertEqual(self.post('/settings/pro', form=self.accept, client=self.friend).status_code, 302)
-        self.assertIn('Included · Helium', self.get('/', self.friend).get_data(as_text=True))
+        self.assertIn('Included · Gemini 4 Helium', self.get('/', self.friend).get_data(as_text=True))
         self.assertNotIn(b'Review AI invitation', self.get('/settings', self.friend).data)
         for path in ['/', '/settings/pro', '/settings/export', '/settings?tab=connections']:
             self.assertNotIn(b'test-sponsor-key', self.get(path, self.friend).data)

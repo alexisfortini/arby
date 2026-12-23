@@ -256,7 +256,7 @@
     const label = destination()?.textContent || 'Built-in';
     // The full model and provider stay available in the picker and accessible name.
     $('engineLabel').textContent = label
-      .replace(/^Gemini (?:4 )?(Neon|Hydrogen|Helium|Carbon)$/i, '$1')
+      .replace(/^(Included · )?Gemini (?:4 )?(Neon|Hydrogen|Helium|Carbon)$/i, '$1$2')
       .replace(/^GPT-[\d.]+ (Astra|Sol|Terra)$/i, '$1')
       .replace(/^Claude (Sonnet|Opus|Fable) [\d.]+$/i, '$1');
     modelPicker.title = label;

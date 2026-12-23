@@ -22,7 +22,7 @@ from app.core.credentials import seal, unlock
 from app.core.reply_preview import current_preview
 from app.core.schemas import WeeklyPlan
 from app.core import document_store, model_catalog
-from app.core.allowance import Allowance, INCLUDED_ID, PersonalLimits
+from app.core.allowance import Allowance, BETA_LABEL, INCLUDED_ID, PersonalLimits
 from app.core.storage import file_lock, read_json, write_json
 
 MAX_INPUT_BYTES = 96_000
@@ -64,7 +64,7 @@ def recipient_id(provider, model_id, endpoint=''):
 NEON_MODEL = 'gemini-4-neon'
 CHAT_EFFORTS = ('low', 'medium', 'high')
 EFFORT_MODELS = {
-    'google': {'gemini-4-hydrogen', 'gemini-helium', NEON_MODEL, 'gemini-4-carbon'},
+    'google': {'gemini-4-hydrogen', model_catalog.HELIUM_ID, NEON_MODEL, 'gemini-4-carbon'},
     'openai': {'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'},
     'anthropic': {'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'},
     'xai': {'grok-4.7', 'grok-4.6', 'grok-4.5'},
@@ -77,7 +77,7 @@ def catalog():
     promo = date.today() < date(2027, 1, 1)
     return [
         ('gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'google', 1.50, 7.50, True),
-        ('gemini-helium', 'Gemini Helium', 'google', 1.50, 7.50, False),
+        (model_catalog.HELIUM_ID, model_catalog.HELIUM_LABEL, 'google', 1.50, 7.50, False),
         ('gemini-4-neon', 'Gemini 4 Neon', 'google', 3.00, 15.00, False),
         ('gemini-4-carbon', 'Gemini 4 Carbon', 'google', 4.00, 20.00, False),
         ('gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', 'google', 0.30, 2.50, False),
@@ -542,7 +542,7 @@ class ModelManager:
         allowance = self.allowance
         if not self.personal_override and allowance.consented():
             result.append({'id': INCLUDED_ID, 'provider': allowance.provider, 'included': True,
-                           'name': 'Included · Helium' if allowance.invitation else 'Included · ' + allowance.provider_name,
+                           'name': 'Included · ' + (BETA_LABEL if allowance.invitation else allowance.provider_name),
                            'recipient': recipient_id(allowance.provider, allowance.model, 'included'),
                            'locked': False, 'recommended': True, 'health': {'status':'ok'},
                            'cost_in': 0, 'cost_out': 0})
@@ -603,8 +603,8 @@ class ModelManager:
 
         models = self.get_available_models()
         picks = model_catalog.chat_picks(models)
-        if 'gemini-helium' in picks:
-            return 'gemini-helium'
+        if model_catalog.HELIUM_ID in picks:
+            return model_catalog.HELIUM_ID
         # Stay with the account's resolved provider. Where its general default
         # is outside the chat menu, prefer the lighter curated everyday option.
         current = self.choose(requested)

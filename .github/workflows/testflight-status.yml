@@ -2,10 +2,16 @@ name: Arby TestFlight status
 on:
   workflow_dispatch:
     inputs:
-      release_build_3:
-        description: Complete approved compliance and enable 2.9.4 (3) for Arby Internal
-        type: boolean
-        default: false
+      version:
+        description: Arby iOS version
+        type: string
+        required: true
+        default: '2.9.4'
+      build_number:
+        description: TestFlight build number
+        type: string
+        required: true
+        default: '3'
 permissions:
   contents: read
 concurrency:
@@ -26,5 +32,6 @@ jobs:
           ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          RELEASE_BUILD_3: ${{ inputs.release_build_3 }}
+          IOS_VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
         run: node ios/testflight-status.mjs

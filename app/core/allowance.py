@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 from app.core import credentials, document_store, paths
+from app.core.model_catalog import HELIUM_ID, HELIUM_LABEL
 
 INCLUDED_ID = 'arby-included'
 PROVIDERS = {
@@ -23,8 +24,8 @@ PROVIDERS = {
 LIMITS = {'free': 5, 'pro': 60, 'personal': 0}
 DEFAULT = {'used': 0, 'attempts': 0}
 BETA_POOL = 30
-BETA_MODEL = 'gemini-helium'
-BETA_LABEL = 'Gemini Helium'
+BETA_MODEL = HELIUM_ID
+BETA_LABEL = HELIUM_LABEL
 BETA_UNAVAILABLE = 'The beta AI allowance is unavailable. Choose Built-in or try again later.'
 
 
