@@ -14,6 +14,21 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.10.0 · Agent, cards and cooking refinement
+
+[Full plan and acceptance criteria](docs/design/CRAB_CAKE_REVIEW.md)
+
+- [x] Move the five orange kitchen links to the sidebar and preserve the conversation on return.
+- [x] Put relevant kitchen activity above the composer and protect timers and progress when dismissed.
+- [x] Simplify cards to one action row and keep full inspection, editing, Undo and selection available.
+- [x] Keep one actionable version of a revised draft and independent quantities for the library and tonight.
+- [x] Keep the composer aligned with the iPhone keyboard and preserve the reading position.
+- [x] Smooth the Ember gradient and check reduced motion.
+- [x] Fix header and card spacing at narrow widths and larger text sizes.
+- [x] Default Cook to Overview and simplify guided controls while preserving deliberate progress.
+- [x] Shorten routine replies and verify the crab cake flow with a fictional recipe.
+- [ ] Verify locally, push and deploy to the isolated beta. Test the physical iPhone keyboard, VoiceOver and counter readability.
+
 ## 2.9.6 · Sponsored beta testing
 
 - [x] Replace the proposed $5 with **200 credits ($2) per invited account** and an **800 credit ($8) shared monthly limit**. Reserve before each paid request and reconcile reported token counts. Keep owner-funded calls separate from personal keys. See [budget and consent](docs/design/FRIENDS.md#how-the-budget-works).

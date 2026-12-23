@@ -1,7 +1,7 @@
 /* Per-kitchen timers stay in this tab. Native alerts receive only the deadline. */
 (() => {
   'use strict';
-  const { $, show, store } = RB;
+  const { $, show, store, icon, request } = RB;
   const bar = $('#kitchenTimer');
   if (!bar) return;
   const control = $('#timerStop'), display = $('#remainingTime'), resume = $('#resumeCooking');
@@ -13,6 +13,58 @@
   const key = 'rb-timer:' + scope;
   const sessionKey = 'rb-cook:' + scope;
   const native = window.RBPhone?.timer;
+  const onAgent = !!$('#chatWorkspace');
+  const activityKey = 'arby-activity:' + scope;
+  const hiddenKey = sessionKey + ':hidden';
+  const destinations = {
+    plan:['calendar-days','/calendar'],
+    recipe:['book-open','/library'],
+    pantry:['carrot','/pantry'],
+    shop:['shopping-basket','/plan/grocery']
+  };
+  let activity, activityExpiry;
+  const sessionIdentity = value => JSON.stringify([value?.source, value?.version, value?.name]);
+  function readActivity() {
+    try {
+      const saved = JSON.parse(store.get(activityKey));
+      if (!saved || !Object.hasOwn(destinations,saved.kind) || saved.until <= Date.now()) return null;
+      if (typeof saved.title !== 'string' || typeof saved.detail !== 'string') return null;
+      const [,path] = destinations[saved.kind];
+      const url = new URL(saved.href, location.origin);
+      return url.origin===location.origin && (url.pathname===path ||
+        (saved.kind==='recipe' && url.pathname.startsWith('/library/view/'))) ? saved : null;
+    } catch { return null; }
+  }
+  function restoreActivity() {
+    clearTimeout(activityExpiry);
+    activity = readActivity();
+    if (activity) activityExpiry = setTimeout(()=>{
+      activity=null;
+      store.remove(activityKey);
+      render();
+    }, activity.until-Date.now());
+  }
+  RB.activity = {
+    record(kind,title,detail,href,seconds=16) {
+      if (!Object.hasOwn(destinations,kind)) return;
+      const limit = Math.max(1, Math.min(900,seconds));
+      store.set(activityKey, JSON.stringify({kind,title:String(title).slice(0,120),
+        detail:String(detail).slice(0,100),href,until:Date.now()+limit*1000}));
+      restoreActivity();
+      render();
+    },
+    clear(){
+      store.remove(activityKey);
+      restoreActivity();
+      if (onAgent) validateSession();
+      else render();
+    },
+    refresh(){
+      restoreActivity();
+      if (onAgent) validateSession();
+      else render();
+    }
+  };
   const maximum = (1440*60 + 59) * 1000;
   const clampLabel = text => Array.from(String(text || '').trim()).slice(0,60).join('');
   let timers = [], listener, task, session, returning = false;
@@ -21,12 +73,18 @@
     const seconds = Math.ceil(ms / 1000);
     return [Math.floor(seconds/60),seconds%60].map(n => String(n).padStart(2,'0')).join(':');
   };
+  function instantVersion(recipe) {
+    const value=JSON.stringify([recipe.name,recipe.servings,recipe.ingredients,recipe.instructions]);
+    let hash=2166136261;
+    for (let i=0;i<value.length;i++) hash=Math.imul(hash^value.charCodeAt(i),16777619);
+    return String(hash>>>0);
+  }
   function target(source) {
     if (source?.hub) return '/cooking#timers';
     if (source?.now) {
       try {
         const recipe = JSON.parse(store.get('rb-now:'+scope));
-        if (recipe && (!source.recipe || source.recipe===recipe.name)) return '/plan/cook?now=1';
+        if (recipe && (!source.recipe || source.recipe===recipe.name) && (!source.version || source.version===instantVersion(recipe))) return '/plan/cook?now=1';
       } catch {}
       return '/cooking#timers';
     }
@@ -56,9 +114,35 @@
       return {...saved,href};
     } catch {}
   }
+  async function validateSession() {
+    const saved = readSession();
+    if (!onAgent || !saved || saved.source.now) {
+      session=saved;
+      render();
+      return;
+    }
+    try {
+      const state=await request('/api/plan/cook/session?' + new URLSearchParams({
+        date:saved.source.date,key:saved.source.key
+      }));
+      if (sessionIdentity(saved)!==sessionIdentity(readSession())) return;
+      session=state.version===saved.version ? saved : null;
+      if (!session) store.remove(sessionKey);
+      render();
+    } catch {
+      // Leave the bookmark available offline through Cook. Keep the Agent
+      // display limited to timers and activities we can verify.
+      session=null;
+      render();
+    }
+  }
   RB.cookSession={
+    instantVersion,
     read:readSession,
-    save(value) {store.set(sessionKey,JSON.stringify(value));},
+    save(value) {
+      if (store.get(hiddenKey)!==sessionIdentity(value)) store.remove(hiddenKey);
+      store.set(sessionKey,JSON.stringify(value));
+    },
     finish(source) {
       const href=target(source);
       if (readSession()?.href===href) store.remove(sessionKey);
@@ -68,40 +152,50 @@
     }
   };
   dismiss.onclick=()=>{
-    const current=session;
-    if (!current) return;
-    store.remove(sessionKey);
-    session=null;
-    render();
-    showToast('Cooking shortcut hidden.','info',5000,{label:'Undo',run:()=>{
-      RB.cookSession.save(current);
-      session=current;
+    if (session && store.get(hiddenKey)!==sessionIdentity(session)) {
+      const identity=sessionIdentity(session);
+      store.set(hiddenKey,identity);
       render();
-    }});
+      showToast('Cooking shortcut hidden.','info',5000,{label:'Undo',run:()=>{
+        if (store.get(hiddenKey)===identity) store.remove(hiddenKey);
+        render();
+      }});
+    } else {
+      store.remove(activityKey);
+      restoreActivity();
+      render();
+    }
   };
   function text(node,value) {
     if (node.textContent!==value) node.textContent=value;
   }
   function player(first) {
-    bar.hidden=cookingControls || (!session && !first);
+    const current = session && store.get(hiddenKey)!==sessionIdentity(session) ? session : null;
+    const recent = onAgent && activity;
+    bar.hidden=cookingControls || (!current && !first && !recent);
     document.body.classList.toggle('has-player',!bar.hidden);
     if (bar.hidden) return;
     bar.classList.toggle('done',!!first?.finished);
-    bar.classList.toggle('with-dish',!!session);
-    resume.href=session?.href || target(first.source);
+    bar.classList.toggle('has-timer',!!first);
+    bar.classList.toggle('with-dish',!!current);
+    const symbol=first?'timer':current?'cooking-pot':destinations[recent.kind][0];
+    const badge=$('#activityIcon');
+    if (badge.dataset.symbol!==symbol) {
+      badge.dataset.symbol=symbol;
+      badge.innerHTML=icon(symbol);
+    }
+    resume.href=first ? target(first.source) : (current?.href || recent.href);
     const more=timers.length>1?' +'+(timers.length-1):'';
-    const detail=session?.total && session.view==='step'?'Step '+(session.step+1)+' of '+session.total:'Overview';
-    text(title,session?.name || first.name);
-    text(subtitle,session?detail:more?'Timers'+more:'');
-    text($('#playerIntent'),session?'Resume':resume.hash==='#timers'?'Open timers':'Return to cooking');
+    const detail=current?.total && current.view==='step'?'Step '+(current.step+1)+' of '+current.total:'Overview';
+    text(title,first?.name || current?.name || recent.title);
+    text(subtitle,first ? (first.paused?'Paused':more?'Timers'+more:'') : current ? detail : recent.detail);
+    text($('#playerIntent'),first?(resume.hash==='#timers'?'Open timers':'Return to cooking'):current?'Resume':'Open');
     timerLink.hidden=!first;
-    control.hidden=!!session;
-    dismiss.hidden=!session;
+    control.hidden=!first || !!current;
+    dismiss.hidden=!!first;
     if (first) {
-      const value=first.finished?'Time’s up':format(clock(first));
-      text(display,value);
-      const generic=session && (first.name===session.name || first.name.startsWith('Step '+(session.step+1)+' · '));
-      text(timerName,first.paused?'Paused'+more:session?(generic || more?'Timer':first.name)+more:'');
+      text(display,first.finished?'Time’s up':format(clock(first)));
+      text(timerName,'');
       text(control,first.finished?'Dismiss':'Cancel');
       control.setAttribute('aria-label',control.textContent+' '+first.name);
       control.onclick=()=>cancel(first);
@@ -200,7 +294,9 @@
     if(Number.isFinite(delay)) task=setTimeout(render,Math.max(100,delay+8));
   }
   function restore() {
-    session=readSession();
+    const saved=readSession();
+    session=onAgent && saved && !saved.source.now ? null : saved;
+    restoreActivity();
     if (instantLink) {
       instantLink.hidden=true;
       try {
@@ -233,7 +329,8 @@
       }
     } catch {}
     persist();
-    render();
+    if (onAgent) validateSession();
+    else render();
   }
   RB.timer={
     get running() {return timers.some(item=>item.end>Date.now());},
@@ -264,7 +361,7 @@
     event.preventDefault();
     show('timerSheet');
   });
-  document.addEventListener('visibilitychange',()=>{if(!returning)render();});
+  document.addEventListener('visibilitychange',()=>{if(!returning){if (onAgent && !document.hidden) validateSession(); else render();}});
   window.addEventListener('pagehide',()=>{returning=true;clearTimeout(task);});
   window.addEventListener('pageshow',event=>{if(event.persisted || returning){returning=false;restore();}});
   // Deferred scripts run after the markup is ready. Load before cook.js can

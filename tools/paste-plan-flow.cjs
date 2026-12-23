@@ -23,6 +23,7 @@ require('./flow.cjs')('Paste, adjust, save or reuse a shared plan without an AI 
   assert.equal(await q('.proposal-row img').count(),0)
   assert.equal(await q('.proposal-row input[type=date]').nth(1).inputValue(),next)
   assert.equal(await q('.proposal-row input[type=time]').nth(1).inputValue(),'15:00')
+  await button('Edit choices').click()
   await q('.proposal-row').last().getByRole('checkbox').uncheck()
   await shot('paste-draft')
   const area=await page.evaluate(()=>{
@@ -62,6 +63,7 @@ require('./flow.cjs')('Paste, adjust, save or reuse a shared plan without an AI 
   assert.equal(await q('.proposal-row').count(),2)
   assert.equal(await q('.proposal-row input[type=date]').nth(1).inputValue(),next)
   assert.equal(await q('.proposal-row input[type=time]').nth(1).inputValue(),'15:00')
-  await button('Dismiss').click()
-  await q('.proposal-title').filter({hasText:'Dismissed'}).waitFor()
+  await q('.proposal').last().getByLabel('More actions').click()
+  await button('Dismiss draft').click()
+  await q('.proposal-receipt .proposal-title,.receipt-status').filter({hasText:'Dismissed'}).waitFor()
 })

@@ -233,7 +233,7 @@ def quick_reply(message, context, messages):
     from app.core.plan_capture import plan_text
     parsed = plan_text(text, current, context.get('recipes', []))
     if parsed:
-        return reply('Check the dates and choose what to keep. These entries will join your plan without replacing anything.', *parsed)
+        return reply('Here’s your plan draft.', *parsed)
     use_ingredients = bool(re.search(r"\b(?:what can i|what should i|use what|i have|i’ve got|i've got|from my pantry|in the fridge|in my fridge|make (?:something )?(?:from|with))\b", lower))
     is_list = re.match(r'^(?:add|buy|log|schedule|groceries|pantry|shopping|plan)\b', lower)
     is_recipe = (lower.startswith(('{','[')) or re.search(r'\b(?:ingredients|directions|instructions|method|steps)\s*[:.]', lower)
@@ -457,5 +457,5 @@ def quick_reply(message, context, messages):
         slot = re.search(r'\b(breakfast|brunch|lunch|dinner)\b',lower)[0]
         return reply('I don’t see '+slot+' on [Plan](/calendar?date='+day.isoformat()+'). How about **'+dish['name']+'**?',
                      schedule(dish,day,label=slot.capitalize()))
-    return reply('Try **' + dish['name'] + '**. You can cook it now, change it, or pick a day.',
+    return reply('Try **' + dish['name'] + '**.',
                  schedule(dish, day, at=time))

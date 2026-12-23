@@ -92,13 +92,12 @@ img{display:block;max-width:100%;height:auto}
 }
 .navbar-in{height:var(--nav-h);display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:1440px;margin:auto;padding:0 max(var(--gutter),env(safe-area-inset-right)) 0 max(var(--gutter),env(safe-area-inset-left))}
 .has-nav .navbar-in{
-  display:grid;grid-template-columns:44px minmax(0,1fr) auto minmax(0,1fr) 44px;
-  grid-template-areas:"history brand links tools tools";gap:12px
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  grid-template-areas:"history brand tools";gap:8px
 }
 .history-tools{grid-area:history;display:flex}
-.has-nav .brand{grid-area:brand;justify-self:start}
+.has-nav .brand{grid-area:brand;justify-self:center}
 .has-nav .right-tools{grid-area:tools;justify-self:end}
-.has-nav .desktop-nav{grid-area:links}
 .has-nav .brand img{width:72px;margin-bottom:-3px}
 .history-tools .round,.ios-navbar .right-tools .round{
   background:var(--pane);border:1px solid var(--rim);color:var(--text);box-shadow:var(--float)
@@ -107,19 +106,12 @@ img{display:block;max-width:100%;height:auto}
 .chatting .ios-navbar .thread-control{display:inline-flex}
 .brand{display:inline-flex;align-items:center;justify-content:flex-start;flex:none;min-height:44px;text-decoration:none}
 .brand img{width:91px;height:auto;display:block;margin-bottom:-5px}
-.desktop-nav,.right-tools,.actions,.center,.identity,.section-head,.recipe-meta,.page-heading,.kitchen-notice{display:flex;align-items:center}
-.desktop-nav{gap:3px}
-.desktop-nav a{display:inline-flex;align-items:center;gap:7px;font-size:min(.9rem,1.5vw);color:var(--muted);font-weight:550;min-height:44px;padding:0 15px;border-radius:12px;white-space:nowrap}
+.right-tools,.actions,.center,.identity,.section-head,.recipe-meta,.page-heading,.kitchen-notice{display:flex;align-items:center}
 .nav-symbol{display:grid;place-items:center;flex:none}
-.desktop-nav [data-lucide]{width:18px;height:18px}
-.desktop-nav [aria-current],.ios-tab-bar [aria-current]{color:var(--tomato-ink)}
-.desktop-nav [aria-current]{background:var(--wash);border-radius:99px}
-:is(.desktop-nav,.ios-tab-bar) [aria-current] svg{stroke-width:2.1}
 .right-tools{gap:8px;justify-content:flex-end}
 #homePreferences{background:var(--bg)}
 #homePreferences .sheet-top{background:transparent}
 .ios-navbar .right-tools .avatar{min-height:44px;width:44px;height:44px;color:var(--tomato-ink)}
-.ios-tab-bar{display:none}
 .ios-back-button,.text-action,.inline-link{display:inline-flex;align-items:center;gap:7px;font-weight:620;color:var(--pine);font-size:.91rem;min-height:44px}
 .ios-back-button{margin:-17px 0 10px -5px;color:var(--tomato-ink);gap:3px;font:600 .9rem/1.2 var(--ui)}
 .ios-back-button [data-lucide]{width:18px;height:18px}
@@ -250,7 +242,6 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
 @keyframes sheet-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(hover:hover){
   .menu-item:hover,.quiet:hover,.ghost:hover,.soft:hover,.workspace-button:hover,.outline-btn:hover{background:var(--dim);color:var(--text)}
-  .desktop-nav a:hover,.ios-tab-bar a:hover{color:var(--tomato-ink)}
   .settings-overview .profile-card:hover{background:var(--raised);border-color:var(--faint)}
   .primary:hover,.workspace-send:hover{background:var(--brand-orange);color:var(--action-ink)}
   .black:hover,.green:hover{opacity:.88}
@@ -264,10 +255,7 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
   html:has(.has-nav){scrollbar-gutter:stable}
 }
 @media(max-width:1000px){
-  .desktop-nav{gap:0}
-  .desktop-nav a{padding:0 8px;gap:5px;font-size:.8125rem}
-  .desktop-nav [data-lucide]{width:16px;height:16px}
-  .right-tools{gap:5px}
+  .right-tools{gap:8px}
   .navbar-in{gap:10px}
 }
 @media(max-width:900px){
@@ -280,44 +268,15 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
 }
 @media(max-width:699px), (max-width:900px) and (pointer:coarse), (max-height:520px) and (pointer:coarse){
   :root{
-    --tab-top:6px;--tab-edge:max(12px,env(safe-area-inset-bottom));
-    --float-edge:clamp(12px,4.1vw,20px);
+    --float-edge:clamp(14px,4.1vw,20px);
     --dock-left:max(var(--float-edge),env(safe-area-inset-left));
     --dock-right:max(var(--float-edge),env(safe-area-inset-right));
-    --tab-target:max(56px,calc(26px + 1.6rem));
-    --tab-space:calc(2px + var(--tab-top) * 2 + var(--tab-target) + var(--tab-edge));
   }
-  html:has(.has-nav:not(.keyboard,.chat-focus)){scroll-padding-bottom:calc(var(--tab-space) + 20px)}
-  .has-nav{--bar:var(--tab-space);padding-bottom:var(--bar)}
   .has-nav .navbar-in{
-    grid-template-columns:1fr auto 1fr;grid-template-areas:"history brand tools";gap:4px;
-    padding-inline:max(var(--float-edge),env(safe-area-inset-left)) max(var(--float-edge),env(safe-area-inset-right))
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    padding-inline:var(--dock-left) var(--dock-right)
   }
   .has-nav .brand img{width:68px}
-  .has-nav .right-tools{gap:2px}
-  .desktop-nav{display:none}
-  .ios-tab-bar{
-    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
-    position:fixed;z-index:35;bottom:var(--tab-edge);left:var(--dock-left);right:var(--dock-right);
-    max-width:var(--dock-width);margin:auto;padding:var(--tab-top);border-radius:48px;
-    border:1px solid var(--rim);background:var(--pane);box-shadow:var(--float);font-family:var(--ui);
-    -webkit-backdrop-filter:blur(20px) saturate(120%);backdrop-filter:blur(20px) saturate(120%)
-  }
-  .ios-tab-bar [aria-current]{background:var(--wash);border-radius:36px}
-  .ios-tab-bar [aria-current] [data-lucide]{color:var(--tomato-ink)}
-  .ios-tab-bar a{
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-    min-width:0;min-height:var(--tab-target);color:var(--muted);
-    font-size:clamp(.6875rem,2.82vw,.75rem);line-height:1.15;font-weight:500;text-align:center
-  }
-  .ios-tab-bar a:focus-visible{outline-offset:-3px}
-  .ios-tab-bar .tab-label{max-width:100%;font-size:min(1em,3.9vw,14px);letter-spacing:-.015em}
-  .ios-tab-bar [data-lucide]{width:23px;height:23px;stroke-width:1.8}
-  .ios-tab-bar [aria-current]{font-weight:650}
-  /* On Agent the five icons launch tools. Only an open tool is selected. */
-  .ask-page .ios-tab-bar a{color:var(--text)}
-  .ask-page .ios-tab-bar [data-lucide]{color:var(--tomato-ink)}
-  .keyboard .ios-tab-bar{display:none}
 }
 @media(max-width:640px){
   .page-heading .actions{gap:6px}
@@ -335,7 +294,7 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
   .section-head{gap:8px}
   .section-head .text-action{font-size:.85rem}
   .stack{gap:14px}
-  .right-tools{gap:5px}
+  .right-tools{gap:8px}
 }
 @media(max-width:365px){
   :root{--gutter:14px}
@@ -345,15 +304,12 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
 }
 @media(max-height:520px){
   :root{
-    --nav-h:52px;--tab-top:2px;--tab-target:max(46px,calc(21px + 1.5rem));
-    --tab-edge:max(5px,env(safe-area-inset-bottom))
+    --nav-h:52px
   }
   .ios-navbar{position:relative}
   html{scroll-padding-top:10px}
   .ios-sheet .sheet-top{padding-block:8px 5px}
   .sheet-top:before{display:none}
-  .ios-tab-bar a{gap:2px}
-  .ios-tab-bar [data-lucide]{width:20px;height:20px}
 }
 @media(max-width:900px), (pointer:coarse) and (max-height:520px){
   body.keyboard{--bar:0px}
@@ -361,9 +317,8 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
   body.keyboard .sheet-content{padding-bottom:18px}
 }
 @media(min-width:700px) and (max-width:970px) and (pointer:fine){
-  .has-nav .navbar-in{grid-template-columns:44px minmax(60px,1fr) auto minmax(60px,1fr) 44px;gap:7px;padding-inline:14px}
+  .has-nav .navbar-in{gap:8px;padding-inline:14px}
   .has-nav .brand img{width:60px}
-  .desktop-nav a{padding-inline:7px}
 }
 /* Shared sidebar. Keep the search field within reach while browsing history. */
 dialog#historySheet{
@@ -376,7 +331,12 @@ dialog#historySheet[open]{animation:history-in .23s cubic-bezier(.2,.75,.25,1)}
 #historySheet .sheet-top{padding:calc(env(safe-area-inset-top) + 14px) 20px 6px}
 #historySheet .sheet-top:before{display:none}
 #historySheet .sheet-content{padding:0 14px max(18px,env(safe-area-inset-bottom));gap:8px}
-.history-search{position:sticky;top:0;padding-block:6px;z-index:1;background:var(--bg)}
+.history-search{position:relative;padding-block:6px}
+.sidebar-tools{display:grid;padding-bottom:9px;border-bottom:var(--hair)}
+#historySheet .sidebar-tools .menu-item{justify-content:flex-start;gap:13px;font-weight:580}
+.sidebar-tools svg{color:var(--tomato-ink)}
+.sidebar-tools [aria-current]{background:var(--wash)}
+@media(prefers-reduced-motion:reduce){dialog#historySheet[open]{animation:none}}
 .history-search svg{position:absolute;top:50%;left:13px;transform:translateY(-50%);color:var(--muted)}
 #historySheet input[type=search]{padding-left:42px;background:var(--wash);border-color:transparent}
 #historySheet .menu-item{padding:10px;min-height:46px;border:0;border-radius:14px}
@@ -393,7 +353,6 @@ dialog#historySheet[open]{animation:history-in .23s cubic-bezier(.2,.75,.25,1)}
 @media(prefers-reduced-motion:no-preference){
   .kitchen-tool .arby-content{animation:open-tool .22s cubic-bezier(.2,.7,.3,1)}
   .agent-return .arby-content{animation:return-agent .18s ease-out}
-  .ios-tab-bar a:active{transform:scale(.95)}
 }
 @keyframes open-tool{from{opacity:.55;transform:translateY(7px)}}
 @keyframes return-agent{from{opacity:.65}}
@@ -409,13 +368,12 @@ dialog#historySheet[open]{animation:history-in .23s cubic-bezier(.2,.75,.25,1)}
 @media(hover:hover){.history-row:hover,#historySheet .menu-item:hover{background:var(--wash)}}
 @media(prefers-reduced-transparency:reduce){
   :root,:root[data-theme=dark]{--pane:var(--paper);--rim:var(--border)}
-  .ios-tab-bar,dialog::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 @media print{
-  .ios-navbar,.ios-tab-bar,.app-footer,.ios-back-button,.no-print,dialog,button,#toastContainer{display:none!important}
+  .ios-navbar,.app-footer,.ios-back-button,.no-print,dialog,button,#toastContainer{display:none!important}
   :root{color-scheme:light;--text:black;--bg:white;--paper:white;--muted:#333;--pine:black;--wash:white}
   body,.arby-content{display:block;min-height:0;padding:0}
   .panel,.food-card,li{break-inside:avoid}

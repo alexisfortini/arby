@@ -50,6 +50,7 @@ require('./flow.cjs')('Owner decision studio previews',async({assert,page,visit,
   await visit('/inspiration/rigatoni')
   await capture('dish',true)
   await nav(()=>button('Cook now').click())
+  await q('[data-view=step]').click()
   await q('#nextStep').click()
   await q('#stepTimers button').first().waitFor()
   await capture('cook',true)

@@ -368,7 +368,7 @@
         else addEventListener('load',restore,{once:true});
       } else store.remove(key+'destination');
     }
-    for (const link of $$('.desktop-nav a,.ios-tab-bar a,.close-tool,.kitchen-tool .brand')) {
+    for (const link of $$('.sidebar-tools a,.close-tool,.kitchen-tool .brand')) {
       link.addEventListener('click', event=>{
         if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         const url = new URL(link.href);
@@ -516,6 +516,7 @@
       values.is_leftover = entryForm.elements.is_leftover.checked;
       if (!values.notes) delete values.notes;
       const result = await request('/api/kitchen/entry',{...values, ...source});
+      RB.activity?.record('plan',values.name || 'Meal plan','Added to plan','/calendar?date='+encodeURIComponent(result.date));
       hide();
       done(result.count === 1 ? 'Added to plan.' : 'Added '+result.count+' entries.',result,
         location.pathname === '/calendar' && values.date === $('#planPage')?.dataset.date ? 'reload' :
@@ -711,25 +712,38 @@
   revealHelp();
   window.addEventListener('hashchange',revealHelp);
   const vp = window.visualViewport;
-  const keyboard = () => {
-    const editing=document.activeElement?.matches('textarea,input,select');
-    const active=Boolean(vp && vp.scale===1 && vp.height < window.innerHeight * .8 && editing);
-    document.body.classList.toggle('keyboard',active);
-    if (vp && vp.scale === 1) {
-      const style=document.documentElement.style;
-      style.setProperty('--viewport',vp.height+'px');
-      style.setProperty('--pan-top',active ? vp.offsetTop+'px' : '0px');
-      // iOS can pan the visual viewport independently of the sheet's fixed
-      // containing block. Only compensate for the height still obscured.
-      const obscured=active ? Math.max(0,window.innerHeight-vp.height-vp.offsetTop) : 0;
-      style.setProperty('--keyboard-inset',Math.round(obscured)+'px');
+  let keyboardFrame = 0;
+  let restingHeight = window.innerHeight;
+  let restingWidth = window.innerWidth;
+  function updateViewport() {
+    keyboardFrame = 0;
+    if (vp && vp.scale !== 1) return;
+    const editing = document.activeElement?.matches('textarea,input:not([type=checkbox],[type=radio],[type=button]),[contenteditable=true]');
+    const visible = vp?.height ?? window.innerHeight;
+    if (Math.abs(window.innerWidth - restingWidth) > 36) {
+      restingWidth = window.innerWidth;
+      restingHeight = window.innerHeight;
     }
+    // Safari can overlay the keyboard. The native shell can instead resize
+    // its entire web view. Apply an inset only to the obscured portion.
+    const obscured = Math.max(0, window.innerHeight - visible - (vp?.offsetTop || 0));
+    const active = !!editing && (obscured > 64 || restingHeight - visible > 100);
+    if (!editing) restingHeight = window.innerHeight;
+    const style = document.documentElement.style;
+    document.body.classList.toggle('keyboard', active);
+    style.setProperty('--viewport', Math.round(visible)+'px');
+    style.setProperty('--pan-top', active ? Math.round(vp?.offsetTop || 0)+'px' : '0px');
+    style.setProperty('--keyboard-inset', active ? Math.round(obscured)+'px' : '0px');
+  }
+  const keyboard = () => {
+    if (!keyboardFrame) keyboardFrame = requestAnimationFrame(updateViewport);
   };
   vp?.addEventListener('resize', keyboard, {passive:true});
-  vp?.addEventListener('scroll',keyboard,{passive:true});
-  document.addEventListener('focusin',keyboard);
-  document.addEventListener('focusout',()=>requestAnimationFrame(keyboard));
-  keyboard();
+  vp?.addEventListener('scroll', keyboard, {passive:true});
+  addEventListener('resize', keyboard, {passive:true});
+  document.addEventListener('focusin', keyboard);
+  document.addEventListener('focusout', keyboard);
+  updateViewport();
   window.addEventListener('pageshow', event => {
     if (event.persisted && document.body.dataset.account) location.reload();
   });
@@ -759,7 +773,7 @@ for(const input of document.querySelectorAll('.quick-line textarea')) {
   const send=(action,extra={})=>channel.postMessage({action,scope:document.body.dataset.scope||'',...extra});
   window.triggerHaptic=()=>send('selection');
   document.addEventListener('click',e=>{
-    if (e.isTrusted && e.target.closest('.ios-tab-bar a:not([aria-current]),.close-tool,.effort-options label,[data-theme-toggle],[data-glow-toggle]')) window.triggerHaptic();
+    if (e.isTrusted && e.target.closest('.sidebar-tools a:not([aria-current]),.close-tool,.effort-options label,[data-theme-toggle],[data-glow-toggle]')) window.triggerHaptic();
   });
   window.print=()=>send('print');
   if(!navigator.share) {

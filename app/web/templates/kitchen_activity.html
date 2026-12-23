@@ -1,0 +1,14 @@
+    <aside id="kitchenTimer" aria-label="Kitchen activity" hidden>
+      <a id="resumeCooking" href="/cooking">
+        <span id="activityIcon" aria-hidden="true"></span>
+        <span class="sr-only" id="playerIntent"></span>
+        <span><strong id="playerDish"></strong> <small id="playerStep"></small></span>
+      </a>
+      <button type="button" id="playerTimers" data-open="timerSheet" aria-haspopup="dialog" aria-controls="timerSheet">
+        <span class="sr-only">Open timers</span>
+        <b role="timer" id="remainingTime"></b>
+        <small id="playerTimerName"></small>
+      </button>
+      <button type="button" id="timerStop">Cancel</button>
+      <button type="button" id="hidePlayer" aria-label="Hide activity" title="Hide activity">{{ icon('x') }}</button>
+    </aside>

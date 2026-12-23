@@ -87,6 +87,7 @@ require('./flow.cjs')('Private invitations, view-only kitchen, revoke, cancel an
     await child.goto('/calendar')
     assert.equal(await child.locator('#planQuick:visible, [data-done]:visible, .round[data-inspect]:visible').count(),0)
     await child.locator('.plan-item:visible').first().click()
+    await child.getByRole('button',{name:'Guided',exact:true}).click()
     await child.locator('#nextStep:visible').click()
     await child.getByText('View only. Your checkmarks',{exact:false}).waitFor()
     await child.getByRole('button',{name:'Back to plan'}).click()

@@ -39,14 +39,16 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
 
   // Every kitchen tool sits over this exact thread. Neither closing the tool
   // nor preparing an editable handoff can spend a second generation.
-  const tools=await q('.ios-tab-bar').isVisible()?'.ios-tab-bar':'.desktop-nav';
+  const tools='.sidebar-tools';
   await q('#chatInput').fill('Keep my note');
+  await q('.ios-navbar button[data-open=historySheet]:visible').click();
   await q(tools+' a[href="/pantry"]').click();
   await q('#pantryList').waitFor();
   await q('.close-tool').click();
   await ready();
   assert.equal(page.url(),thread);
   assert.equal(await q('#chatInput').inputValue(),'Keep my note');
+  await q('.ios-navbar button[data-open=historySheet]:visible').click();
   await q(tools+' a[href="/plan/grocery"]').click();
   await q('#askShopping').click();
   await ready();
@@ -106,6 +108,7 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   await q('#chatInput').fill('Plan an iced tea for Wednesday');
   await button('Send message').click();
   await page.waitForFunction(()=>window.turnAccepted);
+  await q('.ios-navbar button[data-open=historySheet]:visible').click();
   await q(tools+' a[href="/plan/grocery"]').click();
   const question=await q('#askShopping').getAttribute('data-ask');
   await q('#askShopping').click();

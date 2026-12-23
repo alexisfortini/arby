@@ -2,8 +2,8 @@
 require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard geometry',async({assert,page,q,button,shot,visit,nav})=>{
   await q('#chatWorkspace[data-ready=true]').waitFor()
   await page.evaluate(()=>document.fonts.ready)
-  assert.deepEqual(await q('.ios-tab-bar .tab-label').allTextContents(),['Plan','Recipes','Pantry','Shop','Cook'])
-  assert.equal(await q('.desktop-nav [aria-current],.ios-tab-bar [aria-current],.close-tool').count(),0)
+  assert.deepEqual(await q('.sidebar-tools a span').allTextContents(),['Plan','Recipes','Pantry','Shop','Cook'])
+  assert.equal(await q('.sidebar-tools [aria-current],.close-tool').count(),0)
   assert.ok(await q('#quoteCredit').isVisible())
   assert.ok(await q('#heroQuote').evaluate(node=>JSON.parse(node.dataset.greetings)
     .every(([start,end,author])=>author && !/^["“]/.test(start) && !/["”]$/.test(end))))
@@ -23,8 +23,8 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
       const buttons=[...document.querySelectorAll('#quickPicks button')].filter(el=>el.getClientRects().length)
         .map(el=>el.getBoundingClientRect())
       return {width:composer.width,height:composer.height,field:field.height,
-        simpleHeader:header.length===(topTabs?8:3) && header[0].matches('#askHistory') && header[1].matches('.brand') && header.at(-1).matches('.avatar[data-open=accountSheet]'),
-        navigation:topTabs ? !!nav && !bar && brand.right<=nav.left && nav.right<=tools.left : !!bar && !nav,
+        simpleHeader:header.length===3 && header[0].matches('#askHistory') && header[1].matches('.brand') && header.at(-1).matches('.avatar[data-open=accountSheet]'),
+        navigation:!nav && !bar && brand.right<=tools.left,
         fits:[voice,add,prefs,model,history].every(r=>r && r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
         preferencesInComposer:prefs.top>=composer.top && prefs.bottom<=composer.bottom,
         aboveTabBar:composer.bottom<=(bar?.height?bar.top:innerHeight)+1 && (!bar ||
@@ -44,14 +44,13 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
       const clipped=await page.evaluate(()=>{
         const title=document.querySelector('#heroQuote'), credit=document.querySelector('#quoteCredit')
         const original=[...title.childNodes], author=credit.textContent, hidden=credit.hidden
-        const tab=document.querySelector('.ios-tab-bar').getBoundingClientRect()
         const tooTall=JSON.parse(title.dataset.greetings).filter(([lead,end,name=''])=>{
           const accent=document.createElement('span')
           accent.textContent=end
           title.replaceChildren(lead+' ',accent)
           credit.textContent=name
           credit.hidden=!name
-          return document.querySelector('#chatComposer').getBoundingClientRect().bottom>(tab.height?tab.top:innerHeight)+1
+          return document.querySelector('#chatComposer').getBoundingClientRect().bottom>innerHeight+1
         })
         title.replaceChildren(...original)
         credit.textContent=author
@@ -86,7 +85,11 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     assert.ok(await q('#quickActions').isVisible())
     await q('#chatInput').blur()
   }
-  const navigation=touch?'.ios-tab-bar':'.desktop-nav'
+  const navigation='.sidebar-tools'
+  const tab = async href=>{
+    await q('.ios-navbar button[data-open=historySheet]:visible').click()
+    await nav(()=>q(navigation+' a[href="'+href+'"]').click())
+  }
   const measureNavigation=()=>page.evaluate(selector=>{
     const header=document.querySelector('.ios-navbar')
     const bounds=element=>{
@@ -106,17 +109,20 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     await page.setViewportSize({width,height:768})
     const initial=await measureNavigation()
     for(const path of ['/calendar','/library','/pantry','/plan/grocery','/cooking']){
-      await nav(()=>q(`${navigation} a[href="${path}"]`).click())
+      await tab(path)
       assert.equal(await q(`${navigation} [aria-current=page]`).getAttribute('href'),path)
-      assert.deepEqual(await measureNavigation(),initial,`Navigation shifted on ${path} at ${width}px`)
+      const layout=await measureNavigation()
+      const logoCenter=layout.brand[0]+layout.brand[2]/2
+      const headerCenter=layout.header[0]+layout.header[2]/2
+      assert.ok(Math.abs(logoCenter-headerCenter)<=2, JSON.stringify(layout))
+      assert.equal(layout.header[3],initial.header[3])
       assert.ok(await q('.close-tool').isVisible())
     }
     await nav(()=>q('.close-tool').click())
     await q('#chatWorkspace[data-ready=true]').waitFor()
-    assert.equal(await q('.desktop-nav [aria-current],.ios-tab-bar [aria-current],.close-tool').count(),0)
+    assert.equal(await q('.sidebar-tools [aria-current],.close-tool').count(),0)
   }
   assert.equal(await page.title(),'Agent · Arby')
-  const tab = href=>nav(()=>q(navigation+' a[href="'+href+'"]').click())
   const ready = ()=>q('#chatWorkspace[data-ready=true]').waitFor()
   await ready()
   const moving = ()=>page.evaluate(()=>getComputedStyle(document.querySelector('.ember-wash'),'::after').animationName)
@@ -124,7 +130,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   assert.equal(await moving(),'none','Returning to Agent must not replay the glow')
   await visit('/chat?new=1')
   await ready()
-  assert.ok(await q('.ember-wash').evaluate(node=>Math.abs(node.clientHeight-Math.min(window.innerHeight*.35,360))<=1))
+  assert.ok(await q('.ember-wash').evaluate(node=>Math.abs(node.clientHeight-Math.min(window.innerHeight*.42,410))<=1))
   assert.equal(await moving(),'ember-drift')
   const glowTransform = () => page.evaluate(() =>
     getComputedStyle(document.querySelector('.ember-wash'),'::after').transform
@@ -180,10 +186,11 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   assert.ok(await q('#quickActions').isVisible())
   assert.equal(await input.inputValue(),await input.getAttribute('data-suggestion'))
   await input.fill('1 cup chopped tomatoes\n'.repeat(80))
-  const visible=await page.evaluate(()=>{
+  const visible=await page.evaluate(async()=>{
     const vp=visualViewport
     Object.defineProperty(vp,'height',{configurable:true,value:420})
     vp.dispatchEvent(new Event('resize'))
+    await new Promise(requestAnimationFrame)
     const composer=document.querySelector('#chatComposer').getBoundingClientRect()
     const field=document.querySelector('#chatInput')
     const result={height:composer.height,bottom:composer.bottom,scrolls:field.scrollHeight>field.clientHeight,
@@ -241,9 +248,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
         if(r.width>0&&(r.left<-.5||r.right>width+1||node.scrollWidth>node.clientWidth+2))issues.push([node.className,r.left,r.width,node.scrollWidth,node.clientWidth])
       }
       const composer=document.querySelector('.composer').getBoundingClientRect()
-      const nav=document.querySelector('.ios-tab-bar').getBoundingClientRect()
-      if(nav.height && (Math.abs(nav.left-composer.left)>1 || Math.abs(nav.right-composer.right)>1))issues.push(['dock width',nav.width,composer.width])
-      if(composer.bottom>(nav.height>0?nav.top:window.innerHeight)+.5)issues.push(['composer position',composer.bottom,nav.top])
+      if(composer.bottom>window.innerHeight+.5)issues.push(['composer position',composer.bottom])
       const rect=document.querySelector('.proposal-actions .primary').getBoundingClientRect()
       const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)
       if(!hit?.closest('.proposal-actions .primary')) issues.push(['blocked action',rect.top,hit?.className])

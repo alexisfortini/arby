@@ -2,7 +2,7 @@
 
 [Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [First friends beta](FRIENDS.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
 
-**2.9.6 · Agent is Home.** Plan, Recipes, Pantry, Shop and Cook open as full-screen tools, with no tool highlighted on Home. On phones, align the two edges of the shortcut bar with the prompt. All five shortcuts use the accent on Home. Highlight the current tool when open. Switch tools in one tap or use × to return to the conversation. An explicit request for help prepares editable text. Opening a page never sends its contents to a provider. Preserve direct links and browser history.
+**Agent is Home.** Plan, Recipes, Pantry, Shop and Cook live at the top of the sidebar. Each opens as a full-screen tool with a × back to the conversation. A relevant activity can sit above the composer. See the [approved iPhone refinement plan](CRAB_CAKE_REVIEW.md) for navigation, cards, keyboard and cooking.
 
 **Ember is the approved direction.** The beta uses its animated orange gradient on Home, with Zest’s quieter controls across the kitchen. One type family ties the tabs together. The other boards remain references. [Review the build on an iPhone](#iphone-review).
 

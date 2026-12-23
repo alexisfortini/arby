@@ -30,8 +30,10 @@
   const localKey='rb-now:'+scope;
   const finish=$('#finishMeal'), status=$('#cookStatus'), next=$('#nextStep');
   let items=data.meals, selected=0, view='step', step=0, meal, saving=false;
-  const source=()=>instant ? {now:true,recipe:meal.name} : {date:meal.date,key:meal.meal_type};
+  let started=false;
+  const source=()=>instant ? {now:true,recipe:meal.name,version:RB.cookSession.instantVersion(meal.meal)} : {date:meal.date,key:meal.meal_type};
   RB.startCookingTimer=(seconds,label)=>{
+    if(meal && !started){started=true; RB.cookWake.start(); updateStep();}
     const prefix=view==='step' && meal?.instructions.length?'Step '+(step+1)+' · ':'';
     const fallback=meal?.name?prefix+meal.name:'Kitchen timer';
     const item=RB.timer.start(seconds,meal?source():{hub:true},label?.trim()||fallback);
@@ -101,7 +103,7 @@
   const typeKey='arby-cook-large';
   const setType=large=>{
     cookType.setAttribute('aria-pressed',String(large));
-    $('#focusStep').classList.toggle('large-type',large);
+    $('#cookingPage').classList.toggle('large-type',large);
   };
   setType(store.get(typeKey)==='yes');
   cookType.onclick=()=>{
@@ -110,9 +112,9 @@
     store.set(typeKey,large?'yes':'no');
   };
   const stepTimers=$('#stepTimers');
-  function stepTimes(text) {
+  function timerButtons(text, target, stepIndex) {
     const choices=durations(text);
-    stepTimers.replaceChildren();
+    target.replaceChildren();
     for(const seconds of choices) {
       const button=document.createElement('button');
       button.type='button';
@@ -121,10 +123,22 @@
       button.setAttribute('aria-label','Start '+label+' timer');
       button.className='button outline-btn';
       button.innerHTML=icon('timer')+label;
-      button.onclick=()=>RB.startCookingTimer(seconds);
-      stepTimers.append(button);
+      button.onclick=()=>RB.startCookingTimer(seconds,stepIndex==null?'':'Step '+(stepIndex+1)+' · '+meal.name);
+      target.append(button);
     }
-    stepTimers.hidden=!choices.length;
+    target.hidden=!choices.length;
+  }
+  function overviewSteps() {
+    const container=$('#checkSteps');
+    container.innerHTML=list('step');
+    for (const [i,row] of [...container.children].entries()) {
+      if (!meal.instructions[i]) continue;
+      const timers=document.createElement('div');
+      timers.className='overview-timers actions';
+      timers.setAttribute('aria-label','Timers for step '+(i+1));
+      timerButtons(meal.instructions[i],timers,i);
+      row.after(timers);
+    }
   }
   // Show only literal matches from the recipe. A divided ingredient may be used
   // across steps, so these are labelled recipe totals and never portioned here.
@@ -164,10 +178,10 @@
     $('#explainStep').dataset.ask='I’m cooking '+meal.name+'. Can you explain step '+(step+1)+' in simple terms?\n\n'+current;
     if ($('#currentStep').textContent!==current) {
       $('#currentStep').textContent=current;
-      stepTimes(current);
+      timerButtons(current,stepTimers);
     }
     stepAmounts(current);
-    if (!viewer && !saving && !meal.completed && (total || meal.ingredients.length)) {
+    if (started && !viewer && !saving && !meal.completed && (total || meal.ingredients.length)) {
       RB.cookSession.save({source:source(),name:meal.name,version:meal.version,step,total,view});
     }
     $('#prevStep').disabled=saving || step===0;
@@ -196,15 +210,17 @@
     const resume=previous?.name===meal.name && previous.total===meal.instructions.length &&
       (instant ? previous.source.now && sameRecipe : previous.version===meal.version &&
         previous.source.date===meal.date && previous.source.key===meal.meal_type);
+    started=!!resume;
     step=resume?previous.step:Math.max(0,index);
     if (meal.completed) RB.cookSession.finish(source());
+    else if (started) RB.cookWake.start();
     $('#cookTitle').textContent=meal.name;
     const mins=(meal.meal.prep_minutes||0)+(meal.meal.cook_minutes||0);
     $('#cookMeta').textContent=[meal.date_formatted,meal.meal_title,meal.meal.servings?(meal.meal.servings+' serving'+(meal.meal.servings===1?'':'s')):'',mins?mins+' min':''].filter(Boolean).join(' · ');
     $('#showIngredients').hidden=!meal.ingredients.length;
     $('#substituteIngredient').dataset.ask='I’m making '+meal.name+'. What can I use instead of ';
     $('#checkIngredients').innerHTML=$('#allIngredients').innerHTML=list('ingredient');
-    $('#checkSteps').innerHTML=list('step');
+    overviewSteps();
     $('#cookNotes').hidden=!meal.meal.notes;
     $('#cookNotes p').textContent=meal.meal.notes||'';
     const edit=$('#cookEditor'), back=$('#cookBack');
@@ -224,7 +240,7 @@
       finish.innerHTML=icon('check')+(instant?'Back to recipes':'Back to plan');
       status.textContent='View only. Your checkmarks last until you leave this screen.';
     }
-    switchView(resume?previous.view:index<0?'all':'step');
+    switchView(resume?previous.view:'all');
   }
   let queue=Promise.resolve();
   function setDone(kind,id,yes) {
@@ -234,6 +250,8 @@
       updateStep();
     };
     if(checked.has(id)===yes) return queue;
+    if (!started && !viewer) RB.cookWake.start();
+    started=true;
     sync(yes);
     if(viewer) return queue;
     if(instant) {
@@ -253,7 +271,13 @@
     const input=e.target.closest('[data-check]');
     if(input) setDone(input.dataset.check,input.value,input.checked);
   });
-  $$('[data-view]').forEach(el=>el.onclick=()=>switchView(el.dataset.view));
+  $$('[data-view]').forEach(el=>el.onclick=()=>{
+    if (el.dataset.view==='step' && !viewer && !meal.completed) {
+      started=true;
+      RB.cookWake.start();
+    }
+    switchView(el.dataset.view);
+  });
   function move(delta,spoken=false) {
     if(saving || view!=='step') return;
     if(delta>0 && step===meal.instructions.length-1) {
@@ -297,6 +321,7 @@
         await queue;
         const result=await request('/api/kitchen/entry',payload);
         RB.cookSession.finish(source());
+        RB.cookWake.finish();
         if(instant) {store.remove(localKey);store.remove(localKey+'-progress');}
         done(instant?'Logged for today.':meal.completed?'Reopened.':'Marked done.',result,'/calendar?date='+result.date);
         saved=true;

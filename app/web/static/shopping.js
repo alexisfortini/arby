@@ -109,7 +109,11 @@
       if(node) $('input',node).focus({preventScroll:true});
     }
     // Serialize taps so two quick changes never race each other or revert the whole list.
-    pending=pending.then(()=>request(url,{checked,ids})).catch(error=>{
+    pending=pending.then(async()=>{
+      await request(url,{checked,ids});
+      const left=remaining().length;
+      RB.activity?.record('shop','Shopping',left ? left+' remaining' : 'List checked','/plan/grocery',300);
+    }).catch(error=>{
       rows.forEach((row,i)=>{ if(row.checked===checked) row.checked=previous[i]; });
       render();showToast(error.message,'error');
     });
@@ -120,6 +124,7 @@
     submit(e.submitter,async()=>{
       await pending;
       const result=await request(url,{items:names});
+      RB.activity?.record('shop','Shopping',names.length===1 ? 'Item added' : names.length+' items added','/plan/grocery');
       store.remove(filterKey);
       store.remove(draftKey);
       input.value='';done(names.length===1?'Added to shopping.':'Added '+names.length+' items.',result,'/plan/grocery');

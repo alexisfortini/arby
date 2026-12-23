@@ -21,7 +21,7 @@ from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
 from app.core.recipe_choices import is_pdf_recipe
 
-VERSION = '2.9.6'
+VERSION = '2.10.0'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 
@@ -1135,6 +1135,22 @@ def cooking():
         meal['steps_done'] = sum(meal_item_key(meal, i, 'instructions') in checked
                                  for i in range(len(meal['instructions'] or [])))
     return render_template('cooking.html', planned=active, today=today, tomorrow=today + timedelta(days=1))
+
+
+@app.get('/api/plan/cook/session')
+@login_required
+def cook_session_version():
+    from app.web.kitchen import digest
+    day, key = request.args.get('date', ''), request.args.get('key', '')
+    try:
+        agent = get_agent()
+        agent.calendar_manager.validate_date(day)
+    except ValueError:
+        return jsonify(version=None)
+    entries = agent.calendar_manager.load_calendar().get(day)
+    meal = entries.get(key) if isinstance(entries, dict) else None
+    active = isinstance(meal, dict) and meal.get('name') and not meal.get('completed') and not meal.get('history_only')
+    return jsonify(version=digest(meal) if active else None)
 
 
 @app.route('/plan/cook')

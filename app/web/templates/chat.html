@@ -41,6 +41,7 @@
         </div>
         <button type="button" id="removePhoto" class="round quiet" aria-label="Remove photo">{{ icon('x') }}</button>
       </div>
+      {% include 'kitchen_activity.html' %}
       <form id="chatComposer" class="composer" method="post">
         <div id="fromIngredients" class="ingredient-prompt" hidden>
           {{ icon('carrot') }} <span>Use these ingredients</span>
@@ -48,7 +49,7 @@
         </div>
         <label for="chatInput" class="sr-only">Ask Arby or paste a recipe</label>
         <div class="composer-input">
-          <textarea id="chatInput" name="message" rows="2" maxlength="60000" autocomplete="off" placeholder="Ask Arby…" data-suggestion="What can I make tonight?" required></textarea>
+          <textarea id="chatInput" name="message" rows="1" maxlength="60000" autocomplete="off" placeholder="Ask Arby…" data-suggestion="What can I make tonight?" required></textarea>
           <button type="button" class="composer-suggestion" id="useSuggestedQuestion" title="Use suggested question" hidden>
             <span class="sr-only">Use suggested question</span><kbd>Tab</kbd>
           </button>

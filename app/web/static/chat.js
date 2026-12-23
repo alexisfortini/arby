@@ -630,11 +630,32 @@
   }
   function proposalView(proposal){
     const box = el('section','proposal');
+    if (proposal.status === 'superseded') {
+      const history = details('Earlier draft');
+      const summary = proposal.actions.map(action=>recipeFor(action)?.name || action.summary);
+      history.append(el('p','proposal-muted',[...new Set(summary)].join(' · ')));
+      if (document.body.dataset.role!=='viewer') {
+        history.append(button('Restore draft',event=>submit(event.currentTarget,async()=>{
+          if (busy) return;
+          conversation=await request('/api/conversations/'+conversation.id+'/proposals/'+proposal.id,{decision:'restore'});
+          render();
+        }), 'text-action'));
+      }
+      box.classList.add('proposal-history');
+      box.append(history);
+      return box;
+    }
     const pending = proposal.status === 'pending';
     if(!pending)forgetEdit(proposal);
     const prior=pending?readEdit(proposal):null;
     const actions = prior?.actions || JSON.parse(JSON.stringify(proposal.actions));
     const skipped = new Set(prior?.skipped);
+    const recipeIndex=actions.findIndex(a=>a.tool==='save_recipe');
+    const dinnerIndex=actions.findIndex(a=>['add_meal','set_meal'].includes(a.tool));
+    const pairedName = recipeIndex>=0 && dinnerIndex>=0 && actions.length===2 &&
+      recipeFor(actions[recipeIndex])?.name===recipeFor(actions[dinnerIndex])?.name ?
+      recipeFor(actions[recipeIndex])?.name : '';
+    if (pending && pairedName) box.append(el('h3','proposal-dish',pairedName));
     const edited = el('div','actions spread edited-draft');
     const note=el('small','','Your edits are in this tab.');
     edited.hidden=!prior;
@@ -670,6 +691,8 @@
         summaryCount.textContent=(actions.length-skipped.size)+' of '+actions.length+' selected';
         selectAll.textContent=skipped.size?'Select all':'Clear all';
       }
+      const saveBoth=box.querySelector('[data-save-both]');
+      if(saveBoth) saveBoth.textContent=skipped.size?'Save changes':'Save both';
       if(!initial)saveEdit();
     }
     sync(true);
@@ -681,7 +704,13 @@
     }
     if(prior?.raw!=null){raw.value=prior.raw;advancedMode();}
     raw.oninput=()=>{advancedMode();saveEdit(raw.value);};
-    if (!pending) box.append(el('p','proposal-title',({applied:'Saved',dismissed:'Dismissed',undone:'Undone'})[proposal.status] || 'Draft'));
+    if (!pending) {
+      box.classList.add('proposal-receipt');
+      const label=({applied:'Saved',dismissed:'Dismissed',undone:'Undone'})[proposal.status] || 'Draft';
+      const names=[...new Set(actions.map(a=>recipeFor(a)?.name || a.summary))];
+      box.append(el('h3','proposal-title',names.length===1 ? names[0] : label),
+        el('p','proposal-muted receipt-status',names.length===1 ? label : names.join(' · ')));
+    }
     if (actions.length>1 && pending) {
       const selection=el('div','proposal-count');
       summaryCount.setAttribute('aria-live','polite');
@@ -713,6 +742,8 @@
         body.append(shift);
       }
     }
+    const extraActions=[];
+    let cookShortcut;
     actions.forEach((action, idx)=>{
       const row = el('div','proposal-row');
       const p = action.payload, recipe = recipeFor(action);
@@ -741,16 +772,22 @@
         else if (p.original && !recipe) caption.textContent = shortDay(p.date,p.original.time,p.original.label);
         else if (p.date) caption.textContent = shortDay(p.date,recipe?.time,recipe?.label)+(p.log?' · Log as done':'');
         else if(action.tool === 'add_pantry') caption.textContent = 'Pantry · '+p.quantity+' '+(p.unit || 'ct');
-        else caption.textContent = action.tool==='save_recipe' ? 'Recipes' : action.tool.replaceAll('_',' ');
-        if (recipe?.servings && recipe.ingredients?.length) caption.textContent += ' · Serves '+recipe.servings;
+        else caption.textContent = action.tool==='save_recipe' ? 'Recipe library' : '';
+        if (pairedName && recipe) {
+          title.textContent = action.tool==='save_recipe' ? 'Recipe library' :
+            p.date===localDateISO() && /dinner/i.test(recipe.label || '') ? 'Tonight' : shortDay(p.date,recipe.time,recipe.label);
+          caption.textContent = recipe.servings ? number.format(recipe.servings)+' '+(recipe.servings===1?'serving':'servings') : '';
+        } else if (recipe?.servings && recipe.ingredients?.length) {
+          caption.textContent = [caption.textContent,'Serves '+number.format(recipe.servings)].filter(Boolean).join(' · ');
+        }
       };
       meta(); info.append(title,caption);
       if (action.tool==='set_meal' && pending) info.append(el('p','danger',p.original?.name ? 'Replaces '+p.original.name : 'Replaces an entry in your plan.'));
       const changes=proposal.comparisons?.[idx];
-      if (pending && changes) info.append(el('p','danger','Updates '+changes.name+' in Recipes'));
+      if (pending && changes && !pairedName && changes.name!==recipe?.name) info.append(el('p','proposal-muted','Updates '+changes.name));
       line.append(info); row.append(line);
       if (recipe) {
-        const panel = details(pending ? 'Recipe & details' : 'Details');
+        const panel = details('Recipe details');
         const form = el('div','form-stack tight');
         if (pending) {
           if (p.date){
@@ -786,9 +823,10 @@
           });
           field(form,'Steps',recipe,'instructions','lines');
           field(form,'Notes',recipe,'notes','area');
+          if (proposal.checks?.[idx]) form.append(el('p','recipe-check',proposal.checks[idx]));
           if (changes) {
             const diff=details('Review changes');
-            diff.open=actions.length===1;
+            diff.open=false;
             const readable=value=>Array.isArray(value)?value.join('\n'):String(value ?? '');
             for(const [key,previous] of Object.entries(changes.before)) {
               const pair=el('div','change-pair');
@@ -810,7 +848,7 @@
               pair.append(revised,keep);
               diff.append(pair);
             }
-            if (Object.keys(changes.before).length) row.append(diff);
+            if (Object.keys(changes.before).length) form.append(diff);
           }
           if(document.body.dataset.role!=='viewer') form.append(button('Open full recipe editor',()=>{
             const key = 'arby-recipe-import:'+userScope();
@@ -827,30 +865,32 @@
           if (recipe.notes) form.append(el('p','',recipe.notes));
         }
         if (recipe.original_text) { const source=details('Original text'); source.append(el('p','preserve',recipe.original_text)); form.append(source); }
-        if(actions.length>1){
-          row.classList.add('recipe-choice');
-          const summary=panel.querySelector('summary');
-          summary.firstChild.remove();
-          if(pending)row.prepend(line.firstChild);
-          summary.prepend(line);
-          panel.className='choice-content';
+        row.classList.add('recipe-choice');
+        const summary=panel.querySelector('summary');
+        summary.firstChild.remove();
+        if (pending && actions.length>1) row.prepend(line.firstChild);
+        summary.prepend(line);
+        panel.className='choice-content';
+        panel.append(form);
+        row.append(panel);
+        if (pending && proposal.checks?.[idx]) {
+          row.append(el('p','recipe-check',proposal.checks[idx]));
         }
-        panel.append(form); row.append(panel);
         if(pending && actions.length===1 && (recipe.ingredients?.length || recipe.instructions?.length)){
-          const tools = el('div','actions');
-          tools.append(button('Cook now',e=>submit(e.currentTarget,()=>cookNow(recipe),'Opening…'),'button soft small'));
+          cookShortcut=button('Cook now',e=>submit(e.currentTarget,()=>cookNow(recipe),'Opening…'),'text-action');
           if (action.tool==='add_meal' && document.body.dataset.role!=='viewer') {
-            const save=button('Save recipe', event=>submit(event.currentTarget,async()=>{
+            const save=button('Save recipe',event=>submit(event.currentTarget,async()=>{
               const result=await request('/api/kitchen/recipe',{recipe});
+              const url='/library/view/'+encodeURIComponent(result.id);
               done(result.exists?'Already saved.':'Saved to recipes.',result);
-              save.replaceWith(link('View saved recipe','/library/view/'+encodeURIComponent(result.id)));
+              RB.activity?.record('recipe',recipe.name,'Recipe saved',url);
+              save.replaceWith(link('View saved recipe',url));
             }), 'text-action');
-            tools.append(save);
+            extraActions.push(save);
           }
           if (action.tool==='save_recipe' && document.body.dataset.role!=='viewer') {
-            tools.append(button('Add to plan',()=>RB.addEntry({recipe,name:recipe.name}), 'text-action'));
+            extraActions.push(button('Add to plan',()=>RB.addEntry({recipe,name:recipe.name}), 'text-action'));
           }
-          row.append(tools);
         }
       } else if (pending && action.tool==='move_meal') {
         const panel=details('Change date or time'), fields=el('div','fields');
@@ -876,10 +916,21 @@
       row.addEventListener('input',()=>{meta();sync();});
       body.append(row);
     });
-    if(!pending && actions.length>1){
-      const saved=details('Review '+actions.length+' entries');
+    if(!pending){
+      const saved=details('Details');
       saved.append(body);box.append(saved);
     }else box.append(body);
+    function menu(options) {
+      const more = details('');
+      more.className='proposal-more';
+      const trigger=more.querySelector('summary');
+      trigger.innerHTML=icon('ellipsis');
+      trigger.setAttribute('aria-label','More actions');
+      const entries=el('div','proposal-more-list');
+      entries.append(...options);
+      more.append(entries);
+      return more;
+    }
     if (pending) {
       const tools = el('div','proposal-actions');
       async function review(decision, node) {
@@ -896,6 +947,10 @@
             conversation=await request(`/api/conversations/${conversation.id}/proposals/${proposal.id}`,{decision,actions:chosen});
             render();
             if (decision==='dismiss') showToast('Draft dismissed.');
+            if (decision==='apply') {
+              const updated=conversation.messages.find(m=>m.proposal?.id===proposal.id)?.proposal;
+              if (updated) recordActivity(updated);
+            }
           },decision==='apply'?'Saving…':'Dismissing…');
         } finally {setBusy(false);}
       }
@@ -910,24 +965,70 @@
         actions.every(a=>a.tool==='save_recipe'&&a.payload.recipe_id) ? 'Update recipe' :
         actions.every(a=>a.tool==='save_recipe') ? 'Save recipe' :
         actions.every(a=>a.tool==='add_pantry') ? 'Add to pantry' :
-        actions.every(a=>a.tool==='add_groceries') ? 'Add to shopping' : 'Save changes';
-      tools.append(button(verb,e=>review('apply',e.currentTarget),'button primary'),
-        button('Dismiss',e=>review('dismiss',e.currentTarget),'button soft'));
+        actions.every(a=>a.tool==='add_groceries') ? 'Add to shopping' :
+        actions.length===2 && actions.some(a=>a.tool==='save_recipe') && actions.some(a=>a.tool==='add_meal') ? 'Save both' : 'Save changes';
+      const apply=button(verb,e=>review('apply',e.currentTarget),'button primary small');
+      if (verb==='Save both') {
+        apply.dataset.saveBoth='';
+        if(skipped.size) apply.textContent='Save changes';
+      }
+      const edit=button(actions.length>1?'Edit choices':'Details',e=>{
+        e.currentTarget.closest('details.proposal-more')?.removeAttribute('open');
+        box.classList.add('selecting');
+        const panels=body.querySelectorAll('details');
+        if (panels.length && actions.length===1) panels[0].open=true;
+        else body.querySelector('input,summary')?.focus({preventScroll:true});
+      },'text-action');
+      const dismiss=button('Dismiss draft',e=>review('dismiss',e.currentTarget),'text-action');
+      tools.append(apply,cookShortcut || edit,menu([...(cookShortcut?[edit]:[]),...extraActions,dismiss]));
       box.append(tools);
       if(actions.length>1){edited.classList.add('below-actions');box.append(edited);}
       if (document.body.dataset.role==='viewer') tools.replaceChildren(el('p','muted','Ask the kitchen owner for permission to save changes.'));
     } else if (proposal.status==='applied'){
       const tools=el('div','proposal-actions');
-      tools.append(targetLink(actions[0]));
       const meal=actions.find(a=>a.payload.saved_key);
-      if(meal) tools.append(link('Cook now',`/plan/cook?date=${meal.payload.saved_date || meal.payload.date}&key=${encodeURIComponent(meal.payload.saved_key)}`));
-      if(document.body.dataset.role!=='viewer') tools.append(button('Undo',()=>undo(proposal.id),'text-action'));
+      const target=targetLink(meal || actions[0]);
+      if(meal) tools.append(link('Cook now','/plan/cook?'+new URLSearchParams({
+        date:meal.payload.saved_date || meal.payload.date,key:meal.payload.saved_key
+      })));
+      tools.append(target);
+      const seen=new Set([target.pathname.startsWith('/library/view/') ? '/library' : target.pathname]);
+      const additional=[];
+      for (const action of actions) {
+        const destination=targetLink(action);
+        const page=destination.pathname.startsWith('/library/view/')?'/library':destination.pathname;
+        if (seen.has(page)) continue;
+        seen.add(page);
+        additional.push(destination);
+      }
+      if(document.body.dataset.role!=='viewer') {
+        const undoAction=button('Undo',()=>undo(proposal.id),'text-action');
+        if (meal) additional.unshift(undoAction);
+        else tools.append(undoAction);
+      }
+      if (additional.length) tools.append(menu(additional));
       box.append(tools);
     }
     box.append(advanced);
     advanced.className = 'advanced-data';
     advanced.hidden=!advancedToggle.checked && advanced.dataset.custom!=='true';
     return box;
+  }
+  function recordActivity(proposal) {
+    const action=proposal.actions.find(a=>a.payload.saved_key) || proposal.actions[0];
+    const payload=action.payload;
+    const kind=payload.date||payload.date1||payload.saved_date?'plan':
+      action.tool==='save_recipe'?'recipe':action.tool.includes('pantry')?'pantry':
+      action.tool.includes('grocer')?'shop':null;
+    if (!kind) return;
+    const food=recipeFor(action);
+    const when=payload.saved_date || payload.date;
+    const detail = {
+      plan:when ? [shortDay(when),food?.servings && number.format(food.servings)+' servings'].filter(Boolean).join(' · ') : 'Plan updated',
+      recipe:'Recipe saved',pantry:'Pantry updated',shop:'Shopping list updated'
+    };
+    RB.activity?.record(kind,food?.name || action.summary,detail[kind],targetLink(action).href);
+    RB.activity?.refresh();
   }
   function nearChatEnd() {
     return document.documentElement.scrollHeight - window.scrollY - innerHeight <= 8;
@@ -947,10 +1048,10 @@
       article.dataset.role=msg.role;
       if (msg.role==='assistant') {
         article.setAttribute('aria-label', 'Assistant response');
-        article.append(markdown(msg.content));
+        if (msg.proposal?.status!=='superseded') article.append(markdown(msg.content));
         const options = savedChoices(msg.choices);
         if (options) article.append(options);
-        article.append(responseTools(msg, !!options));
+
       } else if(msg.content.length>320 || /^[\[{]/.test(msg.content) || msg.content.split('\n').length>5){
         const folded=el('details','pasted-message');
         const label=/^[\[{]/.test(msg.content)?'Pasted recipe data':msg.content.split('\n')[0].slice(0,60);
@@ -960,12 +1061,25 @@
         article.append(folded);
       } else article.append(el('p','message-body',msg.content));
       if (msg.proposal) article.append(proposalView(msg.proposal));
+      if (msg.role==='assistant' && msg.proposal?.status!=='superseded') {
+        const controls=responseTools(msg, !!msg.choices?.length);
+        const overflow=article.querySelector('.proposal-more-list');
+        const suggestions=controls.querySelector('.chat-response-actions');
+        if(overflow && suggestions) {
+          overflow.append(...suggestions.children);
+          suggestions.remove();
+        }
+        article.append(controls);
+      }
       fragment.append(article);
     }
     if (queued) {
       const pending = el('div','pending-reply');
-      pending.setAttribute('aria-hidden','true');
-      pending.append(el('i'),el('i'),el('i'));
+      pending.setAttribute('role','status');
+      const label=el('span','sr-only','Thinking…');
+      const dots=[el('i'),el('i'),el('i')];
+      dots.forEach(dot=>dot.setAttribute('aria-hidden','true'));
+      pending.append(...dots,label);
       fragment.append(pending);
     }
     messages.replaceChildren(fragment);
@@ -1313,7 +1427,7 @@
     catch {status('Check the advanced edits or reset the draft to continue.',true);return;}
     const originalKey=draftKey(); draft();
     controller=new AbortController(); setBusy(true);
-    status('Thinking…');
+    status();
     let stopPreview;
     try{
       await ensureKitchen();
@@ -1548,6 +1662,7 @@
     try{
       await request('/api/workspace/undo',{proposal_id:id});
       conversation=await request('/api/conversations/'+conversation.id);
+      RB.activity?.clear();
       render();showToast('Change undone.');
     } catch(error){showToast(error.message,'error');}
   }

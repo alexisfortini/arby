@@ -57,24 +57,19 @@
         {% if not workspace %}
         <a class="round quiet close-tool" href="/" aria-label="Close and return to Agent" title="Back to Agent">{{ icon('x') }}</a>
         {% else %}
-        <button type="button" class="round quiet" id="askHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Chat history" title="Chat history">{{ icon('menu') }}</button>
-        <button type="button" class="round quiet thread-control" id="threadHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Chat history" title="Chat history">{{ icon('menu') }}</button>
+        <button type="button" class="round quiet" id="askHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Kitchen and chats" title="Kitchen and chats">{{ icon('menu') }}</button>
+        <button type="button" class="round quiet thread-control" id="threadHistory" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Kitchen and chats" title="Kitchen and chats">{{ icon('menu') }}</button>
         {% endif %}
       </div>
       {% endif %}
       <a class="brand" href="/" aria-label="Arby home" translate="no"><img src="/static/rb-mark.svg?v={{ asset_version }}" alt="Arby" width="88" height="36" fetchpriority="high"></a>
-      {% if show_nav %}
-      <nav class="desktop-nav" aria-label="Kitchen tools">
-        {% for href, label, symbol, current in tabs %}
-        <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}><span class="nav-symbol">{{ icon(symbol) }}</span><span>{{ label }}</span></a>
-        {% endfor %}
-      </nav>
-      {% endif %}
       <div class="right-tools">
         {% if show_nav and current_user.is_authenticated %}
         {% if workspace %}
         <button class="round quiet thread-control" type="button" data-open="chatMenu" aria-label="Conversation options" aria-haspopup="dialog" aria-controls="chatMenu" title="Conversation options">{{ icon('ellipsis') }}</button>
         <button class="round quiet thread-control" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
+        {% else %}
+        <button type="button" class="round quiet" id="toolSidebar" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Kitchen and chats" title="Kitchen and chats">{{ icon('menu') }}</button>
         {% endif %}
         <button class="avatar round" type="button" data-open="accountSheet" aria-haspopup="dialog" aria-controls="accountSheet" title="Your kitchen">{{ icon('user-round') if trial_mode else current_user.name[:1]|upper }}<span class="sr-only"> Your kitchen and settings</span></button>
         {% else %}
@@ -84,21 +79,8 @@
       </div>
     </div>
   </header>
-  {% if show_nav and current_user.is_authenticated %}
-    <aside id="kitchenTimer" aria-label="Cooking in progress" hidden>
-      <a id="resumeCooking" href="/cooking">
-        {{ icon('cooking-pot') }}{{ icon('timer') }}
-        <span class="sr-only" id="playerIntent"></span>
-        <span><strong id="playerDish"></strong> <small id="playerStep"></small></span>
-      </a>
-      <button type="button" id="playerTimers" data-open="timerSheet" aria-haspopup="dialog" aria-controls="timerSheet">
-        <span class="sr-only">Open timers</span>
-        <b role="timer" id="remainingTime"></b>
-        <small id="playerTimerName"></small>
-      </button>
-      <button type="button" id="timerStop">Cancel</button>
-      <button type="button" id="hidePlayer" aria-label="Hide cooking shortcut" title="Hide cooking shortcut">{{ icon('x') }}</button>
-    </aside>
+  {% if show_nav and current_user.is_authenticated and not workspace %}
+    {% include 'kitchen_activity.html' %}
   {% endif %}
   <main id="main-content" class="arby-content" tabindex="-1">
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -130,13 +112,6 @@
   <footer class="app-footer"><span>Arby {{ app_version }}</span><a href="/help">Help</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><button type="button" data-open="bugReportModal">Report an issue</button></footer>
   {% endif %}
   {% if show_nav %}
-  <nav class="ios-tab-bar" aria-label="Kitchen tools">
-    {% for href, label, symbol, current in tabs %}
-    <a href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
-      <span class="nav-symbol">{{ icon(symbol) }}</span><span class="tab-label">{{ label }}</span>
-    </a>
-    {% endfor %}
-  </nav>
   {% if workspace %}
     {% call sheet('homePreferences','Preferences') %}
       <div class="ios-grouped-list">
@@ -163,7 +138,12 @@
     {% endcall %}
     <script src="/static/notes.js?v={{ asset_version }}" defer></script>
   {% endif %}
-  {% call sheet('historySheet', 'Chat history') %}
+  {% call sheet('historySheet', 'Kitchen & chats') %}
+    <nav class="sidebar-tools" aria-label="Kitchen tools">
+      {% for href, label, symbol, current in tabs %}
+        <a class="menu-item" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span></a>
+      {% endfor %}
+    </nav>
     <label class="history-search">{{ icon('search') }}<input type="search" id="historySearch" aria-label="Search chat titles" autocomplete="off" placeholder="Search chats…"></label>
     <a class="history-new menu-item" href="/chat?new=1">{{ icon('message-circle-plus') }} New chat</a>
     <nav id="conversationList" aria-label="Saved chats" aria-live="polite"></nav>

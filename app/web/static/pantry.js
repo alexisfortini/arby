@@ -119,6 +119,7 @@
   function save(data, label) { return request('/api/kitchen/pantry',data).then(r => {
     if(!data.id) store.remove(key);
     if(data.text===field.value) {store.remove(key+':draft');field.value='';}
+    RB.activity?.record('pantry','Pantry',label || (r.count===1?'Item added':r.count+' items added'),'/pantry');
     hide(); done(label || (r.count === 1 ? 'Added to pantry.' : 'Added '+r.count+' items.'), r, '/pantry');
   }); }
   add.addEventListener('submit',e=>{

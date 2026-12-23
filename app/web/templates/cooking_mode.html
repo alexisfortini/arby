@@ -14,8 +14,9 @@
     <div class="actions spread cook-top">
       <a href="/calendar" class="text-action" id="cookBack">{{ icon('chevron-left') }} <span>Plan</span></a>
       <div class="actions">
-        <button type="button" class="text-action" id="stayAwake" aria-pressed="false">{{ icon('sun') }} <span>Stay awake</span></button>
+        <button type="button" class="round quiet" id="cookType" aria-pressed="false" aria-label="Larger cooking text" title="Larger cooking text">Aa</button>
         <button type="button" class="text-action" id="cookClock" data-open="timerSheet">{{ icon('timer') }} <span>Timers</span></button>
+        <button type="button" class="round quiet" data-open="cookOptions" aria-label="Cooking options" aria-haspopup="dialog">{{ icon('ellipsis') }}</button>
       </div>
     </div>
     {% if upcoming_meals|length > 1 %}
@@ -25,15 +26,14 @@
     <p class="muted" id="cookMeta"></p>
     <div class="ios-scroller" id="timerTray" role="group" aria-label="Kitchen timers" hidden></div>
     <div class="segments" id="cookTabs" role="group" aria-label="Cooking view">
-      <button type="button" data-view="step" aria-pressed="true">Step by step</button>
-      <button type="button" data-view="all" aria-pressed="false">Overview</button>
+      <button type="button" data-view="all" aria-pressed="true">Overview</button>
+      <button type="button" data-view="step" aria-pressed="false">Guided</button>
     </div>
     <section class="stack" id="focusStep" aria-labelledby="stepCounter">
       <div class="actions spread step-heading">
         <h2 id="stepCounter"></h2>
         <div class="actions">
           <button type="button" id="showIngredients" class="text-action" data-open="ingredientsSheet">{{ icon('list-checks') }} Ingredients</button>
-          <button type="button" class="round quiet" id="cookType" aria-pressed="false" aria-label="Larger cooking text" title="Larger cooking text">Aa</button>
         </div>
       </div>
       <progress id="stepProgress" value="0" max="1" aria-label="Steps completed"></progress>
@@ -45,25 +45,38 @@
         <button type="button" class="button soft" id="prevStep">{{ icon('chevron-left') }} Back</button>
         <button type="button" class="button primary" id="nextStep">Next {{ icon('arrow-right') }}</button>
       </div>
-      <div class="cook-audio" role="group" aria-label="Cooking help">
+      <div class="cook-audio">
         <button type="button" class="text-action" id="readStep" aria-pressed="false">{{ icon('audio-lines') }} <span>Read aloud</span></button>
-        <button type="button" class="text-action" id="listenStep" aria-pressed="false">{{ icon('mic') }} <span>Hands-free</span></button>
-        <a id="explainStep" href="/chat" class="text-action" data-ask="" aria-label="Explain this step">{{ icon('sparkles') }} Explain</a>
+        <button type="button" class="text-action" data-open="cookVoiceOptions" aria-haspopup="dialog">{{ icon('mic') }} <span>Voice</span></button>
       </div>
       <p class="caption" role="status" id="cookAudioStatus"></p>
     </section>
     <div id="cookOverview" class="split">
-      <section><div class="section-head"><h2>Ingredients</h2></div><div id="checkIngredients" class="ios-grouped-list"></div></section>
-      <section><div class="section-head"><h2>Steps</h2></div><div id="checkSteps" class="ios-grouped-list"></div></section>
+      <details class="fold cook-ingredients">
+        <summary>Ingredients {{ icon('chevron-down') }}</summary>
+        <div id="checkIngredients" class="ios-grouped-list"></div>
+      </details>
+      <div id="checkSteps" aria-label="Recipe steps"></div>
     </div>
-    <div class="recipe-notes" id="cookNotes" hidden><h2>Notes</h2><p></p></div>
+    <details class="fold recipe-notes" id="cookNotes" hidden><summary>Notes {{ icon('chevron-down') }}</summary><p></p></details>
     <div class="actions spread cook-foot">
-      <a id="cookEditor" class="text-action" href="/library">{{ icon('pencil') }} Edit details</a>
       <button type="button" id="finishMeal" class="button primary"></button>
     </div>
     <p class="status" id="cookStatus" role="status"></p>
   </div>
 </div>
+{% call sheet('cookOptions','Cooking options') %}
+  <div class="ios-grouped-list">
+    <button type="button" class="menu-item" id="stayAwake" aria-pressed="false">{{ icon('sun') }} <span>Stay awake</span></button>
+    <a id="cookEditor" class="menu-item" href="/library">{{ icon('pencil') }} <span>Edit details</span></a>
+  </div>
+{% endcall %}
+{% call sheet('cookVoiceOptions','Cooking help') %}
+  <div class="ios-grouped-list">
+    <button type="button" class="menu-item" id="listenStep" aria-pressed="false">{{ icon('mic') }} <span>Hands-free</span></button>
+    <a id="explainStep" href="/chat" class="menu-item" data-ask="" aria-label="Explain this step">{{ icon('sparkles') }} <span>Explain this step</span></a>
+  </div>
+{% endcall %}
 {% call sheet('ingredientsSheet','Ingredients') %}
   <a id="substituteIngredient" href="/chat" class="text-action" data-ask="">{{ icon('sparkles') }} Missing an ingredient?</a>
   <div id="allIngredients" class="ios-grouped-list"></div>

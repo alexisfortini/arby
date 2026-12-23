@@ -119,7 +119,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.match(await q('main').innerText(), /Boil the noodles/);
   const recipePage=page.url();
   await q('.ios-navbar .avatar').click();
-  await button('Chat history').click();
+  await button('Kitchen and chats').click();
   await q('#historySheet #conversationList a').first().waitFor();
   await q('#historySheet [data-close]').click();
   assert.equal(page.url(),recipePage);

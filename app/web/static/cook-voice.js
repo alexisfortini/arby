@@ -2,9 +2,22 @@
    timer commands. Pause the mic while speaking to avoid hearing the recipe. */
 (() => {
   'use strict';
-  const { $, show, hide } = RB;
+  const { $, show, hide, store } = RB;
   const awake=$('#stayAwake');
-  let screen, wanted=false, pending=false;
+  const key='arby-cook-keep-awake';
+  let screen, wanted=false, pending=false, automatic=false;
+  RB.cookWake={
+    start() {
+      if (!navigator.wakeLock || store.get(key)==='off') return;
+      automatic=true;
+      wanted=true;
+      acquire();
+    },
+    finish() {
+      wanted=false;
+      release();
+    }
+  };
   function displayWakeLock() {
     const on=!!screen && !screen.released;
     awake.setAttribute('aria-pressed',String(on));
@@ -23,12 +36,12 @@
         displayWakeLock();
         if(!document.hidden && wanted) {
           wanted=false;
-          showToast('Your device released the screen. Tap Stay awake to try again.','info');
+          if (!automatic) showToast('Your device released the screen. Tap Stay awake to try again.','info');
         }
       },{once:true});
     } catch {
       wanted=false;
-      showToast('Use your display settings to keep this screen awake.','info');
+      if (!automatic) showToast('Use your display settings to keep this screen awake.','info');
     } finally {
       pending=false;
       displayWakeLock();
@@ -41,7 +54,9 @@
     displayWakeLock();
   }
   awake.onclick=()=>{
+    automatic=false;
     wanted=!wanted;
+    store.set(key,wanted?'on':'off');
     if(wanted) acquire(); else release();
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden) release();else acquire();});

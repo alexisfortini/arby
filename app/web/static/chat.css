@@ -5,7 +5,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
   isolation:isolate
 }
 .ember-wash{
-  position:fixed;inset:auto 0 0;height:min(35svh,360px);pointer-events:none;overflow:hidden;z-index:-1;
+  position:fixed;inset:auto 0 0;height:min(42svh,410px);pointer-events:none;overflow:hidden;z-index:-1;
   transition:opacity .45s ease,visibility 0s
 }
 .ember-wash::before,.ember-wash::after{
@@ -18,13 +18,11 @@ html:has(.ask-page){overscroll-behavior-y:none}
 [data-theme=dark] .ember-wash::before{opacity:.23}
 [data-theme=dark] .ember-wash::after{opacity:.26}
 @keyframes ember-drift{
-  from{transform:translate3d(-33%,6%,0) scale(.95);opacity:0}
-  32%{opacity:.42}
+  from{transform:translate3d(-10%,8%,0) scale(1.05);opacity:.11}
   to{transform:none}
 }
 @keyframes ember-fill{
-  from{transform:translate3d(29%,12%,0);opacity:0}
-  42%{opacity:.32}
+  from{transform:translate3d(10%,10%,0) scale(1.05);opacity:.10}
   to{transform:none}
 }
 @media(prefers-reduced-motion:no-preference){
@@ -44,7 +42,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
 .ask-page:not(.chatting) :is(.arby-content,#chatWorkspace,.chat-flow){
   display:flex;flex:1 0 auto;flex-direction:column
 }
-.ask-page:not(.chatting) .chat-flow{padding-bottom:clamp(18px,4svh,48px)}
+.ask-page:not(.chatting) .chat-flow{padding-bottom:max(12px, env(safe-area-inset-bottom))}
 .ask-intro{
   display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;
   padding:32px 0 12px;text-align:center
@@ -67,7 +65,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
   -webkit-backdrop-filter:blur(20px) saturate(120%);backdrop-filter:blur(20px) saturate(120%)
 }
 @media(prefers-reduced-transparency:reduce){.composer{-webkit-backdrop-filter:none;backdrop-filter:none}}
-.composer:has(#chatInput:focus-visible){outline:2px solid var(--tomato-ink);outline-offset:2px}
+.composer:has(#chatInput:focus-visible){outline:1px solid var(--tomato-ink);outline-offset:1px}
 .composer-input{display:flex;align-items:flex-start;flex:1;min-width:0;gap:4px;padding-inline:7px 5px}
 .composer #chatInput{
   flex:1;resize:none;min-height:44px;max-height:min(23svh,154px);padding:0;border:0;border-radius:0;background:none;
@@ -221,12 +219,15 @@ html:has(.ask-page){overscroll-behavior-y:none}
 #foodProfile .preference-note:focus-within{border-color:transparent}
 .chatting .chat-flow{display:flex;flex-direction:column;min-height:calc(100dvh - var(--nav-h) - var(--bar) - 2px - env(safe-area-inset-top))}
 .chatting .chat-live{flex:1}
-.chatting .composer-dock{position:sticky;bottom:var(--bar);z-index:15;padding:10px 0 15px;background:var(--bg)}
-.chatting .composer-dock:before{content:'';position:absolute;inset:-11px 0 100%;background:linear-gradient(transparent,var(--bg));pointer-events:none}
-/* Keep scrolling text from reappearing below the dock through the floating tabs. */
-.chatting:not(.keyboard) .composer-dock::after{
-  content:'';position:absolute;inset:100% 0 auto;height:var(--bar);background:var(--bg);pointer-events:none
+.chatting .composer-dock{
+  position:sticky;bottom:0;z-index:15;padding:8px 0 max(12px,env(safe-area-inset-bottom))
 }
+.chatting:not(.first-turn-pending) .composer-dock::before{
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(transparent 0,var(--bg) 25%)
+}
+.chatting .composer-dock{isolation:isolate}
+.ask-page{overflow-x:clip}
 .chatting .composer{padding:14px 14px 12px 16px;background:var(--paper);border-color:var(--border)}
 .chatting textarea#chatInput{min-height:30px;height:30px;max-height:min(31vh,280px);margin-bottom:5px;font-size:1.03rem}
 .chat-messages{display:grid;gap:28px;padding:28px 0 18px}
@@ -297,7 +298,15 @@ html:has(.ask-page){overscroll-behavior-y:none}
   .saved-option-open{padding-inline:8px;gap:8px}
   .saved-option-photo{width:34px;height:34px}
 }
-.proposal{margin-top:16px;padding:16px 0;border-block:var(--hair)}
+.proposal{margin-top:14px;padding:14px 16px;border:var(--hair);border-radius:18px;background:var(--paper)}
+.proposal-history{padding:0 12px;background:none;border:0}
+.proposal-history .fold{margin:0}
+.proposal-receipt .proposal-title{margin:0 0 3px}
+.proposal-receipt>.fold{margin:5px 0 0}
+.recipe-check{font-size:.83rem;color:var(--muted);line-height:1.45}
+.proposal:not(.selecting) :is(.proposal-count,.shift-draft,.recipe-choice>.choice-hit){display:none}
+.proposal.selecting .proposal-count,.proposal.selecting .shift-draft{display:flex}
+.proposal.selecting .recipe-choice>.choice-hit{display:grid}
 .proposal-line{display:flex;align-items:center;gap:12px;min-width:0}
 .proposal-line>div{min-width:0;flex:1}
 .proposal-row+.proposal-row{margin-top:14px;padding-top:14px;border-top:var(--hair)}
@@ -307,6 +316,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
 .proposal-row .actions{margin-top:10px}
 .proposal .actions{gap:8px}
 .proposal-title{font-weight:650;margin-bottom:14px}
+.proposal-dish{font-weight:650;margin-bottom:8px;overflow-wrap:anywhere}
 .proposal-count{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;min-height:44px;margin:-7px 0 6px;font-size:.88rem;font-weight:610}
 .proposal-count button{font-size:.86rem;color:var(--pine)}
 .shift-draft{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 10px;font-size:.83rem;color:var(--muted)}
@@ -314,10 +324,12 @@ html:has(.ask-page){overscroll-behavior-y:none}
 .shift-draft .button.small{padding-inline:11px;min-height:38px}
 @media(max-width:368px){.shift-draft span{flex-basis:100%}.shift-draft .button{flex:1}}
 .choice-hit{display:grid;place-content:center;width:44px;min-height:44px;cursor:pointer;flex-shrink:0;margin-inline:-11px -6px}
-.recipe-choice{position:relative;--choice-gap:0px}
-.recipe-choice+.recipe-choice{--choice-gap:10px;margin-top:10px;padding-top:var(--choice-gap)}
-.recipe-choice>.choice-hit{position:absolute;top:calc(var(--choice-gap) + 4px);left:0;z-index:1;margin:0 0 0 -10px}
-.recipe-choice>.choice-hit+.choice-content>summary{padding-left:34px}
+.recipe-choice{display:grid;grid-template-columns:minmax(0,1fr);column-gap:6px;align-items:start}
+.proposal.selecting .recipe-choice:has(>.choice-hit){grid-template-columns:44px minmax(0,1fr)}
+.recipe-choice>.choice-hit{margin:3px 0 0}
+.recipe-choice>.recipe-check{grid-column:1/-1;padding:3px 0 0}
+.recipe-choice+.recipe-choice{margin-top:8px;padding-top:8px}
+.choice-content>summary{padding-left:34px}
 .choice-content>summary{min-height:52px;gap:7px;padding-block:3px;align-items:center}
 .choice-content .proposal-line{min-width:0;flex:1;gap:12px}
 .choice-content .proposal-line h3{font:620 1.01rem/1.35 var(--body);letter-spacing:-.018em}
@@ -330,12 +342,29 @@ html:has(.ask-page){overscroll-behavior-y:none}
 @media(max-width:389px){
   .choice-content .proposal-line{gap:8px}
   .choice-content .proposal-line .thumb{width:42px;height:47px;border-radius:10px}
-  .recipe-choice>.choice-hit+.choice-content>summary{padding-left:30px}
   .choice-content .proposal-line h3{font-size:.95rem}
   .choice-content .proposal-muted{font-size:.8rem}
 }
-.proposal-actions{display:flex;gap:9px;margin-top:16px;flex-wrap:wrap;align-items:center}
-.proposal-actions button{flex:1 0 auto}
+.proposal-actions{display:flex;gap:8px;margin-top:10px;align-items:center;min-width:0}
+.proposal-actions :is(button,a){min-height:44px;min-width:0}
+.proposal-actions>.button{padding-inline:13px;line-height:1.2;text-align:center}
+.proposal-actions>.text-action{padding-inline:4px;line-height:1.2}
+.proposal-more{position:relative;margin-inline-start:auto;flex:none}
+.proposal-more>summary{
+  display:grid;place-items:center;width:44px;height:44px;list-style:none;
+  border-radius:13px;color:var(--muted);cursor:pointer
+}
+.proposal-more>summary::-webkit-details-marker{display:none}
+.proposal-more[open]>summary{background:var(--wash);color:var(--text)}
+.proposal-more-list{
+  position:absolute;z-index:12;inset:auto 0 calc(100% + 5px) auto;min-width:150px;width:max-content;
+  max-height:min(250px,42vh);overflow-y:auto;overscroll-behavior:contain;
+  max-width:min(230px,70vw);padding:5px;border:var(--hair);border-radius:14px;
+  background:var(--bg);box-shadow:var(--float);display:grid
+}
+.proposal-more-list :is(button,a){border:0;background:none;justify-content:flex-start;padding:8px 11px;border-radius:9px}
+.proposal-more-list :is(button,a):is(:hover,:focus-visible){background:var(--wash)}
+@media(max-width:375px){.proposal{padding-inline:11px}.proposal-actions{gap:3px}.proposal-actions>.button{padding-inline:9px}.proposal-history{padding-block:0}}
 .proposal-muted{font-size:.85rem;color:var(--muted)}
 .proposal .ingredient-list{list-style:disc;padding-left:20px}
 .change-pair{display:grid;gap:6px;padding:14px 0;border-top:var(--hair);font-size:.9rem;white-space:pre-wrap}
@@ -348,8 +377,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
 .proposal summary{font-size:.91rem}
 .proposal [data-disabled=true] h3{text-decoration:line-through;color:var(--muted)}
 .proposal [data-disabled=true] .thumb{filter:grayscale(1)}
-.chat-focus .desktop-nav,.chat-focus .ios-tab-bar,.chat-focus .kitchen-notice{display:none}
-.has-nav.chat-focus .navbar-in{grid-template-columns:1fr auto 1fr;grid-template-areas:"history brand tools"}
+.chat-focus .kitchen-notice{display:none}
 body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 .chat-focus .chat-flow{max-width:900px}
 .chat-footnote{font-size:.76rem;color:var(--muted);text-align:center;padding-top:9px}
@@ -374,7 +402,6 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 @media(max-width:690px){
   .chat-messages{gap:20px;padding:22px 0}
   .chat-message[data-role=user]{padding:11px 15px}
-  .proposal{padding:14px 0}
   .proposal-row h3{font-size:1.18rem}
   .proposal-row .thumb{width:60px;height:62px}
   .proposal-line{gap:9px}
@@ -418,7 +445,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
    The visual viewport can move independently when Safari pans to the input. */
 .ask-page.keyboard:not(.chatting){min-height:calc(var(--viewport,100dvh) + var(--pan-top,0px))}
 .ask-page.keyboard .ember-wash{bottom:var(--keyboard-inset,0px);height:min(35svh,calc(var(--viewport,100dvh)*.35))}
-.ask-page.keyboard:not(.chatting) .chat-flow{justify-content:flex-end;padding-block:8px}
+.ask-page.keyboard:not(.chatting) .chat-flow{justify-content:flex-end;padding:8px 0 calc(8px + var(--keyboard-inset,0px))}
 .ask-page.keyboard:not(.chatting) #chatInput{max-height:calc(var(--viewport,100dvh) * .3)}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing #chatInput{max-height:none}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing .chat-flow{padding-block:12px}
@@ -442,7 +469,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
   .chatting .composer-row{gap:4px;flex-shrink:0;max-width:55%}
   .chatting .ingredient-prompt:not([hidden]){margin:0;max-width:26%}
 }
-.chatting.keyboard .composer textarea#chatInput{max-height:min(26vh,calc(var(--viewport,100dvh) * .33))}
+.chatting.keyboard .composer textarea#chatInput{max-height:min(6.75em,calc(var(--viewport,100dvh) * .30))}
 
 /* Voice replaces the composer in place. Keep transcripts and kitchen actions in the thread. */
 .voicing :is(.ask-intro,#quickActions,.guest-note,#chatComposer,#chatStatus){display:none}

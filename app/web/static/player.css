@@ -1,26 +1,39 @@
 /* Leave space for the accessory in both page flow and sticky toolbars. */
 :root{--player-height:max(58px,calc(2.35rem + 18px));--player-edge:var(--float-edge,18px)}
-body.has-player:not(.keyboard,.chat-focus):not(:has(#chatWorkspace:is(.editing,.voicing))){
-  --bar:calc(var(--tab-space,0px) + var(--player-height) + 16px);
+body.has-player:not(.ask-page):not(.keyboard,.chat-focus):not(:has(#chatWorkspace:is(.editing,.voicing))){
+  --bar:calc(var(--player-height) + 16px + env(safe-area-inset-bottom));
   padding-bottom:var(--bar)
 }
-html:has(.has-player:not(.keyboard,.chat-focus)){
-  scroll-padding-bottom:calc(var(--tab-space,0px) + var(--player-height) + 26px)
+html:has(.has-player:not(.ask-page):not(.keyboard,.chat-focus)){
+  scroll-padding-bottom:calc(var(--player-height) + 26px + env(safe-area-inset-bottom))
 }
 #kitchenTimer{
-  position:fixed;z-index:32;bottom:calc(var(--tab-space,0px) + 8px);
+  position:fixed;z-index:32;bottom:max(8px,env(safe-area-inset-bottom));
   left:max(var(--player-edge),env(safe-area-inset-left));right:max(var(--player-edge),env(safe-area-inset-right));
   margin-inline:auto;max-width:var(--dock-width);height:var(--player-height);padding:4px 6px 4px 14px;
   display:flex;align-items:center;gap:4px;border:1px solid var(--rim);border-radius:22px;
   box-shadow:var(--float);background:var(--pane);color:var(--text);font:500 .95rem/1.25 var(--ui);
   -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)
 }
-body:is(.keyboard,.chat-focus,:has(#chatWorkspace:is(.voicing,.editing))) #kitchenTimer{display:none}
+body:is(.chat-focus,:has(#chatWorkspace:is(.voicing,.editing))) #kitchenTimer,
+body.keyboard #kitchenTimer:not(.has-timer){display:none}
+.composer-dock #kitchenTimer{
+  position:relative;inset:auto;margin:0 0 8px;max-width:none;width:100%;z-index:auto;
+  height:auto;min-height:50px;border-radius:19px;box-shadow:none;background:var(--paper)
+}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-still]) .composer-dock #kitchenTimer:not([hidden]){
+    animation:activity-in .22s cubic-bezier(.2,.7,.3,1)
+  }
+}
+@keyframes activity-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.composer-dock #kitchenTimer[hidden]{display:none}
+.keyboard .composer-dock #kitchenTimer.has-timer #playerTimerName{display:none}
+#activityIcon{display:grid;place-items:center;flex:none}
 #kitchenTimer :is(a,button){display:flex;align-items:center;min-height:44px;min-width:44px;border-radius:14px}
 #kitchenTimer :focus-visible{outline-offset:-1px}
 #resumeCooking{flex:1 1 auto;gap:11px}
 #resumeCooking [data-lucide]{color:var(--action);height:23px;width:23px}
-#kitchenTimer.with-dish [data-lucide=timer],#kitchenTimer:not(.with-dish) [data-lucide=cooking-pot]{display:none}
 #resumeCooking>span:last-child,#playerTimers{display:grid;gap:2px;min-width:0}
 #kitchenTimer :is(strong,small,b){display:block;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #kitchenTimer strong{font-weight:630;letter-spacing:-.018em}

@@ -111,6 +111,7 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   assert.equal(await last.locator('.proposal-row').count(),2)
   const dates=last.locator('[name=date]')
   const original=await dates.first().inputValue()
+  await last.getByRole('button',{name:'Edit choices'}).click()
   await last.locator('[data-later]').click()
   assert.notEqual(await dates.first().inputValue(),original)
   await last.locator('[data-earlier]').click()
@@ -137,7 +138,7 @@ require('./flow.cjs')('Style, voice turns, private drafts and saved preferences'
   await button('Send message').click()
   await q('[name=fact]').fill('I like garlic on toast.')
   await button('Save preference').click()
-  await q('.proposal-title').filter({hasText:'Saved'}).waitFor()
+  await q('.proposal-receipt .proposal-title,.receipt-status').filter({hasText:'Saved'}).waitFor()
   await q('#voiceChat').waitFor()
   assert.equal(await q('#stopChat').isVisible(),false)
   // Simulated option to check the transfer UI. No credential and no AI call.

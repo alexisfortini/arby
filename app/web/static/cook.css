@@ -27,7 +27,7 @@
 #timerTray span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #timerTray b {font-size:1rem;font-variant-numeric:tabular-nums}
 #timerTray .finished {background:var(--apricot);color:var(--tomato-ink)}
-#cookTabs {margin:18px 0 0;width:100%;max-width:28rem}
+#cookTabs {margin:18px 0 0;width:100%;max-width:19rem}
 #cookTabs button {min-height:44px;white-space:normal;padding-inline:9px}
 #focusStep {gap:10px;padding:0 0 10px;margin-top:16px}
 #stepCounter {font-size:1rem;font-weight:630;letter-spacing:-.015em;font-variant-numeric:tabular-nums}
@@ -40,8 +40,8 @@
 #cookType[aria-pressed=true] {background:var(--wash);color:var(--tomato-ink)}
 #focusStep .step-heading>.actions {gap:5px}
 #stepCounter {color:var(--tomato-ink)}
-#focusStep.large-type #currentStep {font-size:clamp(1.8rem,5vw,2.45rem);line-height:1.32}
-#focusStep.large-type #stepAmounts {font-size:1.15rem}
+#cookingPage.large-type #currentStep {font-size:clamp(1.8rem,5vw,2.45rem);line-height:1.32}
+#cookingPage.large-type #stepAmounts {font-size:1.15rem}
 #currentStep {scroll-margin-block:calc(var(--nav-h) + 12px) calc(var(--bar) + 12px)}
 #stepTimers .button {font-variant-numeric:tabular-nums;min-height:44px;background:var(--wash);border:0}
 #stepTimers .button svg {color:var(--tomato-ink)}
@@ -57,8 +57,8 @@
 #stepActions button {min-height:54px;font-size:1rem}
 #prevStep {min-width:82px}
 #nextStep {flex:1;min-width:min(120px,100%)}
-#cookWork .cook-foot:has(#cookEditor[hidden]) {justify-content:flex-end}
-#cookWork .cook-foot:has(#cookEditor[hidden]):has(#finishMeal[hidden]) {display:none}
+#cookWork .cook-foot {justify-content:flex-end}
+#cookWork .cook-foot:has(#finishMeal[hidden]) {display:none}
 #cookWork:has(#focusStep:not([hidden])) #finishMeal {background:none;padding-inline:0;color:var(--pine);font-size:.9rem}
 #toastContainer .rb-toast button {flex-shrink:0}
 #cookMeta:empty,#cookAudioStatus:empty {display:none}
@@ -99,3 +99,27 @@
 @media print {
   .cook-audio,#cookAudioStatus,#stepTimers,#cookWork .cook-top {display:none}
 }
+
+#cookOverview{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-block:16px}
+#cookOverview .cook-ingredients{margin:0}
+#checkSteps .menu-item{
+  align-items:flex-start;display:grid;grid-template-columns:24px minmax(0,1fr);
+  gap:11px;min-height:44px;padding:16px 0 9px;border:0;
+  font:500 clamp(1.18rem,4.3vw,1.53rem)/1.48 var(--ui);letter-spacing:-.016em;
+  white-space:pre-line;overflow-wrap:anywhere
+}
+#checkSteps .menu-item input{margin-top:.28em}
+#checkSteps .menu-item:has(input:checked){color:var(--muted)}
+#checkSteps .menu-item:has(input:not(:checked)):not(.menu-item:has(input:not(:checked)) ~ .menu-item){
+  box-shadow:inset 2px 0 var(--tomato-ink);padding-inline-start:9px
+}
+#checkSteps .menu-item:has(input:checked) + .overview-timers{opacity:.75}
+.overview-timers{gap:8px;flex-wrap:wrap;margin:0 0 8px;padding-inline-start:35px}
+.overview-timers button{min-height:44px}
+.overview-timers svg{color:var(--tomato-ink)}
+#cookingPage.large-type #checkSteps .menu-item{font-size:clamp(1.55rem,5vw,2rem)}
+#cookWork .cook-top .actions{gap:8px}
+#cookOptions #stayAwake[aria-pressed=true]{color:var(--tomato-ink)}
+#cookingPage .recipe-notes{margin-top:16px}
+#cookingPage .recipe-notes p{padding-top:10px;white-space:pre-line}
+@media print{.overview-timers{display:none}}

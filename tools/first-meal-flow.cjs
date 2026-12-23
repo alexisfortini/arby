@@ -1,5 +1,8 @@
 require('./flow.cjs')('First dinner without a pantry, library or provider',async ({assert,q,button,shot,nav})=>{
-  const tool=label=>nav(()=>q('.ios-tab-bar:visible a,.desktop-nav:visible a').filter({hasText:label}).click())
+  const tool=async label=>{
+    await q('.ios-navbar button[data-open=historySheet]:visible').click()
+    await nav(()=>q('.sidebar-tools a').filter({hasText:label}).click())
+  }
   await q('#chatWorkspace[data-ready=true]').waitFor()
   await q('#chatInput').fill('Give me three dinner ideas I can make in 20 minutes.')
   await button('Send message').click()
@@ -20,8 +23,8 @@ require('./flow.cjs')('First dinner without a pantry, library or provider',async
   await q('.shop-row input:checked').first().waitFor()
   await tool('Cook')
   await nav(()=>q('.cook-row a').click())
-  await q('#currentStep').waitFor()
-  assert.ok((await q('#currentStep').innerText()).trim().length)
+  await q('#cookOverview').waitFor()
+  assert.ok((await q('#checkSteps').innerText()).trim().length)
   await tool('Pantry')
   assert.equal(await q('.pantry-row').count(),0)
 })

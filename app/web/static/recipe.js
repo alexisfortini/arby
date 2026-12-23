@@ -18,6 +18,7 @@
   $('#saveStarter')?.addEventListener('click',e=>submit(e.currentTarget,async()=>{
     await ensureKitchen();
     const result=await request('/api/kitchen/recipe',source());
+    if (!result.exists) RB.activity?.record('recipe',dish.name,'Recipe saved','/library/view/'+encodeURIComponent(result.id));
     done(result.exists?'Already saved.':'Saved to recipes.',result,'/library/view/'+result.id);
   },'Saving…'));
   for(const el of $$('[data-make-own]')) el.onclick=()=>submit(el,async()=>{
