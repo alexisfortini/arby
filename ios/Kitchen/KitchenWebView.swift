@@ -10,9 +10,9 @@ struct KitchenWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         #if DEBUG
-        config.applicationNameForUserAgent = "RBKitchen/2.1 RBStoreLab/1 RBTimer/1"
+        config.applicationNameForUserAgent = "RBKitchen/2.1 RBStoreLab/1 RBTimer/1 " + Site.nativeToken
         #else
-        config.applicationNameForUserAgent = "RBKitchen/2.1 RBTimer/1"
+        config.applicationNameForUserAgent = "RBKitchen/2.1 RBTimer/1 " + Site.nativeToken
         #endif
         config.userContentController.add(context.coordinator, name: "rbPhone")
         let web = WKWebView(frame: .zero, configuration: config)
@@ -159,6 +159,11 @@ struct KitchenWebView: UIViewRepresentable {
             didFail(error)
         }
 
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // Downloads and static help pages can finish without the phone bridge.
+            kitchen.opening = false
+        }
+
         private func didFail(_ error: Error) {
             let issue = error as NSError
             if issue.domain == NSURLErrorDomain && issue.code == NSURLErrorCancelled { return }
@@ -168,7 +173,7 @@ struct KitchenWebView: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            kitchen.load()
+            kitchen.reopen()
         }
 
         private func presenter(_ web: WKWebView) -> UIViewController? {

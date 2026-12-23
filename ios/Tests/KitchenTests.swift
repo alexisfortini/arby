@@ -7,9 +7,11 @@ final class KitchenTests: XCTestCase {
         let snapshot = GrocerySnapshot(scope: "test", period: "14", items: [item], editable: true)
         var copy = DeviceChecklist(snapshot: snapshot)
         XCTAssertEqual(copy.remaining, 1)
+        XCTAssertFalse(copy.complete)
         XCTAssertNil(copy.payload)
         copy.toggle(item)
         XCTAssertEqual(copy.remaining, 0)
+        XCTAssertTrue(copy.complete)
         let saved = try JSONEncoder().encode(copy)
         var restored = try JSONDecoder().decode(DeviceChecklist.self, from: saved)
         XCTAssertTrue(restored.isChecked(item))
@@ -19,7 +21,33 @@ final class KitchenTests: XCTestCase {
         XCTAssertEqual(edits.first?["version"] as? String, "revision")
         XCTAssertNil(edits.first?["name"])
         restored.toggle(item)
+        XCTAssertFalse(restored.complete)
         XCTAssertNil(restored.payload)
+    }
+
+    func testEmptyChecklistIsNotACompletedShop() {
+        let empty = GrocerySnapshot(scope: "test", period: "14", items: [], editable: true)
+        XCTAssertFalse(DeviceChecklist(snapshot: empty).complete)
+    }
+
+    func testReopenRestoresOnlySafeKitchenRoutes() throws {
+        let root = try XCTUnwrap(Site.base)
+        func route(_ path: String) -> String { Site.returnPath(for: URL(string: path, relativeTo: root)?.absoluteURL) }
+        XCTAssertEqual(route("/chat?id=tea&new=1"), "/chat?id=tea")
+        XCTAssertEqual(route("/plan/cook?date=2026-12-22&key=late%20dinner"), "/plan/cook?date=2026-12-22&key=late%20dinner")
+        XCTAssertEqual(route("/library/cook/tea-001?anything=else"), "/library/cook/tea-001")
+        XCTAssertEqual(route("/plan/grocery?unused=1"), "/plan/grocery")
+        XCTAssertEqual(route("/reset-password#token=unused"), "/")
+        XCTAssertEqual(route("/api/kitchen/shop"), "/")
+        XCTAssertEqual(route("/library/cook/a%2Fb"), "/")
+        XCTAssertEqual(route("https://other.example/chat?id=history"), "/")
+        XCTAssertEqual(Site.returnPath(for: nil), "/")
+    }
+
+    func testNativeVersionTokenComesFromTheInstalledBundle() {
+        XCTAssertEqual(Site.nativeToken, "ArbyNative/\(Site.version).\(Site.build)")
+        XCTAssertNotEqual(Site.version, "0.0.0")
+        XCTAssertNotEqual(Site.build, "0")
     }
 
     func testSelectedShoppingPeriodSupersedesPreviousSave() {

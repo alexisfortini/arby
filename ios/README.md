@@ -1,6 +1,10 @@
-# Arby 2.9.0 for iPhone
+# Arby for iPhone
 
-**Internal beta · 2.9.0 (2)** is available in [Arby Internal](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios). Open TestFlight, select Arby Beta, tap **Update**, then try the [iPhone walkthrough](../docs/design/README.md#iphone-review). The app and Share extension were signed together in [the upload workflow](https://github.com/alexisfortini/arby/actions/runs/51226539810). The isolated web service is revision `arby-00069-zar`. Production traffic is unchanged.
+**Native target 2.9.4 (3)** · [TestFlight build status](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
+
+The native app and Share extension ship together through [TestFlight](https://testflight.apple.com/). Build 2 runs the [live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) too. TestFlight shows **Open** until Apple makes a newer native build available to your group. For a web update, reopen Arby or navigate to Settings → About Arby. That screen checks the live version and offers to load an available update. It never forces a reload mid-recipe. Build 3 and later report the native version separately.
+
+On Windows, run the iPhone builds workflow on GitHub’s macOS runner for an unsigned archive and Simulator tests. On a Mac with Xcode and an iOS Simulator runtime, run `python3 ios/preview.py test`. Use an iPhone to check real camera capture, passkeys, keyboard, background audio, timer alerts and Share.
 
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 
@@ -14,7 +18,7 @@ The first audience is a small group of adult household and friend testers in US 
 
 Install [Xcode](https://apps.apple.com/app/xcode/id497799835) on a Mac and open it once to install its iOS tools. Install [TestFlight](https://testflight.apple.com/) on the iPhone. The first upload uses the iOS SDK required by Apple. Arby’s deployment target is iOS 17. [Apple’s SDK requirements](https://developer.apple.com/support/upcoming-requirements/)
 
-The shared **Arby TestFlight** scheme archives the optimized `TestFlight` configuration and opens the isolated beta. It uses build 1 by default. The following values are ready to use when the developer team is active and Apple confirms identifier and name availability.
+The shared **Arby TestFlight** scheme archives the optimized `TestFlight` configuration and opens the isolated beta. It uses build 3 by default. The following values are ready to use when the developer team is active and Apple confirms identifier and name availability.
 
 | App Store Connect or Developer Portal field | Value |
 | --- | --- |

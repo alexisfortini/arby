@@ -78,41 +78,73 @@ struct ScanReview: View {
     @State private var original = ""
     @State private var problem = ""
     @State private var sending = false
+    @State private var discard = false
+    @FocusState private var editing: Bool
     private var draft: Capture { Capture(kind: kind, text: text) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextEditor(text: $text).frame(minHeight: 245)
+                    TextEditor(text: $text)
+                        .focused($editing)
+                        .frame(minHeight: 198)
+                        .disabled(sending)
                         .accessibilityLabel("Recognized text")
                     if kind == .receipt && !original.isEmpty {
-                        Button("Suggest grocery lines") { text = Receipt.suggested(original) }
-                        Button("Use original text") { text = original }
+                        Menu {
+                            Button("Suggest grocery lines") { text = Receipt.suggested(original) }
+                            Button("Use original text") { text = original }
+                        } label: {
+                            Label("Receipt text", systemImage: "text.alignleft")
+                        }.disabled(sending)
                     }
                     if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
                     if VNDocumentCameraViewController.isSupported {
-                        Button { camera = true } label: { Label("Scan pages", systemImage: "doc.text.viewfinder") }
+                        Button { editing = false; camera = true } label: {
+                            Label(text.isEmpty ? "Scan pages" : "Scan more pages", systemImage: "doc.text.viewfinder")
+                        }.disabled(sending)
                     } else {
                         Text("Scanning isn't available on this device. Type or paste your text here.")
                     }
                 } header: {
                     Text(kind == .receipt ? "One item per line" : "Recipe text")
                 } footer: {
-                    Text("Read on this iPhone. Check amounts and remove payment or personal details before continuing. The camera images are not saved by Arby.")
+                    Text("Scanned on this iPhone. Check amounts and remove personal or payment details before continuing.")
                 }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(kind == .receipt ? "Read a receipt" : "Read a recipe")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if text.isEmpty { dismiss() } else { discard = true }
+                    }.disabled(sending)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { editing = false }
+                }
+            }
+            .interactiveDismissDisabled(!text.isEmpty || sending)
+            .confirmationDialog("Discard your text?", isPresented: $discard, titleVisibility: .visible) {
+                Button("Discard", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            }
+            .safeAreaInset(edge: .bottom) {
                 Button(kind == .receipt ? "Review in pantry" : "Review as a recipe") {
+                    editing = false
                     sending = true
                     Task { @MainActor in
                         defer { sending = false }
                         do { try await kitchen.importItem(draft) }
                         catch { problem = error.localizedDescription }
                     }
-                }.disabled(!draft.valid || sending)
+                }.buttonStyle(ArbyAction())
+                    .disabled(!draft.valid || sending)
+                    .padding().background(.regularMaterial)
             }
-            .navigationTitle(kind == .receipt ? "Read a receipt" : "Read a recipe")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .onAppear {
                 if !started { started = true; camera = VNDocumentCameraViewController.isSupported }
             }
@@ -122,8 +154,10 @@ struct ScanReview: View {
                     guard let result else { return }
                     switch result {
                     case .success(let recognized):
-                        original = recognized
-                        text = kind == .receipt ? Receipt.suggested(recognized) : recognized
+                        let lines = kind == .receipt ? Receipt.suggested(recognized) : recognized
+                        let prefix = text.isEmpty ? "" : text + "\n"
+                        original = original.isEmpty ? prefix + recognized : original + "\n" + recognized
+                        text = prefix + (lines.isEmpty ? recognized : lines)
                         problem = ""
                     case .failure(let error):
                         problem = error.localizedDescription

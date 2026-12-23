@@ -1,6 +1,6 @@
 // Use the isolated kitchen and a separate beta app identity for TestFlight.
 RB_BUNDLE_ID = com.alexisfortini.arby.beta
-RB_TESTFLIGHT_BUILD_NUMBER = 1
+RB_TESTFLIGHT_BUILD_NUMBER = 3
 SWIFT_COMPILATION_MODE = wholemodule
 SWIFT_OPTIMIZATION_LEVEL = -O
 VALIDATE_PRODUCT = YES

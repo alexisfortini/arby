@@ -55,6 +55,8 @@ struct DeviceChecklist: Codable {
 
     var remaining: Int { snapshot.items.filter { !isChecked($0) }.count }
 
+    var complete: Bool { !snapshot.items.isEmpty && remaining == 0 }
+
     var payload: [String: Any]? {
         guard !pending.isEmpty else { return nil }
         let changes = snapshot.items.compactMap { item -> [String: Any]? in
@@ -93,6 +95,7 @@ struct OfflineList: View {
     @State private var busy = false
     @State private var remove = false
     @State private var hideDone = false
+    @State private var toggled = false
 
     var body: some View {
         NavigationStack {
@@ -105,37 +108,32 @@ struct OfflineList: View {
                         }
                     }
                 }
-                if !kitchen.offline {
-                    Section {
-                        Picker("Save for", selection: $kitchen.period) {
-                            ForEach(ShoppingPeriod.allCases, id: \.rawValue) { period in
-                                Text(period.title).tag(period)
-                            }
-                        }.disabled(busy)
-                    } footer: {
-                        if let list = kitchen.checklist, list.snapshot.period != kitchen.period.rawValue {
-                            Text("The current copy stays here until you save. Any pending checkmarks will sync first.")
-                        }
-                    }
-                }
                 if let list = kitchen.checklist {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("\(list.remaining) left").font(.title.bold())
+                            if list.complete {
+                                Label("All checked", systemImage: "checkmark.circle.fill")
+                                    .font(.title2.bold()).foregroundStyle(Color.accentColor)
+                            } else {
+                                Text("\(list.remaining) left").font(.title.bold()).monospacedDigit()
+                            }
                             if let period = ShoppingPeriod(rawValue: list.snapshot.period) {
                                 Text(period.title).foregroundStyle(.secondary)
                             }
                             ProgressView(value: Double(list.snapshot.items.count - list.remaining),
                                          total: Double(max(1, list.snapshot.items.count)))
+                                .accessibilityLabel("Items checked")
                             Text("Saved \(list.saved.formatted(date: .abbreviated, time: .shortened))")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        Toggle("Hide checked", isOn: $hideDone)
+                        if !list.snapshot.items.isEmpty { Toggle("Hide checked", isOn: $hideDone) }
                         if !list.snapshot.editable { Text("View-only kitchen").foregroundStyle(.secondary) }
                     }
-                    Section("Groceries") {
+                    Section("Shopping list") {
                         if list.snapshot.items.isEmpty {
                             Text("Your list is empty.")
+                        } else if list.complete && hideDone {
+                            Button("Show checked items") { hideDone = false }
                         }
                         ForEach(list.snapshot.items) { item in
                             if !hideDone || !list.isChecked(item) {
@@ -145,6 +143,7 @@ struct OfflineList: View {
                                     do {
                                         try updated.save()
                                         kitchen.checklist = updated
+                                        toggled.toggle()
                                     } catch { problem = "Couldn’t save the checkmark on this device." }
                                 } label: {
                                     HStack(alignment: .center, spacing: 12) {
@@ -153,32 +152,52 @@ struct OfflineList: View {
                                             .accessibilityHidden(true)
                                         Text(item.name).strikethrough(list.isChecked(item))
                                             .foregroundStyle(list.isChecked(item) ? Color.secondary : Color.primary)
-                                    }.frame(minHeight: 40)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
                                 .disabled(!list.snapshot.editable || busy)
                                 .accessibilityValue(list.isChecked(item) ? "Checked" : "To buy")
                             }
                         }
                     }
-                    Section {
-                        ShareLink(item: list.snapshot.items.filter { !list.isChecked($0) }.map(\.name).joined(separator: "\n")) {
-                            Label("Share remaining items", systemImage: "square.and.arrow.up")
-                        }.disabled(list.remaining == 0)
-                        Button("Remove from iPhone", role: .destructive) { remove = true }.disabled(busy)
-                    } footer: {
-                        Text("Your kitchen stays on the server. Unsynced checkmarks are only on this iPhone.")
-                    }
                 } else {
                     Section {
-                        Label("Keep a copy for the store", systemImage: "basket")
-                            .font(.headline)
-                        Text("Save the current list and check items off without a signal. When you’re online, choose Sync to update your kitchen.")
-                        Text("Anyone with access to this unlocked iPhone can see your copy. Remove it here when you’re done.")
-                            .foregroundStyle(.secondary)
+                        Label("Keep a copy for the store", systemImage: "basket").font(.headline)
+                        Text("Check items off without a signal, then sync when you’re online.")
+                    } footer: {
+                        Text("Anyone using this unlocked iPhone can see the saved list.")
+                    }
+                }
+                if !kitchen.offline {
+                    Section {
+                        Picker("Save for", selection: $kitchen.period) {
+                            ForEach(ShoppingPeriod.allCases, id: \.rawValue) { period in
+                                Text(period.title).tag(period)
+                            }
+                        }.disabled(busy)
+                    } footer: {
+                        if let list = kitchen.checklist, list.snapshot.period != kitchen.period.rawValue {
+                            Text("Save to replace your copy. Pending checkmarks will sync first.")
+                        }
+                    }
+                }
+                if let list = kitchen.checklist {
+                    Section {
+                        if list.remaining > 0 {
+                            ShareLink(item: list.snapshot.items.filter { !list.isChecked($0) }.map(\.name).joined(separator: "\n")) {
+                                Label("Share remaining items", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                        Button("Remove from iPhone", role: .destructive) { remove = true }.disabled(busy)
+                    } footer: {
+                        Text("Removing this copy also discards any unsynced checkmarks.")
                     }
                 }
             }
-            .navigationTitle("On this iPhone")
+            .navigationTitle("Offline shopping")
+            .navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.selection, trigger: toggled)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(busy) }
             }
@@ -186,11 +205,15 @@ struct OfflineList: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if kitchen.offline {
-                        Text("Reconnect to sync your checkmarks.").font(.footnote)
+                        if let list = kitchen.checklist, !list.pending.isEmpty {
+                            Label("Reconnect to sync changes", systemImage: "icloud.slash").font(.footnote)
+                        } else if kitchen.checklist != nil {
+                            Label("Saved on this iPhone", systemImage: "iphone").font(.footnote)
+                        }
                     } else {
                         Button(action: sync) {
                             Group {
-                                if busy { ProgressView() }
+                                if busy { ProgressView().tint(.black).accessibilityLabel("Syncing list") }
                                 else if let list = kitchen.checklist {
                                     if list.snapshot.period != kitchen.period.rawValue {
                                         Text(list.pending.isEmpty ? "Save new range" : "Sync and save new range")
@@ -198,14 +221,18 @@ struct OfflineList: View {
                                         Text(list.pending.isEmpty ? "Refresh this list" : "Sync changes (\(list.pending.count))")
                                     }
                                 } else { Text("Save on this iPhone") }
-                            }.frame(maxWidth: .infinity, minHeight: 36)
-                        }.buttonStyle(.borderedProminent).disabled(busy)
+                            }
+                        }.buttonStyle(ArbyAction()).disabled(busy)
                     }
-                }.padding().background(.regularMaterial)
+                }.frame(maxWidth: .infinity).padding().background(.regularMaterial)
             }
             .confirmationDialog("Remove this copy and unsynced checkmarks?", isPresented: $remove, titleVisibility: .visible) {
                 Button("Remove copy", role: .destructive) {
-                    do { try DeviceChecklist.remove(); kitchen.checklist = nil }
+                    do {
+                        try DeviceChecklist.remove()
+                        kitchen.checklist = nil
+                        if kitchen.offline { dismiss() }
+                    }
                     catch { problem = "Couldn’t remove this copy. Try again." }
                 }
                 Button("Cancel", role: .cancel) {}

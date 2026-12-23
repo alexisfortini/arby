@@ -17,6 +17,9 @@ struct KitchenIssue: LocalizedError {
 
 enum Site {
     static let host = (Bundle.main.object(forInfoDictionaryKey: "RBHost") as? String ?? "").lowercased()
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+    static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+    static var nativeToken: String { "ArbyNative/\(version).\(build)" }
     static var base: URL? {
         guard !host.isEmpty, !host.hasSuffix(".example"), !host.contains("/"),
               let url = URL(string: "https://" + host), accepts(url) else { return nil }
@@ -28,6 +31,28 @@ enum Site {
         return url.scheme == "https" && url.host?.lowercased() == host && url.user == nil
             && url.password == nil && (url.port == nil || url.port == 443)
     }
+
+    // Restore a suspended WebKit process with a fresh GET. Never replay form
+    // submissions, one-time links, imports or a new-chat instruction.
+    static func returnPath(for url: URL?) -> String {
+        guard let url, accepts(url), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "/" }
+        let path = parts.percentEncodedPath
+        let keys: Set<String>
+        switch path {
+        case "/chat", "/": keys = ["id"]
+        case "/plan/cook": keys = ["date", "key", "now"]
+        case "/calendar": keys = ["date"]
+        case "/settings": keys = ["tab"]
+        case "/library", "/pantry", "/plan/grocery", "/cooking", "/history": return path
+        default:
+            return path.range(of: #"^/library/(cook|view)/[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil ? path : "/"
+        }
+        var result = URLComponents()
+        result.percentEncodedPath = path
+        let kept = parts.queryItems?.filter { keys.contains($0.name) }
+        if let kept, !kept.isEmpty { result.queryItems = kept }
+        return result.string ?? "/"
+    }
 }
 
 @MainActor
@@ -36,6 +61,7 @@ final class KitchenModel: ObservableObject {
     @Published var checklist = DeviceChecklist.load()
     @Published var offline = false
     @Published var ready = false
+    @Published var opening = true
     @Published var inbox: [Capture] = []
     @Published var notice: String?
     @Published var sharedText = ""
@@ -54,12 +80,20 @@ final class KitchenModel: ObservableObject {
               Site.accepts(url) else { offline = true; return }
         offline = false
         ready = false
+        opening = true
         web?.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25))
+    }
+
+    func reopen() {
+        // A dismissed capture can still be reviewed in the private inbox.
+        queued = nil
+        load(Site.returnPath(for: web?.url))
     }
 
     func didLoad(scope newValue: String, guest: Bool) {
         self.guest = guest
         offline = false
+        opening = false
         ready = true
         if !scope.isEmpty && scope != newValue { alerts.cancel() }
         scope = newValue
@@ -83,7 +117,7 @@ final class KitchenModel: ObservableObject {
                 panel = .inbox
             }
         } catch {
-            if !offer { notice = "The share inbox is unavailable. Check the App Group in Signing & Capabilities." }
+            if !offer { notice = "Couldn’t open shared items. Unlock your iPhone and try again." }
         }
     }
 

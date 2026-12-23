@@ -8,32 +8,71 @@ struct RBKitchenApp: App {
     }
 }
 
+private let arbyGradient = LinearGradient(
+    colors: [Color(red: 1, green: 0.337, blue: 0.376), Color(red: 1, green: 0.529, blue: 0.212)],
+    startPoint: .leading, endPoint: .trailing)
+
+struct ArbyAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(.black)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(arbyGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .opacity(enabled ? (configuration.isPressed ? 0.77 : 1) : 0.48)
+    }
+}
+
+private struct Wordmark: View {
+    var body: some View {
+        Text("Arby").font(.largeTitle.weight(.heavy)).tracking(-1.5)
+            .foregroundStyle(arbyGradient)
+    }
+}
+
 struct KitchenRoot: View {
     @StateObject private var kitchen = KitchenModel()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             Color("KitchenBackground").ignoresSafeArea()
-            KitchenWebView(kitchen: kitchen).ignoresSafeArea(.container)
+            KitchenWebView(kitchen: kitchen)
+                .ignoresSafeArea(.container)
+                .accessibilityHidden(kitchen.opening || kitchen.offline || phase == .background)
             if kitchen.offline || Site.base == nil {
                 ConnectionCard(kitchen: kitchen)
-            } else if !kitchen.ready {
-                ProgressView().accessibilityLabel("Opening Arby")
-                    .allowsHitTesting(false)
+            } else if kitchen.opening {
+                ZStack {
+                    Color("KitchenBackground").ignoresSafeArea()
+                    VStack(spacing: 18) {
+                        Wordmark()
+                        ProgressView().tint(.secondary)
+                    }.accessibilityElement(children: .ignore).accessibilityLabel("Opening Arby")
+                }
+                .transition(.opacity)
             }
             if phase == .background {
                 Color("KitchenBackground").ignoresSafeArea()
-                Text("Arby").font(.largeTitle.bold()).foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.337, blue: 0.376), Color(red: 1, green: 0.529, blue: 0.212)], startPoint: .leading, endPoint: .trailing))
+                Wordmark()
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: kitchen.opening)
         .onChange(of: phase) { _, next in
             if next == .active { kitchen.readInbox(offer: true) }
         }
         .sheet(item: $kitchen.panel, onDismiss: kitchen.didDismiss) { panel in
             switch panel {
             case .offline: OfflineList(kitchen: kitchen)
-            case .inbox: Inbox(kitchen: kitchen)
+            case .inbox:
+                Inbox(kitchen: kitchen)
+                    .presentationDetents(kitchen.inbox.count > 3 ? [.large] : [.medium, .large])
+                    .presentationDragIndicator(.visible)
             case .recipe: ScanReview(kitchen: kitchen, kind: .text)
             case .receipt: ScanReview(kitchen: kitchen, kind: .receipt)
             case .export:
@@ -55,23 +94,43 @@ private struct ConnectionCard: View {
     @ObservedObject var kitchen: KitchenModel
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "basket.fill").font(.system(size: 46)).foregroundStyle(Color.accentColor)
-            Text(Site.base == nil ? "Choose your Arby host" : "You’re offline")
-                .font(.largeTitle.weight(.semibold))
-            Text(Site.base == nil ? "Configure your HTTPS kitchen in Config/Release.xcconfig." :
-                 "Reconnect to see your latest changes. You can still review items saved on this iPhone.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button("Try again") { kitchen.load() }.buttonStyle(.borderedProminent).disabled(Site.base == nil)
-            if kitchen.checklist != nil {
-                Button("Open saved shopping list") { kitchen.panel = .offline }
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 22) {
+                    Wordmark()
+                    VStack(spacing: 8) {
+                        Text(Site.base == nil ? "Kitchen unavailable" : "Couldn’t connect")
+                            .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text(Site.base == nil ? "Please check your app version with the developer." :
+                                "Check your connection and try again.")
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(spacing: 8) {
+                        if Site.base != nil {
+                            Button("Try again") { kitchen.reopen() }.buttonStyle(ArbyAction())
+                        }
+                        if kitchen.checklist != nil {
+                            Button { kitchen.panel = .offline } label: {
+                                Label("Saved shopping list", systemImage: "basket").frame(minHeight: 44)
+                            }
+                        }
+                        Button {
+                            kitchen.readInbox(offer: false)
+                            kitchen.panel = .inbox
+                        } label: {
+                            Label("Shared with Arby", systemImage: "tray").frame(minHeight: 44)
+                        }
+                    }
+                    Text("iPhone \(Site.version) (\(Site.build))").font(.footnote).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 370)
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: space.size.height)
             }
-            Button("Shared with Arby") {
-                kitchen.readInbox(offer: false)
-                kitchen.panel = .inbox
-            }
-        }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color("KitchenBackground").ignoresSafeArea())
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(Color("KitchenBackground").ignoresSafeArea())
     }
 }
 
@@ -111,19 +170,27 @@ private struct Inbox: View {
                                         Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                                     }.padding(.vertical, 6)
                                 }.disabled(busy || kitchen.offline)
-                                .swipeActions {
+                                .swipeActions(allowsFullSwipe: false) {
                                     Button("Delete", role: .destructive) { kitchen.remove(item) }
+                                        .disabled(busy)
                                 }
                             }
                         } footer: {
-                            Text("These items stay on this iPhone. Tap one to move it to a review form. You decide whether to import and save it.")
+                            Text(kitchen.offline ? "Your items are on this iPhone. Reconnect to review them." :
+                                "Tap an item to review it before saving.")
                         }
                     }
                 }
             }
             .navigationTitle("Shared with Arby")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy { ProgressView().accessibilityLabel("Opening item") }
+                    else { Button("Done") { dismiss() } }
+                }
+            }
+            .interactiveDismissDisabled(busy)
         }
     }
 }
