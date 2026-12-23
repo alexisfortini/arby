@@ -1,28 +1,35 @@
 # Arby for iPhone
 
-**Native target 2.9.4 (3)** · [TestFlight build status](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
+**2.9.4 (3) is available in Arby Internal.** [TestFlight builds](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [Live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
 
-The native app and Share extension ship together through [TestFlight](https://testflight.apple.com/). Build 2 runs the [live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) too. TestFlight shows **Open** until Apple makes a newer native build available to your group. For a web update, reopen Arby or navigate to Settings → About Arby. That screen checks the live version and offers to load an available update. It never forces a reload mid-recipe. Build 3 and later report the native version separately.
+## Which update do I need?
 
-To see whether a processed build is available, run the [read-only TestFlight status check](https://github.com/alexisfortini/arby/actions/workflows/testflight-status.yml) as the repository owner on main with the iOS version and build number. It uses the existing upload key in the protected environment. Look for `IN_BETA_TESTING` and `Arby Internal assigned true`. If Apple shows `MISSING_EXPORT_COMPLIANCE`, an [Account Holder, Admin or App Manager](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/) can open the iOS builds page and choose Manage. The Developer key cannot submit the declaration.
+| Change | Delivery |
+| --- | --- |
+| Chat, models, recipes, styles or server behavior | Deploy the isolated web beta. Reopen Arby or use Settings → About Arby to load the new version without interrupting a recipe. |
+| Swift, camera, share extension, app icon, permissions or native settings | Run [Upload Arby Beta to TestFlight](https://github.com/alexisfortini/arby/actions/workflows/testflight.yml) from main as the owner. The workflow signs, uploads, waits for processing and verifies internal testing. |
 
-On Windows, run the [iPhone builds workflow](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) on GitHub’s macOS runner for an unsigned archive and Simulator tests. If GitHub cannot assign an arm64 runner, choose `macos-26-intel` on a new manual run. The separate upload workflow offers the same option. Before retrying an upload, check the previous run and App Store Connect so a build number is never submitted twice.
+The web and iPhone versions are independent. TestFlight shows **Open** until a newer native build becomes available. Build 3 and later show both versions under About Arby.
+
+On Windows, use [iPhone builds](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) for an unsigned archive and Simulator tests. It runs on changes to native code and release tooling on main, on pull requests and on demand. It has no signing credentials. Both workflows use [GitHub’s Xcode 27 image](https://github.com/actions/runner-images/issues/15397). The archive and exported IPA must use the iOS 27 SDK or newer for both targets. The minimum supported device version remains iOS 17.
 
 On a Mac with Xcode and an iOS Simulator runtime, run `python3 ios/preview.py test`. Use an iPhone to check real camera capture, passkeys, keyboard, background audio, timer alerts and Share.
 
 Open [RBKitchen.xcodeproj](RBKitchen.xcodeproj) in Xcode. The project includes the iPhone app, the Share extension, XCTest target, restored Arby orange gradient wordmark icon, entitlements, privacy manifests and a local StoreKit configuration. There are no third-party Swift packages to install.
 
-The [iPhone build workflow](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) checks an unsigned TestFlight archive and runs the simulator tests on macOS. The default Debug scheme and the **Arby TestFlight** scheme connect to the [isolated web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/). Create a separate beta account with fictional kitchen data. Verify the Arby name, icon and Share extension on an iPhone before inviting testers.
+The default Debug scheme and the **Arby TestFlight** scheme connect to the [isolated web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/). Create a separate beta account with fictional kitchen data. Verify the Arby name, icon and Share extension on an iPhone before inviting testers.
 
 The first audience is a small group of adult household and friend testers in US English. The beta is free. Coordinate device signing with the project owner. Keep personal signing settings out of source control.
 
 ## First TestFlight build
 
+The beta team, app record and signing environment already exist. For normal releases, skip to [Upload from GitHub Actions](#upload-from-github-actions). The initial setup below is for a new team or a new app record.
+
 ### Prepare the first upload
 
-Install [Xcode](https://apps.apple.com/app/xcode/id497799835) on a Mac and open it once to install its iOS tools. Install [TestFlight](https://testflight.apple.com/) on the iPhone. The first upload uses the iOS SDK required by Apple. Arby’s deployment target is iOS 17. [Apple’s SDK requirements](https://developer.apple.com/support/upcoming-requirements/)
+Install [Xcode](https://apps.apple.com/app/xcode/id497799835) on a Mac and open it once to install its iOS tools. Install [TestFlight](https://testflight.apple.com/) on the iPhone. Use Xcode 27 or later to archive. Arby’s deployment target is iOS 17. [Apple’s SDK requirements](https://developer.apple.com/support/upcoming-requirements/)
 
-The shared **Arby TestFlight** scheme archives the optimized `TestFlight` configuration and opens the isolated beta. It uses build 3 by default. The following values are ready to use when the developer team is active and Apple confirms identifier and name availability.
+The shared **Arby TestFlight** scheme archives the optimized `TestFlight` configuration and opens the isolated beta. Build 3 is already in use. The GitHub workflow sets the build number automatically. For a manual upload, choose an unused number.
 
 | App Store Connect or Developer Portal field | Value |
 | --- | --- |
@@ -43,11 +50,11 @@ The shared **Arby TestFlight** scheme archives the optimized `TestFlight` config
 4. Select **Arby TestFlight** and the **Any iOS Device** destination, then choose **Product → Archive**. In Organizer, validate the archive and upload it to App Store Connect. Set `RB_TESTFLIGHT_BUILD_NUMBER` in the local xcconfig for subsequent uploads. Use the standard App Store Connect upload to keep external testing available. [Apple’s upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 5. After the build finishes processing, complete any [export compliance questions](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/). Add the build in TestFlight to a group of [internal testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/) and install it on the owner’s phone.
 
-To inspect a local archive before upload, run `python3 ios/check_testflight_archive.py /path/to/Arby.xcarchive` from the repo root. Pass `--bundle-id` if you registered a different beta identity. The checker confirms the beta host, both bundles and build numbers, the app group name in their metadata, and privacy manifests. Organizer validates the signature and provisioning.
+To inspect a local archive or exported IPA before upload, run `python3 ios/check_testflight_archive.py /path/to/Arby.xcarchive` from the repo root. Pass `--bundle-id` if you registered a different beta identity. The checker confirms the beta host, both bundles and build numbers, the app group name in their metadata, and privacy manifests. Organizer validates the signature and provisioning.
 
 ### Upload from GitHub Actions
 
-Use this path when working from Windows. Create the Arby Beta record in App Store Connect first. Configure the `arby-testflight` environment on GitHub for the main branch. The upload job uses the two beta identifiers in the table above.
+The protected `arby-testflight` environment on GitHub is restricted to the main branch. It holds the following settings for the app and Share extension. Existing releases reuse them.
 
 | Environment variables | Environment secrets |
 | --- | --- |
@@ -55,7 +62,13 @@ Use this path when working from Windows. Create the Arby Beta record in App Stor
 | | `DISTRIBUTION_P12_B64` with the base64-encoded Apple Distribution certificate and private key, plus `DISTRIBUTION_P12_PASSWORD` |
 | | `APP_PROFILE_B64` and `SHARE_PROFILE_B64` with the base64-encoded App Store Connect distribution profiles for the two targets |
 
-Run [Upload Arby Beta to TestFlight](https://github.com/alexisfortini/arby/actions/workflows/testflight.yml) from `main` with the next unused build number. The macOS runner signs both targets, verifies the archive and sends the package to Apple. After processing, add the build to the internal testing group in App Store Connect. [Apple upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [GitHub signing guide](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)
+1. As the repository owner, start [Upload Arby Beta to TestFlight](https://github.com/alexisfortini/arby/actions/workflows/testflight.yml) on `main`. Leave the number blank to use the workflow run number. Override it only if a manually submitted number would collide. Leave upload enabled for a release. Disable it for a signed dry run.
+2. The runner signs the app and Share extension and inspects both the archive and the final IPA. The upload supplies its actual marketing version and build number to a separate job. The second job uses only the existing App Store Connect credential.
+3. The job waits for the exact iOS build to become valid. It verifies export status and grants access only to the existing **Arby Internal** group if needed. It never creates groups, invites testers or submits a public release. It succeeds only when Apple reports both `IN_BETA_TESTING` and `Arby Internal assigned true`.
+
+**If Apple takes longer than the job window**, use [TestFlight status](https://github.com/alexisfortini/arby/actions/workflows/testflight-status.yml) on main with the exact version and build. By default it only reads the status. Select **Resume internal distribution** to finish the same upload. This avoids a second upload. If Apple requests a new declaration, an [Account Holder, Admin or App Manager](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/) can review it under TestFlight → iOS → Manage. The workflow never changes Apple’s answers through the API. Build 3 has an individual declaration. The owner must approve including this answer in future builds before changing the [export setting](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption).
+
+[Apple upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [GitHub signing guide](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)
 
 ### On the installed build
 

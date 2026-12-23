@@ -8,7 +8,7 @@
   <a href="DEVELOPMENT.md">🛠️ Developer setup</a> ·
   <a href="docs/API_KEYS.md">🔑 API keys</a> ·
   <a href="ios/README.md">🍎 iPhone project</a> ·
-  <a href="ios/README.md#first-testflight-build">✈️ TestFlight plan</a>
+  <a href="ios/README.md#upload-from-github-actions">✈️ TestFlight releases</a>
 </p>
 
 <p align="center">
