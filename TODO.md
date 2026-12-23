@@ -27,7 +27,8 @@
 - [x] Fix header and card spacing at narrow widths and larger text sizes.
 - [x] Default Cook to Overview and simplify guided controls while preserving deliberate progress.
 - [x] Shorten routine replies and verify the crab cake flow with a fictional recipe.
-- [ ] Verify locally, push and deploy to the isolated beta. Test the physical iPhone keyboard, VoiceOver and counter readability.
+- [x] Publish [2.10.1 to the isolated beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat). Validate the crab cake regression, desktop navigation and chat recovery, and the WebKit keyboard geometry, meal planning, cooking and voice flows.
+- [ ] On the physical iPhone, check the keyboard transition and accessory bar, VoiceOver, and legibility from across the counter. Try opening Cook and returning to the same Agent conversation with a timer running.
 
 ## 2.9.6 · Sponsored beta testing
 
