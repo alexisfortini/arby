@@ -84,12 +84,22 @@ class SignInTests(unittest.TestCase):
             data['remember'] = 'on'
         return self.post('/login', data, client)
 
+    def test_autofill_cannot_overwrite_a_password_sign_in_in_flight(self):
+        self.client.get('/login', base_url='https://localhost')
+        with self.client.session_transaction() as saved:
+            csrf = saved['csrf_token']
+        response = self.client.post('/api/passkeys/login/options', json={'autofill': True},
+                                    headers={'X-CSRF-Token': csrf}, base_url='https://localhost')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse('Set-Cookie' in response.headers)
+
     def test_credential_manager_icons_work_without_starting_a_login_session(self):
+        self.client.get('/login', base_url='https://localhost')
         assets = Path(self.server.app.static_folder)
         for icon in ('apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'favicon.ico'):
             with self.subTest(icon=icon), self.client.get('/' + icon, base_url='https://localhost') as response:
                 self.assertEqual(response.status_code, 200)
-                self.assertNotIn('Set-Cookie', response.headers)
+                self.assertFalse('Set-Cookie' in response.headers)
                 if icon.endswith('.ico'):
                     self.assertEqual(response.mimetype, 'image/x-icon')
                     self.assertEqual(response.data[22:], (assets / 'rb-192.png').read_bytes())

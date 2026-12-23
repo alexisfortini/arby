@@ -4,6 +4,7 @@ from flask_login import current_user, login_required
 from app.core import trial
 from app.core.user_manager import User
 from app.web.auth_sessions import start_session, safe_next
+from app.web.security import NO_KITCHEN_LOOKUP
 
 
 def guest_user(identity):
@@ -35,7 +36,7 @@ def install_trials(app):
 
     @app.before_request
     def guest_access():
-        if request.endpoint in ('static', 'manifest', 'site_icon', 'health_check', 'service_worker', 'kitchen.apple_domain'):
+        if request.endpoint in NO_KITCHEN_LOOKUP:
             return
         if not getattr(current_user, 'is_trial', False):
             return

@@ -12,6 +12,14 @@ from flask_login import current_user
 from werkzeug.exceptions import HTTPException
 from pydantic import ValidationError
 
+# Loading Flask-Login for an anonymous session can refresh its cookie. A late
+# response from an icon or conditional sign-in request could undo a newer login.
+PUBLIC_ASSETS = frozenset({'static', 'manifest', 'site_icon', 'health_check', 'service_worker', 'kitchen.apple_domain'})
+# Login options still require CSRF and rate limiting. They use a random
+# challenge and no account or kitchen data. Verification runs independently.
+NO_KITCHEN_LOOKUP = PUBLIC_ASSETS | {'passkeys.login_options'}
+
+
 def install_security(app, base_dir):
     def log_exception(info):
         # Keep useful stack locations, never request arguments, file contents
@@ -132,11 +140,11 @@ def install_security(app, base_dir):
                 response.headers['Content-Security-Policy'] = ("default-src 'none'; "
                     "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
             response.headers['Cache-Control'] = 'public, max-age=86400' if 'v' in request.args else 'public, max-age=3600'
-        elif request.endpoint in ('service_worker', 'manifest', 'site_icon', 'health_check', 'kitchen.apple_domain'):
+        elif request.endpoint in PUBLIC_ASSETS:
             # Never load Flask-Login for public resources. An anonymous resource
             # racing sign-in could otherwise replace the freshly rotated session.
             response.headers.setdefault('Cache-Control', 'no-cache')
-        elif response.mimetype == 'text/html' or current_user.is_authenticated or request.path.startswith('/api/'):
+        elif response.mimetype == 'text/html' or request.path.startswith('/api/') or current_user.is_authenticated:
             response.headers['Cache-Control'] = 'no-store'
         if request.path in ('/reset-password','/household'):
             response.headers['Referrer-Policy'] = 'no-referrer'

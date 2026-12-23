@@ -13,6 +13,7 @@ from app.core.cookbook_manager import Recipe, RecipeDraft
 from app.core.recipe_tools import scale_ingredients, import_link
 from app.core.households import Households
 from app.web.workspace import recipe_connections, reviewed_recipe_model
+from app.web.security import NO_KITCHEN_LOOKUP
 
 def register_enhancements(app, get_agent, user_manager, base_dir):
     bp = Blueprint('enhancements', __name__)
@@ -29,7 +30,7 @@ def register_enhancements(app, get_agent, user_manager, base_dir):
 
     @app.before_request
     def household_permissions():
-        if request.endpoint in ('static', 'manifest', 'health_check', 'service_worker', 'kitchen.apple_domain') or not current_user.is_authenticated: return
+        if request.endpoint in NO_KITCHEN_LOOKUP or not current_user.is_authenticated: return
         owner, role = selection()
         g.kitchen_owner, g.kitchen_role = owner,role
         if role == 'viewer' and request.method == 'GET':

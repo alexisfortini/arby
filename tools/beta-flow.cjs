@@ -49,8 +49,14 @@ const password=randomBytes(24).toString('hex')
       const icon = await page.request.get(path,{maxRedirects:0})
       assert.equal(icon.status(),200)
       assert.match(icon.headers()['content-type'],/^image\//)
-      assert.equal(icon.headers()['set-cookie'],undefined)
+      assert.ok(!('set-cookie' in icon.headers()), 'Icon must not reissue the login cookie')
     }
+    const challenge=await page.request.post('/api/passkeys/login/options',{
+      data:{autofill:true},headers:{'X-CSRF-Token':await q('meta[name=csrf-token]').getAttribute('content')}
+    })
+    assert.equal(challenge.status(),200)
+    assert.ok(!('set-cookie' in challenge.headers()),'Autofill must not reissue the login cookie')
+    assert.equal((await challenge.json()).rpId,new URL(baseURL).hostname)
     const health=await (await page.request.get('/health')).json()
     assert.deepEqual(health,{status:'healthy',version})
     await timed('Home',()=>visit('/'))

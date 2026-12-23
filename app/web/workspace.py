@@ -88,7 +88,7 @@ def register_workspace(app, get_agent):
                        'scan_pantry', 'enhancements.scale', 'enhancements.import_review', 'cookbook_import.review',
                        'cookbook_import.export', 'membership.compare',
                        'connectors.instacart', 'connectors.recipe_search', 'kitchen.make_plan')
-        if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and current_user.is_authenticated and request.endpoint not in independent:
+        if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.endpoint not in independent and current_user.is_authenticated:
             root = get_agent().user_state_dir
             if not g.get('trial') and not os.environ.get('ARBY_STATE_BUCKET'):
                 os.makedirs(root, exist_ok=True)

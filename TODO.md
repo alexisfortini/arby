@@ -14,7 +14,7 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
-## 2.9.1 · Web update for TestFlight build 2
+## 2.9.2 · Web update for TestFlight build 2
 
 - [x] Keep the five tools at the bottom on phones and at the top on desktop. Extend the Home gradient to 35% of the small viewport, capped at 360px. Keep the chef credit and remove the enclosing quotation marks.
 - [x] Hold the reading position when a streamed response finishes. Mask scrolling text below the composer.
