@@ -29,10 +29,17 @@
       <button type="button" data-view="all" aria-pressed="false">Overview</button>
     </div>
     <section class="stack" id="focusStep" aria-labelledby="stepCounter">
-      <div class="actions spread"><h2 id="stepCounter"></h2><button type="button" id="showIngredients" class="text-action" data-open="ingredientsSheet">{{ icon('list-checks') }} Ingredients</button></div>
+      <div class="actions spread step-heading">
+        <h2 id="stepCounter"></h2>
+        <div class="actions">
+          <button type="button" id="showIngredients" class="text-action" data-open="ingredientsSheet">{{ icon('list-checks') }} Ingredients</button>
+          <button type="button" class="round quiet" id="cookType" aria-pressed="false" aria-label="Larger cooking text" title="Larger cooking text">Aa</button>
+        </div>
+      </div>
       <progress id="stepProgress" value="0" max="1" aria-label="Steps completed"></progress>
+      <div id="stepTrack" aria-hidden="true" hidden></div>
       <p id="currentStep" aria-live="polite"></p>
-      <div id="stepAmounts" hidden><span>Recipe totals</span> <span></span></div>
+      <div id="stepAmounts" hidden><span>Recipe totals</span><ul></ul></div>
       <div id="stepTimers" class="actions" aria-label="Timers for this step" role="group" hidden></div>
       <div class="actions spread" id="stepActions">
         <button type="button" class="button soft" id="prevStep">{{ icon('chevron-left') }} Back</button>

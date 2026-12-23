@@ -21,7 +21,7 @@ from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
 from app.core.recipe_choices import is_pdf_recipe
 
-VERSION = '2.9.3'
+VERSION = '2.9.4'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 
@@ -191,7 +191,27 @@ def admin_dashboard():
             'limit_mb': u.storage_limit_mb
         })
     from app.web.readiness import check_setup
-    return render_template('admin.html', user_stats=user_stats,checks=check_setup(base_dir))
+    from app.core.allowance import beta_dashboard
+    sponsor = beta_dashboard(session.get('admin_owner'), user_stats) if is_owner() else None
+    return render_template('admin.html', user_stats=user_stats,checks=check_setup(base_dir), sponsor=sponsor)
+
+
+@app.post('/admin/user/<user_id>/included-ai')
+@admin_required
+def admin_included_ai(user_id):
+    from flask import abort
+    from app.core.allowance import beta_sponsor, grant_beta_ai
+    if not (is_owner() and session.get('admin_owner') == current_user.id == beta_sponsor()):
+        abort(403)
+    if not user_manager.get_user(user_id):
+        abort(404)
+    action = request.form.get('action')
+    if action == 'grant' and request.form.get('permission') != 'yes':
+        raise ValueError('Confirm that this tester can use your Google allowance.')
+    grant_beta_ai(current_user.id, user_id, action)
+    flash('Invite ready. Ask the tester to open Settings → Arby Pro.' if action == 'grant'
+          else 'Beta AI access removed.', 'success')
+    return redirect('/admin#beta-ai')
 
 
 def confirm_admin_change(user_id):

@@ -39,7 +39,8 @@
       <div class="ios-grouped-list">
         {{ setting('/settings?tab=models','Assistant settings','sparkles',chosen) }}
         {{ setting('/settings?tab=connections','Connections','link') }}
-        {{ setting('/settings/pro','Arby Pro','gauge') }}
+        {% if beta_invite %}{{ setting('/settings/pro','Review AI invitation','sparkles',beta_invite.display_model) }}
+        {% else %}{{ setting('/settings/pro','Arby Pro','gauge') }}{% endif %}
       </div>
     </section>
     {% if not trial_mode %}
@@ -68,10 +69,18 @@
     {% elif active_tab in ('models','connections') %}{% include 'settings_models.html' %}
     {% elif active_tab == 'data' %}{% include 'settings_data.html' %}
     {% elif active_tab == 'system' %}
-      <div class="panel stack">
-        <div class="identity"><img src="/static/rb-180.png?v={{ asset_version }}" width="60" height="60" alt=""><div><h2>Arby</h2><small>{{ app_version }} · {{ 'Isolated beta' if beta_channel else 'Web' }}</small></div></div>
-        <a class="text-action" href="/help#iphone">{{ icon('smartphone') }} Add Arby to your Home Screen</a>
-      </div>
+      <section id="aboutVersion" aria-label="Software update">
+        <img src="/static/rb-180.png?v={{ asset_version }}" width="76" height="76" alt="">
+        <h2>Arby {{ app_version }}</h2>
+        <p class="muted" id="versionChannel">{{ 'Live beta' if beta_channel else 'Web app' }}</p>
+        <div class="version-controls">
+          <p id="versionStatus" role="status"></p>
+          <button class="button soft" type="button" id="checkUpdate">{{ icon('refresh-cw') }} Check for updates</button>
+          <button class="button primary" type="button" id="applyUpdate" hidden>Load update</button>
+        </div>
+        <p class="caption" id="versionHint" hidden>Kitchen updates load here. TestFlight shows Update when there’s a new iPhone build.</p>
+      </section>
+      <a class="text-action" id="addHome" href="/help#iphone">{{ icon('smartphone') }} Add Arby to your Home Screen</a>
       <div class="ios-grouped-list">
         {{ setting('/privacy','Privacy','shield-check') }}{{ setting('/terms','Terms','file-text') }}
         {{ setting('/help','Help & support','circle-help') }}

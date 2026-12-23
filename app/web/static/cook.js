@@ -97,6 +97,18 @@
     }
     return [...new Set(times)].filter(n=>n>=1 && n<=86400).slice(0,5);
   }
+  const cookType=$('#cookType');
+  const typeKey='arby-cook-large';
+  const setType=large=>{
+    cookType.setAttribute('aria-pressed',String(large));
+    $('#focusStep').classList.toggle('large-type',large);
+  };
+  setType(store.get(typeKey)==='yes');
+  cookType.onclick=()=>{
+    const large=cookType.getAttribute('aria-pressed')!=='true';
+    setType(large);
+    store.set(typeKey,large?'yes':'no');
+  };
   const stepTimers=$('#stepTimers');
   function stepTimes(text) {
     const choices=durations(text);
@@ -127,13 +139,27 @@
       return tokens.length && tokens.every(token=>mentioned.has(token));
     });
     amounts.hidden=!matches.length;
-    amounts.lastElementChild.textContent=matches.join(' · ');
+    amounts.lastElementChild.replaceChildren(...matches.map(line=>{
+      const item=document.createElement('li');
+      item.textContent=line;
+      return item;
+    }));
   }
   function updateStep() {
     const total=meal.instructions.length;
     $('#stepCounter').textContent='Step '+(step+1)+' of '+total;
     $('#stepProgress').max=total||1;
     $('#stepProgress').value=meal.step_keys.filter(id=>checked.has(id)).length;
+    const track=$('#stepTrack');
+    track.hidden=total<1 || total>24;
+    $('#stepProgress').classList.toggle('sr-only',!track.hidden);
+    if (!track.hidden) {
+      track.replaceChildren(...meal.step_keys.map((key,i)=>{
+        const segment=document.createElement('span');
+        segment.className=i===step?'current':checked.has(key)?'done':'';
+        return segment;
+      }));
+    }
     const current=meal.instructions[step]||'';
     $('#explainStep').dataset.ask='I’m cooking '+meal.name+'. Can you explain step '+(step+1)+' in simple terms?\n\n'+current;
     if ($('#currentStep').textContent!==current) {

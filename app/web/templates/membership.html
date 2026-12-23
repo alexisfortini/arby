@@ -12,7 +12,8 @@
   <section class="panel stack tight">
     <div class="actions spread"><h2>AI usage</h2><span class="caption">{{ active_kitchen.name }}</span></div>
     {% if meter.available %}
-      <p><strong>{{ meter.left }} of {{ meter.limit }}</strong> shared credits left this month</p>
+      <p><strong>{{ meter.left }} of {{ meter.limit }}</strong> {{ 'beta' if meter.sponsored else 'shared' }} credits left this month</p>
+      {% if meter.sponsored %}<p class="caption">Your invitation covers {{ meter.display_model }} in your personal kitchen. The beta has a shared spending limit. If it runs out, you can still use Built-in.</p>{% endif %}
       <progress aria-label="Monthly AI credits used" value="{{ meter.used }}" max="{{ meter.limit }}"></progress>
       {% if personal_override %}
         <p>Your key covers all available {{ meter.provider }} models. Shared credits stay untouched.</p>
@@ -23,17 +24,17 @@
         <p class="notice">Included AI is paused until next month. Select Built-in to keep working for free.</p>
       {% elif meter.warning and not meter.continued %}
         <form method="post" class="stack">
-          <p class="notice">You’ve reached the last 20% of your household allowance. Choose whether to use the rest this month.</p>
+          <p class="notice">You’ve reached the last 20% of your allowance. Choose whether to use the rest this month.</p>
           <input name="model" value="{{ meter.model }}" type="hidden">
           <button class="button primary" name="action" value="continue">Use remaining credits</button>
         </form>
       {% endif %}
       {% if meter.enabled %}
-        {% if not personal_override %}<p class="muted">Included AI uses {{ meter.provider }} · {{ meter.model }}. You can choose Built-in or another connection in a chat.</p>{% endif %}
+        {% if not personal_override %}<p class="muted">Included AI uses {{ meter.provider }} · {{ meter.display_model }}. You can choose Built-in or another connection in a chat.</p>{% endif %}
         <form method="post"><button class="text-action" name="action" value="pause">Turn off included AI</button></form>
       {% elif not personal_override %}
         <form method="post" class="stack">
-          <p>Enabling included AI adds {{ meter.provider }} · {{ meter.model }} to Automatic and to your model picker for this kitchen.</p>
+          <p>Enabling included AI adds {{ meter.provider }} · {{ meter.display_model }} to Automatic and to your model picker for this kitchen.</p>
           <input name="model" value="{{ meter.model }}" type="hidden">
           <label class="check"><input type="checkbox" name="permission" value="yes" required>I agree to send requests, relevant messages, selected kitchen sources and submitted photos to {{ meter.provider }} when I use this connection.</label>
           <button class="button primary" name="action" value="enable">Enable included AI</button>

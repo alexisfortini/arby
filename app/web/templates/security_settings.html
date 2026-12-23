@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
 {% block title %}Sign-in & recovery · Arby{% endblock %}
 {% block content %}
-<div class="pro-page">
+<div class="narrow-page stack">
   <h1 class="ios-large-title">Sign-in &amp; recovery</h1>
-  <p class="pro-lead">Use a passkey to sign in with your device. Keep your password as a backup.</p>
+  <p class="muted">Use a passkey to sign in with your device or reset your password.</p>
   {% for key in passkeys %}
     <details class="fold">
       <summary>{{ icon('fingerprint') }} <span>{{ key.name }}<small class="block">Added {{ key.created }}</small></span>{{ icon('chevron-down') }}</summary>
@@ -15,7 +15,7 @@
       </form>
     </details>
   {% endfor %}
-  <section class="pro-card">
+  <section class="panel stack">
     <h2>Add a passkey</h2>
     {% if local_passkey_url %}
       <p>Passkeys need a domain name. Sign in at localhost to set one up for this preview.</p>
@@ -27,20 +27,22 @@
         <input type="hidden" autocomplete="username" name="username" value="{{ current_user.email }}">
         <label for="passkeyPassword">Current password</label>
         <input id="passkeyPassword" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
-        <button id="registerPasskey" type="submit" class="workspace-button">Create a passkey</button>
+        <button id="registerPasskey" type="submit" class="button primary wide">Create a passkey</button>
       </form>
       <p id="passkeyStatus" class="status" role="status"></p>
-      <p class="pro-hint">Your device handles Face ID, Touch ID, Windows Hello or a security key. Arby never gets your biometric data.</p>
+      <p class="caption">Your device handles Face ID, Touch ID, Windows Hello or a security key.</p>
     {% endif %}
   </section>
-  <section class="pro-card">
+  <section class="panel stack tight">
     <h2>Password recovery</h2>
     {% if recovery_ready %}
-      <p>Recovery emails are available. Each link works once and expires after 30 minutes.</p>
+      <p>Request a one-time link from the sign-in screen. Each link expires after 30 minutes.</p>
+    {% elif passkeys %}
+      <p>Choose Reset with a passkey from the recovery screen. Recovery by email is unavailable.</p>
     {% else %}
-      <p>A saved passkey lets you reset your password from the sign-in screen. Email recovery is unavailable.</p>
+      <p>Save a passkey while you’re signed in. You’ll need it to reset your password yourself while email recovery is unavailable.</p>
     {% endif %}
-    {% if recovery_admin %}<a class="workspace-button" href="/admin/recovery-email">Manage recovery email</a>{% endif %}
+    {% if recovery_admin %}<a class="button soft" href="/admin/recovery-email">Manage recovery email</a>{% endif %}
   </section>
 </div>
 {% endblock %}

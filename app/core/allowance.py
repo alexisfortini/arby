@@ -7,10 +7,12 @@ keys and responses.
 """
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
+import hashlib
 import json
 import os
 import re
-from app.core import document_store
+import secrets
+from app.core import credentials, document_store, paths
 
 INCLUDED_ID = 'arby-included'
 PROVIDERS = {
@@ -20,6 +22,10 @@ PROVIDERS = {
 }
 LIMITS = {'free': 5, 'pro': 60, 'personal': 0}
 DEFAULT = {'used': 0, 'attempts': 0}
+BETA_POOL = 30
+BETA_MODEL = 'gemini-helium'
+BETA_LABEL = 'Gemini Helium'
+BETA_UNAVAILABLE = 'The beta AI allowance is unavailable. Choose Built-in or try again later.'
 
 
 def period():
@@ -162,6 +168,82 @@ class PersonalLimits:
     def reserve(self, count=1):
         return self._change(count=count)
 
+    def sponsor(self, work):
+        """Debit the same owner meter as a direct request, within the grant transaction."""
+        try:
+            row = self._read(work)
+            self._require(self._view(row), 1)
+        except Exception:
+            raise ValueError(BETA_UNAVAILABLE) from None
+        row['today'] += 1
+        row['used'] += 1
+        work.write(self.name, json.dumps(row))
+
+
+def beta_sponsor():
+    """Opt in only on the isolated deployment. Keep hosted-key setups independent."""
+    owner = os.getenv('ARBY_OWNER_ID')
+    if (paths.BETA == 'rb2' and os.getenv('ARBY_PREVIEW_CHANNEL') == 'rb2'
+            and os.getenv('ARBY_INCLUDED_PROVIDER') == 'google' and _identity(owner)
+            and not os.getenv('ARBY_INCLUDED_KEY')):
+        return owner
+
+
+def _invitation(user_id):
+    return f'users/{user_id}/beta_ai_grant.json'
+
+
+def _connection(work, owner):
+    # Read only inside the private server transaction. A replacement key requires
+    # a new grant. No owner credentials are written to a tester's documents.
+    raw = work.read(f'users/{owner}/preferences.json', lambda: None)
+    encrypted = json.loads(raw or '{}').get('api_keys', {}).get('google')
+    if not isinstance(encrypted, str) or not encrypted.startswith(credentials.PREFIX):
+        return None, None
+    return encrypted, hashlib.sha256(encrypted.encode()).hexdigest()
+
+
+def _pool(work, month, count=0):
+    name = f'limits/beta_ai_{month}.json'
+    raw = work.read(name, lambda: None)
+    used = 0 if work.reads[name][0] is None else json.loads(raw or 'null')
+    if type(used) is not int or used < 0 or used + count > BETA_POOL:
+        raise ValueError(BETA_UNAVAILABLE)
+    if count:
+        work.write(name, json.dumps(used + count))
+    return BETA_POOL - used
+
+
+def beta_dashboard(owner, accounts):
+    if not owner or owner != beta_sponsor():
+        return None
+    work = document_store.UnitOfWork()
+    _, connection = _connection(work, owner)
+    for account in accounts:
+        member = account['user'].id
+        if _identity(member) and member != owner:
+            grant = json.loads(work.read(_invitation(member), lambda: None) or '{}')
+            account['invited'] = bool(grant and grant.get('owner') == owner)
+            account['active'] = bool(account['invited'] and connection and grant.get('connection') == connection
+                                     and grant.get('model') == BETA_MODEL)
+    return dict(left=_pool(work, period()), maximum=BETA_POOL, credits=LIMITS['free'],
+                model=BETA_LABEL, connected=bool(connection))
+
+
+def grant_beta_ai(owner, member, action):
+    if (not owner or owner != beta_sponsor() or not _identity(member) or member == owner
+            or action not in ('grant', 'revoke')):
+        raise ValueError('Choose a registered beta tester.')
+    with document_store.atomic() as work:
+        grant = {}
+        if action == 'grant':
+            _, connection = _connection(work, owner)
+            if not connection:
+                raise ValueError('Connect Google in Settings first.')
+            grant = dict(owner=owner, connection=connection, model=BETA_MODEL,
+                         invitation=secrets.token_hex(16))
+        work.write(_invitation(member), json.dumps(grant))
+
 
 class Allowance:
     def __init__(self, user_id, kitchen_id):
@@ -178,8 +260,19 @@ class Allowance:
                 if self.kitchen in {entry.strip() for entry in ids}:
                     self.plan = tier
                     break
+        self.invitation = None
+        sponsor = beta_sponsor()
+        if (sponsor and self.valid and self.member == self.kitchen and sponsor != self.member
+                and self.plan == 'beta'):
+            grant = self._read(_invitation(self.member))
+            if (grant.get('owner') == sponsor and grant.get('model') == BETA_MODEL
+                    and grant.get('invitation')):
+                self.invitation = grant['invitation']
+                self.model = BETA_MODEL
+                self.plan = 'free'
         self.limit = LIMITS.get(self.plan, 0)
-        self.available = bool(self.limit and self.provider_name and os.environ.get('ARBY_INCLUDED_KEY'))
+        self.available = bool(self.limit and self.provider_name and
+                              (self.invitation or os.environ.get('ARBY_INCLUDED_KEY')))
         self.permission = f'users/{self.member}/included_{self.kitchen}.json'
 
     def ledger(self, month):
@@ -189,8 +282,12 @@ class Allowance:
         raw = document_store.read(name, lambda: None)
         return json.loads(raw) if raw else {}
 
+    def _allowed(self, consent):
+        return (self.available and consent.get('model') == self.model
+                and consent.get('invitation') == self.invitation)
+
     def consented(self):
-        return self.available and self._read(self.permission).get('model') == self.model
+        return self.available and self._allowed(self._read(self.permission))
 
     def status(self):
         month = period()
@@ -200,6 +297,7 @@ class Allowance:
         enabled = self.consented()
         continued = enabled and self._read(self.permission).get('continue') == month
         return dict(plan=self.plan, available=self.available, enabled=enabled, used=used,
+                    sponsored=bool(self.invitation), display_model=BETA_LABEL if self.invitation else self.model,
                     limit=self.limit, left=left, provider=self.provider_name, model=self.model,
                     warning=enabled and used >= self.limit * .8, continued=continued, month=month)
 
@@ -211,6 +309,8 @@ class Allowance:
             if not self.available or self.model != model:
                 raise ValueError('Included AI has changed. Refresh to review the provider.')
             record['model'] = self.model
+            if self.invitation:
+                record['invitation'] = self.invitation
             if action == 'continue':
                 if not self.consented():
                     raise ValueError('Review the provider before continuing.')
@@ -230,12 +330,16 @@ class Allowance:
         # an outer save later fails. No request cache for allowance decisions.
         work = document_store.UnitOfWork()
         name = self.ledger(month)
-        current = json.loads(work.read(name, lambda: None) or 'null') or DEFAULT.copy()
+        raw = work.read(name, lambda: None)
+        current = DEFAULT.copy() if work.reads[name][0] is None else json.loads(raw or 'null')
+        if not isinstance(current, dict) or any(type(current.get(k)) is not int or current[k] < 0 for k in DEFAULT):
+            raise ValueError(BETA_UNAVAILABLE)
+        key = os.environ.get('ARBY_INCLUDED_KEY')
         if refund:
             current['used'] = max(0, current['used'] - count)
         else:
             consent = json.loads(work.read(self.permission, lambda: None) or '{}')
-            if not self.available or consent.get('model') != self.model:
+            if not self._allowed(consent):
                 raise ValueError('Review the included provider in Settings → Arby Pro first.')
             left = self.limit - current['used']
             if left < count:
@@ -244,20 +348,36 @@ class Allowance:
                 raise ValueError('Many requests have failed this month. Use Built-in or contact support.')
             if current['used'] >= self.limit * .8 and consent.get('continue') != month:
                 raise ValueError(f'{left} AI credits left. Confirm continued use in Settings → Arby Pro or choose Built-in.')
+            if self.invitation:
+                owner = beta_sponsor()
+                grant = json.loads(work.read(_invitation(self.member), lambda: None) or '{}')
+                if (not owner or grant.get('owner') != owner or grant.get('model') != self.model
+                        or grant.get('invitation') != self.invitation):
+                    raise ValueError(BETA_UNAVAILABLE)
+                encrypted, connection = _connection(work, owner)
+                if not connection or grant.get('connection') != connection:
+                    raise ValueError(BETA_UNAVAILABLE)
+                # Failure refunds a tester's credits, never the two sponsor meters.
+                _pool(work, month, count)
+                PersonalLimits(owner).sponsor(work)
+                key = credentials.unlock(encrypted, owner, 'google')
+            if not key:
+                raise ValueError(BETA_UNAVAILABLE)
             current['used'] += count
             current['attempts'] += 1
         work.write(name, json.dumps(current))
         work.commit()
+        return key
 
     @contextmanager
-    def request(self, instructions, prompt, photo=False):
+    def request(self, instructions, prompt, photo=False, *, provider_class=None):
         if not self.available:
             raise ValueError('Included AI is unavailable. Use Built-in or connect a personal key.')
         count = units(instructions, prompt, photo)
         month = period()
-        self._reserve(month, count)
+        key = self._reserve(month, count)
         try:
-            yield self.model
+            yield (self.model, provider_class(key)) if provider_class else self.model
         except Exception:
             self._reserve(month, count, refund=True)
             raise

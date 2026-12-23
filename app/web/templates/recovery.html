@@ -32,7 +32,7 @@
           <button class="button primary wide" type="submit">Send recovery link</button>
         </form>
       {% else %}
-        <p class="muted">Use a passkey you saved with Arby or ask your administrator for a one-time link.</p>
+        <p class="muted">Choose a passkey you saved for Arby. If you don’t have one, ask your administrator for a one-time link.</p>
       {% endif %}
       {% if local_passkey_url %}
         <a class="button outline-btn wide" href="{{ local_passkey_url }}/forgot-password">{{ icon('fingerprint') }} Use a passkey on localhost</a>

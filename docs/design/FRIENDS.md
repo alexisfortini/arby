@@ -4,9 +4,17 @@
 
 ## Who should try this version?
 
-Start with two or three people who will cook an actual dinner. Give each a separate web beta account. Let them register themselves. The default Built-in experience can find starter recipes, use a personal cookbook, plan and shop. It has a limited vocabulary. An included model requires a configured allowance for that kitchen and consent. A personal connection uses the tester’s key. Keep owner credentials and private cookbooks out of the test.
+Start with two or three people who will cook an actual dinner. Give each a separate web beta account. Let them register themselves. The default Built-in experience can find starter recipes, use a personal cookbook, plan and shop. It has a limited vocabulary. Access to the owner’s Google connection requires a personal invitation and explicit consent. A personal connection uses the tester’s key. Keep owner credentials and private cookbooks out of the test.
 
 Before an unattended test, verify email recovery from an actual inbox. In a short supervised test, have each person save their password, enroll a passkey in Settings and sign back in immediately. A passkey helps with recovery only if it was already enrolled. Check external tester availability separately before promising TestFlight access.
+
+## Before the first invitation
+
+1. In [About](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/settings?tab=system) check the web version. TestFlight updates the native iPhone features independently. Older builds show “Arby for iPhone” without a build number.
+2. As the owner, open Settings → Administration → Manage recovery email. Use a dedicated sender with a provider-issued SMTP credential. Enter it only in the private setup form. Save the sender and send a test to yourself. Verify the reset link on a second device before relying on it.
+3. Check your personal limits and Google account billing. In Administration, confirm the registered account with your friend, check permission and choose **Invite to beta AI**. This grants access inside Arby without sending email. The beta uses the owner ID from the ignored file `.venv/beta-owner-id` during isolated deployment and the owner’s encrypted Google connection.
+4. The friend opens Settings → Review AI invitation → Enable included AI in their own kitchen. Ask one short question and check the counters. Try revoking the invitation and confirm that Built-in still works. Replacing the owner’s Google credential requires a fresh invitation.
+5. Each invited tester can spend 5 credits each UTC month. Everyone shares 30 sponsored credits per UTC month. Longer inputs and photos can use more than one credit. Attempts including failures count against the shared allowance and the owner’s personal limits. These limits count usage in Arby. Check the provider bill separately. Personal connections use each tester’s own key, model selection and limits.
 
 ## Observe a dinner, then a second visit
 

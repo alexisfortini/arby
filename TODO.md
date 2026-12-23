@@ -14,6 +14,20 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.9.4 · Cooking and friend onboarding
+
+[Owner and tester walkthrough](docs/design/FRIENDS.md) · [Check the running version](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/settings?tab=system)
+
+- [x] Show separate web and iPhone versions in About. Offer an explicit refresh without interrupting drafts, timers or cooking.
+- [x] Improve Cook with larger text, visible step progress and ingredient totals. Improve native restart, scanning, sharing and offline shopping feedback.
+- [x] Make Google Helium available only to invited, consenting testers in their own kitchen. Limit sponsored use to 5 credits each and 30 pooled each UTC month, subject to owner limits. Keep personal provider choice.
+- [x] Add secure sender validation, an owner inbox test and passkey guidance. Keep recovery email off until configured.
+- [ ] Save a dedicated sender in Administration. Confirm test delivery, request a real reset, sign in on another device and check that the link cannot be reused.
+- [ ] Verify a single supervised invitation through acceptance, usage counters and revocation. Confirm Google billing limits before wider testing.
+- [ ] Verify build 3 in TestFlight on a physical iPhone. Check a cold start, background and resume, offline list, timer notifications, import review and VoiceOver. Check external testing separately.
+- [ ] Try a known crab cake recipe. Compare quantities, binder, chilling and instructions against the original through Shop and Cook. Observe two other cooks without coaching.
+- [ ] Start with private imports and a small reviewed collection. Compare uncited suggestions with sourced ones before adding any free API. Defer paid licenses.
+
 ## 2.9.3 · First friends beta
 
 [Menu review and test script](docs/design/FRIENDS.md) · [Recipe sourcing options](docs/RECIPE_SOURCES.md)

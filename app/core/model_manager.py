@@ -95,6 +95,8 @@ def catalog():
 
 
 class GeminiProvider:
+    output_limit = MAX_OUTPUT_TOKENS
+
     def __init__(self, api_key):
         self.key = api_key
 
@@ -162,7 +164,7 @@ class GeminiProvider:
         simplify_arrays(wire_schema)
         config = {
             'system_instruction': instructions, 'response_mime_type': 'application/json',
-            'response_json_schema': wire_schema, 'max_output_tokens': MAX_OUTPUT_TOKENS,
+            'response_json_schema': wire_schema, 'max_output_tokens': self.output_limit,
             **self._thinking(model_id, effort)}
         preview = current_preview.get()
         if preview is not None:
@@ -540,7 +542,7 @@ class ModelManager:
         allowance = self.allowance
         if not self.personal_override and allowance.consented():
             result.append({'id': INCLUDED_ID, 'provider': allowance.provider, 'included': True,
-                           'name': 'Included · ' + allowance.provider_name,
+                           'name': 'Included · Helium' if allowance.invitation else 'Included · ' + allowance.provider_name,
                            'recipient': recipient_id(allowance.provider, allowance.model, 'included'),
                            'locked': False, 'recommended': True, 'health': {'status':'ok'},
                            'cost_in': 0, 'cost_out': 0})
@@ -763,9 +765,11 @@ class ModelManager:
         if self.personal_override:
             raise ValueError('Your personal key now covers this provider. Choose a model again.')
         pool = self.allowance
-        with pool.request(instructions, prompt, photo=photo is not None) as actual_model:
-            provider = {'google': GeminiProvider, 'openai': OpenAIProvider,
-                        'anthropic': AnthropicProvider}[pool.provider](os.environ['ARBY_INCLUDED_KEY'])
+        adapter = {'google': GeminiProvider, 'openai': OpenAIProvider,
+                   'anthropic': AnthropicProvider}.get(pool.provider)
+        with pool.request(instructions, prompt, photo=photo is not None, provider_class=adapter) as (actual_model, provider):
+            if pool.invitation:
+                provider.output_limit = 4096
             try:
                 if photo is not None:
                     return provider.photo(actual_model, instructions, photo, schema)

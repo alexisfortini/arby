@@ -1,6 +1,13 @@
 # Where Arby gets its recipes
 
-**Recommendation for the friends beta** — Start with each cook’s saved recipes, then offer a small, reviewed collection. Pilot Recipy for attributed search. Request sample recipes and pricing from People Inc. and SideChef before committing to a commercial catalog. This is a sourcing plan. No provider was enabled by this review.
+**Spend $0 on recipe services for the friends beta.** Start with each cook’s private PDFs, pasted recipes and reviewed starters. Use a known original for quantities, timing and technique. Let the assistant explain and propose changes separately. A real creator and link improve traceability, but recipe quality still needs a cook’s review. No new provider is enabled.
+
+## Free options first
+
+- Start with one recipe you know. For crab cakes, verify the exact crab and binder amounts, yield and resting steps across import, Plan, Shop and Cook. Record where Arby made a guess or an unwanted substitution.
+- [Recipy](https://recipyapp.com/developers) offers public rate-limited tools. If coverage becomes a problem, evaluate a few complete recipes with visible [creator attribution and links](https://recipyapp.com/licensing). Verify rights for any intended offline storage and adaptation before adding it.
+- [Spoonacular](https://spoonacular.com/food-api/faq) has a limited free developer plan. Keep to link discovery under its [storage restrictions](https://spoonacular.com/food-api/terms). [TheMealDB](https://www.themealdb.com/api.php) allows a development key and requires support for a public app store release.
+- Defer the commercial options below until cooks have identified real gaps in the reviewed library.
 
 ## Which source fits which job?
 

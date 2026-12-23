@@ -31,12 +31,27 @@
 #cookTabs button {min-height:44px;white-space:normal;padding-inline:9px}
 #focusStep {gap:10px;padding:0 0 10px;margin-top:16px}
 #stepCounter {font-size:1rem;font-weight:630;letter-spacing:-.015em;font-variant-numeric:tabular-nums}
-#stepProgress {height:4px}
+#stepProgress:not(.sr-only) {height:4px}
+#stepTrack {display:flex;gap:4px;align-items:center}
+#stepTrack span {flex:1;height:4px;border-radius:4px;background:var(--dim)}
+#stepTrack .current {background:var(--action);height:6px}
+#stepTrack .done {background:var(--tomato-ink)}
+#cookType {letter-spacing:-.055em;font-weight:580;font-size:1.08rem}
+#cookType[aria-pressed=true] {background:var(--wash);color:var(--tomato-ink)}
+#focusStep .step-heading>.actions {gap:5px}
+#stepCounter {color:var(--tomato-ink)}
+#focusStep.large-type #currentStep {font-size:clamp(1.8rem,5vw,2.45rem);line-height:1.32}
+#focusStep.large-type #stepAmounts {font-size:1.15rem}
+#currentStep {scroll-margin-block:calc(var(--nav-h) + 12px) calc(var(--bar) + 12px)}
+#stepTimers .button {font-variant-numeric:tabular-nums;min-height:44px;background:var(--wash);border:0}
+#stepTimers .button svg {color:var(--tomato-ink)}
+#stepAmounts ul {display:grid;list-style:none;padding:0;margin:0;gap:2px}
+#stepAmounts li {color:var(--text);font-variant-numeric:tabular-nums}
 #stepProgress::-webkit-progress-value {background:var(--action)}
 #stepProgress::-moz-progress-bar {background:var(--action)}
 #focusStep #currentStep {padding:11px 0;overflow-wrap:anywhere;white-space:pre-line;text-wrap:pretty}
 #stepAmounts {color:var(--muted);font-size:.94rem;line-height:1.48;overflow-wrap:anywhere;padding-bottom:8px}
-#stepAmounts span:first-child {display:block;color:var(--text);font-size:.85rem;font-weight:620;margin-bottom:2px}
+#stepAmounts span:first-child {display:block;color:var(--muted);font-size:.82rem;font-weight:570;margin-bottom:2px}
 #focusStep #stepTimers {gap:8px;margin-bottom:3px}
 #focusStep #stepActions {gap:9px}
 #stepActions button {min-height:54px;font-size:1rem}

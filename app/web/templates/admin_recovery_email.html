@@ -8,10 +8,12 @@
   {% if error %}<p role="alert" class="notice error">{{ error }} Re-enter your passwords before saving again.</p>{% endif %}
   <section class="panel stack tight">
     <h2>{{ 'Sender configured' if recovery_ready else 'Recovery email is off' if not mail_fields.enabled else 'Setup needed' }}</h2>
-    <p class="muted">{{ 'Last connection check · '~connection_checked if connection_checked else 'No connection check for this setup yet.' }} Check actual delivery with a test account before inviting anyone.</p>
+    {% if connection_checked %}<p class="muted">Last connection check · {{ connection_checked }}</p>{% endif %}
+    <p class="caption">Check delivery before inviting friends. A successful connection alone cannot confirm that the message reached your inbox.</p>
     {% if not public_url_ready %}<p class="notice">Set the public Arby address on the server so links point to this app.</p>{% endif %}
   </section>
   <form method="post" action="/admin/recovery-email" class="panel form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <h2>Sender</h2>
     <label class="check"><input type="checkbox" name="enabled" {% if mail_fields.enabled %}checked{% endif %}>Enable password resets by email</label>
     <label>Sender email<input type="email" spellcheck="false" name="sender" autocomplete="email" inputmode="email" autocapitalize="none" maxlength="254" value="{{ mail_fields.sender }}"></label>
@@ -22,14 +24,17 @@
     </div>
     <label>SMTP password<input type="password" name="mail_password" maxlength="4096" autocomplete="new-password" placeholder="{{ 'Leave blank to keep saved password' if credential_saved else 'App password or SMTP credential' }}"></label>
     <label>Confirm owner or administrator password<input type="password" name="password" autocomplete="current-password" required></label>
-    <p class="caption">Saving won’t send a message. Turning recovery off keeps the saved setup.</p>
+    <p class="caption">Saving won’t send a message. Turning recovery off keeps the saved setup. Changing the sender or connection requires a fresh SMTP credential.</p>
     <button class="button primary">Save sender</button>
   </form>
   <form method="post" action="/admin/recovery-email/check" class="panel form-stack">
-    <h2>Check the connection</h2>
-    <p class="muted">Signs in to the saved SMTP service securely without sending a message.</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2>Test the saved sender</h2>
+    <p class="muted">Use Check connection to sign in without sending a message.</p>
+    {% if owner_address %}<p class="muted">A test email goes only to {{ owner_address }}. It contains no reset link.</p>{% endif %}
     <label>Owner or administrator password<input type="password" name="password" autocomplete="current-password" required {% if not credential_saved %}disabled{% endif %}></label>
     <button class="button soft" {% if not credential_saved %}disabled{% endif %}>Check connection</button>
+    {% if owner_address %}<button class="button primary" name="action" value="send-test" {% if not credential_saved %}disabled{% endif %}>Send me a test email</button>{% endif %}
   </form>
 </div>
 {% endblock %}

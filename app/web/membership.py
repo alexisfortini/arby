@@ -43,6 +43,8 @@ def register_membership(app, get_agent):
         pool = manager.allowance
         if pool.available and not manager.personal_override:
             meter = pool.status()
+            if meter['sponsored'] and not meter['enabled']:
+                return dict(beta_invite=meter)
             if meter['warning']:
                 return dict(usage_notice=meter)
         return {}

@@ -2,7 +2,7 @@
 
 [Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [First friends beta](FRIENDS.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
 
-**2.9.3 · Agent is Home.** Plan, Recipes, Pantry, Shop and Cook open as full-screen tools, with no tool highlighted on Home. On phones, align the two edges of the shortcut bar with the prompt. All five shortcuts use the accent on Home. Highlight the current tool when open. Switch tools in one tap or use × to return to the conversation. An explicit request for help prepares editable text. Opening a page never sends its contents to a provider. Preserve direct links and browser history.
+**2.9.4 · Agent is Home.** Plan, Recipes, Pantry, Shop and Cook open as full-screen tools, with no tool highlighted on Home. On phones, align the two edges of the shortcut bar with the prompt. All five shortcuts use the accent on Home. Highlight the current tool when open. Switch tools in one tap or use × to return to the conversation. An explicit request for help prepares editable text. Opening a page never sends its contents to a provider. Preserve direct links and browser history.
 
 **Ember is the approved direction.** The beta uses its animated orange gradient on Home, with Zest’s quieter controls across the kitchen. One type family ties the tabs together. The other boards remain references. [Review the build on an iPhone](#iphone-review).
 
@@ -67,6 +67,12 @@ Keep the cooking mini-player above the phone toolbar, including sessions without
 | Type | Use the Apple system family on iOS, with DM Sans on other platforms. Use relative sizes, support text scaling and keep recipe titles in the same family. |
 | Geometry | 16–20 pt phone margins, 44 × 44 pt minimum touch targets and 14, 22 or 28–30 pt radii. Use consistent lightweight symbols and subtle shadows on floating controls. |
 | Feedback | Interruptible transitions, gentle completion haptics, bottom sheets that track the finger and quick, reversible edits. Provide visible alternatives to swipes and long presses. Keep empty states short. |
+
+## 2.9.4 checks
+
+- `app/web/templates/settings.html:72` · About identifies the active version. Check for updates explicitly or on resume. Preserve unsent input until the cook chooses to reload.
+- `app/web/templates/cooking_mode.html:36` · Aa switches to larger text. Keep the current instruction prominent, distinguish recipe totals from step quantities and retain timer controls at small widths.
+- `app/web/templates/admin.html:22` · Explain whose connection pays and how to revoke access. Show an invitation in the tester’s account only after an explicit grant. Follow the [friend walkthrough](FRIENDS.md).
 
 ## iPhone review
 

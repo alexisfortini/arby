@@ -18,6 +18,16 @@
     </div>
     <a href="/admin/recovery-email" class="button soft">{{ icon('mail') }} Manage recovery email</a>
   </div>
+  {% if sponsor %}
+  <section class="panel stack tight" id="beta-ai">
+    <div class="section-head"><h2>Beta AI</h2><strong>{{ sponsor.left }} of {{ sponsor.maximum }} left</strong></div>
+    <p>{{ sponsor.model }} · {{ sponsor.credits }} credits per invited account each month.</p>
+    <p class="caption">Your Google connection pays for requests. All attempts count toward this shared monthly limit and <a class="inline-link" href="/settings?tab=models#personalLimits">your personal limits</a>, including failures. Limits reset in UTC.</p>
+    {% if sponsor.connected %}
+      <p class="caption">Confirm which account your friend registered, then invite them below. They opt in under Settings → Arby Pro in their own kitchen. No email is sent.</p>
+    {% else %}<a class="text-action" href="/settings?tab=connections">Connect Google to invite testers</a>{% endif %}
+  </section>
+  {% endif %}
   <section class="stack tight">
     <h2>Accounts · {{ user_stats|length }}</h2>
     <p class="muted">Usage counts files on the media volume. Database records and temporary guests are separate.</p>
@@ -25,6 +35,19 @@
     <details class="fold admin-user">
       <summary><span>{{ stat.user.name }}<small>{{ stat.user.email }} · {{ stat.usage_mb }} of {{ stat.limit_mb }} MB</small></span>{{ icon('chevron-down') }}</summary>
       <div class="stack">
+        {% if sponsor and stat.invited is defined %}
+        {% if stat.invited %}
+        <form method="post" action="{{ url_for('admin_included_ai', user_id=stat.user.id) }}" class="form-stack">
+          <p>{{ sponsor.model }} · {{ 'Invited' if stat.active else 'Connection changed. Remove access before inviting again.' }}</p>
+          <button class="button soft" name="action" value="revoke">Remove beta AI access</button>
+        </form>
+        {% elif sponsor.connected %}
+        <form method="post" action="{{ url_for('admin_included_ai', user_id=stat.user.id) }}" class="form-stack">
+          <label class="check"><input name="permission" type="checkbox" value="yes" required>Let {{ stat.user.email }} use {{ sponsor.credits }} credits per month on my Google connection.</label>
+          <button class="button soft" name="action" value="grant">Invite to beta AI</button>
+        </form>
+        {% endif %}
+        {% endif %}
         <p class="caption">Account ID · {{ stat.user.id }}</p>
         <form action="{{ url_for('admin_set_limit',user_id=stat.user.id) }}" method="post" class="form-stack">
           <label>Media limit in MB<input type="number" name="limit_mb" value="{{ stat.limit_mb }}" required min="1" max="100000" inputmode="numeric"></label>
