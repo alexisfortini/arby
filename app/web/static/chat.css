@@ -4,7 +4,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
   --ask-field:var(--wash);--ask-action:var(--action);--ask-art:var(--illustration);--ask-rule:var(--border);
   --composer-safe-bottom:env(safe-area-inset-bottom,0px);
   --composer-clearance:12px;
-  --composer-bottom:max(var(--composer-clearance),calc(var(--composer-safe-bottom) + 10px));
+  --composer-bottom:max(var(--composer-clearance),calc(var(--composer-safe-bottom) + 2px));
   isolation:isolate
 }
 .ember-wash{
@@ -36,7 +36,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
 :root[data-still] .ember-wash{transition:none}
 .ask-page .arby-content{padding-block:0;--size:var(--dock-width)}
 @media(max-width:699px), (pointer:coarse){
-  .ask-page{--composer-clearance:26px}
+  .ask-page{--composer-clearance:28px}
 }
 @media(max-height:480px) and (orientation:landscape){
   .ask-page{--composer-clearance:16px}
@@ -476,6 +476,29 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
   .chatting .ingredient-prompt:not([hidden]){margin:0;max-width:26%}
 }
 .chatting.keyboard .composer textarea#chatInput{max-height:min(6.75em,calc(var(--viewport,100dvh) * .30))}
+
+@media(max-width:600px) and (orientation:portrait){
+  .ask-page{
+    --composer-side:clamp(18px,5.65vw,24px);
+    --composer-left:max(var(--composer-side),env(safe-area-inset-left,0px));
+    --composer-right:max(var(--composer-side),env(safe-area-inset-right,0px));
+    --composer-inner-inset:9px;
+    /* Match the lower corner to the round toolbar control and its inset. */
+    --composer-lower-radius:calc(var(--tap) / 2 + var(--composer-inner-inset) + 1px)
+  }
+  .ask-page.has-nav .arby-content{
+    padding-inline:var(--composer-left) var(--composer-right)
+  }
+  .ask-page #chatWorkspace:not(.editing) .composer{
+    padding:9px var(--composer-inner-inset) var(--composer-inner-inset);
+    gap:1px;border-radius:26px 26px var(--composer-lower-radius) var(--composer-lower-radius);
+    box-shadow:0 3px 12px #0001
+  }
+  .ask-page #chatWorkspace:not(.editing) .composer #chatInput{
+    min-height:max(32px,1.6em);height:max(32px,1.6em);margin-bottom:0
+  }
+  .ask-page #chatWorkspace:not(.editing) #expandComposer{margin-block-start:-6px}
+}
 
 /* Voice replaces the composer in place. Keep transcripts and kitchen actions in the thread. */
 .voicing :is(.ask-intro,#quickActions,.guest-note,#chatComposer,#chatStatus){display:none}

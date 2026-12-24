@@ -14,6 +14,11 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.10.3 · Composer shape
+
+- [x] Balance the portrait composer’s side and bottom insets, align its lower corners with the round controls, and tighten the text row.
+- [ ] Verify the resting position, rounded corners and keyboard transition on a physical iPhone.
+
 ## 2.10.2 · iPhone spacing and chat navigation
 
 - [x] Give the resting composer a shared bottom clearance on Home and in conversations. Use compact spacing once the keyboard opens.

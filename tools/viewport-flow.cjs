@@ -14,14 +14,26 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
       const dock=document.querySelector('#chatComposer');
       const bottom=()=>innerHeight-dock.getBoundingClientRect().bottom;
       window.scrollTo(0,document.documentElement.scrollHeight);
+      document.body.style.setProperty('--composer-safe-bottom','0px');
       const unreported=bottom();
       document.body.style.setProperty('--composer-safe-bottom','34px');
       window.scrollTo(0,document.documentElement.scrollHeight);
       const reported=bottom();
       document.body.style.removeProperty('--composer-safe-bottom');
-      return {unreported,reported};
+      const bounds=dock.getBoundingClientRect();
+      const action=[...dock.querySelectorAll('.composer-row .round')]
+        .filter(button=>button.getClientRects().length).at(-1).getBoundingClientRect();
+      const corner=parseFloat(getComputedStyle(dock).borderBottomRightRadius);
+      return {unreported,reported,left:bounds.left,right:innerWidth-bounds.right, viewportWidth:innerWidth,
+        height:bounds.height,corner, buttonWidth:action.width,
+        gapRight:bounds.right-action.right,gapBelow:bounds.bottom-action.bottom};
     });
-    assert.ok(measured.unreported>=25 && measured.reported>=43,JSON.stringify(measured));
+    assert.ok(Math.abs(measured.unreported-28)<=1 && Math.abs(measured.reported-36)<=1,JSON.stringify(measured));
+    const expectedSide=Math.min(24,Math.max(18,measured.viewportWidth*.0565));
+    assert.ok(Math.abs(measured.left-expectedSide)<=1 &&
+      Math.abs(measured.left-measured.right)<=1,JSON.stringify(measured));
+    assert.ok(Math.abs(measured.gapRight-measured.gapBelow)<=1 &&
+      Math.abs(measured.corner-(measured.buttonWidth/2+measured.gapRight))<=1,JSON.stringify(measured));
   }
   await checkHomeIndicatorClearance()
   const touch=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)
@@ -55,7 +67,10 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
       box.aboveTabBar && box.writable && box.actionsAbove && box.actionsFit,JSON.stringify({width,...box}))
     if(height>500){
       assert.ok(box.width>=Math.min(620,width-52),JSON.stringify(box))
-      assert.ok(box.height>=108 && box.height<=height*.32 && box.field>=42,JSON.stringify(box))
+      const portraitPhone=width<=600 && width<height
+      assert.ok(box.height>=(portraitPhone?92:108) && box.height<=height*.32 &&
+        box.field>=(portraitPhone?32:42),JSON.stringify(box))
+      if(portraitPhone) assert.ok(box.height<=102,JSON.stringify(box))
       // A longer two-part quote and attribution must still clear the tab bar.
       const clipped=await page.evaluate(()=>{
         const title=document.querySelector('#heroQuote'), credit=document.querySelector('#quoteCredit')

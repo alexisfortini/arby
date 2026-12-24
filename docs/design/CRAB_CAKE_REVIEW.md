@@ -28,7 +28,7 @@ Keep the logo palette, rotating orange produce illustrations, chef quote and att
 
 ## 7. Spacing
 
-Use 44pt touch regions, 8–12pt spacing between toolbar controls, 16–20pt margins, and consistent spacing within cards. Give checkboxes dedicated space. Check longer content, larger text, VoiceOver, focus, live voice, short screens and zoom.
+Use 44pt touch regions, 8–12pt spacing between toolbar controls, 16–20pt margins, and consistent spacing within cards. On portrait phones, the composer column uses slightly wider 18–24pt side insets. Its lower corners follow the round toolbar buttons with matching side and bottom padding, and the bottom edge clears the reported safe area by 2pt with a 28pt fallback for phones reporting zero. Keep the keyboard gap compact. [Apple layout guidance](https://developer.apple.com/design/human-interface-guidelines/layout) · [Corner alignment](https://developer.apple.com/videos/play/wwdc2025/356/) Give checkboxes dedicated space. Check longer content, larger text, VoiceOver, focus, live voice, short screens and zoom.
 
 ## 8. Cook
 
