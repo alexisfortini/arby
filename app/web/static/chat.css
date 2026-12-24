@@ -1,7 +1,9 @@
 /* Keep the only animated color behind the lower edge of an empty Home. */
 html:has(.ask-page){overscroll-behavior-y:none}
+/* The artwork's solid cutouts use the same black as the dark Agent canvas. */
+:root[data-theme=dark]:has(.ask-page:not(.chatting)){--bg:#000}
 .ask-page{
-  --ask-field:var(--wash);--ask-action:var(--action);--ask-art:var(--illustration);--ask-rule:var(--border);
+  --ask-field:var(--wash);--ask-action:var(--action);--ask-rule:var(--border);
   --composer-safe-bottom:env(safe-area-inset-bottom,0px);
   --composer-clearance:12px;
   --composer-bottom:max(var(--composer-clearance),calc(var(--composer-safe-bottom) + 2px));
@@ -57,7 +59,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
   display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;
   padding:32px 0 12px;text-align:center
 }
-.chef-produce{display:block;width:clamp(94px,36%,134px);height:auto;color:var(--ask-art);margin-bottom:19px}
+.chef-produce{display:block;width:clamp(94px,36%,134px);height:auto;color:var(--brand-orange);margin-bottom:19px}
 @media(scripting:enabled){
   #chatWorkspace:not([data-ready]) .chef-produce{visibility:hidden}
 }

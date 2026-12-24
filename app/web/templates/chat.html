@@ -7,7 +7,7 @@
       {% set greeting = greetings|random %}
       {% include 'chef_produce.html' %}
       <h1 id="heroQuote" class="ios-large-title" data-greetings='{{ greetings|tojson }}'>{{ greeting[0] }} <span>{{ greeting[1] }}</span></h1>
-      <p id="quoteCredit" {% if not greeting[2] %}hidden{% endif %}>{{ greeting[2]|default('') }}</p>
+      <p id="quoteCredit">{{ greeting[2] }}</p>
     </header>
     <div class="chat-live" id="chatLive" hidden>
       <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>

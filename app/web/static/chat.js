@@ -1203,33 +1203,45 @@
     seen.push(next);
     try { localStorage.setItem(artKey,JSON.stringify(seen)); } catch {}
   }
+  let seenQuotes = [];
   function rotateGreeting() {
-    const heading = $('heroQuote');
+    const heading = $('heroQuote'), credit = $('quoteCredit');
     const returnKey = 'arby-home:'+document.body.dataset.account+':'+document.body.dataset.kitchen;
     const quotes = JSON.parse(heading.dataset.greetings);
+    const title = ([lead, accent]) => lead + ' ' + accent;
+    const show = ([lead, accent, author]) => {
+      heading.replaceChildren(lead + ' ', el('span', '', accent));
+      credit.textContent = author;
+    };
     if (document.body.classList.contains('agent-return')) {
       let previous;
       try { previous=JSON.parse(store.get(returnKey)); } catch {}
-      const quote=quotes.find(([first,second])=>first+' '+second===previous?.title);
+      const quote=quotes.find(item=>title(item)===previous?.title);
       if (quote && drawings.includes(previous.art)) {
         produce.querySelector('use').setAttribute('href','#'+previous.art);
-        heading.replaceChildren(quote[0]+' ',el('span','',quote[1]));
-        $('quoteCredit').textContent=quote[2];
+        show(quote);
         return;
       }
     }
     rotateDrawing();
-    const key = 'arby-last-greeting';
-    const last = store.get(key);
-    if (heading.textContent === last) {
-      const choices = quotes.filter(([lead, accent]) => lead + ' ' + accent !== last);
-      const [lead, accent, author = ''] = choices[Math.floor(Math.random() * choices.length)];
-      heading.replaceChildren(lead + ' ', el('span', '', accent));
-      $('quoteCredit').textContent = author;
-      $('quoteCredit').hidden = !author;
+    const key = 'arby-chef-quote-cycle';
+    const titles = new Set(quotes.map(title));
+    try {
+      const saved = JSON.parse(store.get(key));
+      if (Array.isArray(saved)) seenQuotes = saved.filter(text=>titles.has(text));
+    } catch { /* Use the current page's rotation if storage is unavailable. */ }
+    const last = seenQuotes.at(-1);
+    const seenTitles = new Set(seenQuotes);
+    if (seenTitles.size === titles.size) {
+      seenQuotes = [];
+      seenTitles.clear();
     }
-    store.set(key, heading.textContent);
-    store.set(returnKey,JSON.stringify({title:heading.textContent,art:seen.at(-1)}));
+    const choices = quotes.filter(quote=>!seenTitles.has(title(quote)) && title(quote)!==last);
+    const quote = choices[Math.floor(Math.random() * choices.length)];
+    show(quote);
+    seenQuotes.push(title(quote));
+    store.set(key, JSON.stringify(seenQuotes));
+    store.set(returnKey, JSON.stringify({title:title(quote),art:seen.at(-1)}));
   }
   let lastSuggestion;
   document.addEventListener('click',e=>{

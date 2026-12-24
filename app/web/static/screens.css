@@ -157,7 +157,7 @@
 .auth-page .notice{margin-inline:auto;width:min(100%,400px)}
 .auth-screen{width:min(100%,378px);margin-inline:auto}
 .auth-pane{width:100%;display:flex;flex-direction:column;gap:12px}
-.auth-pane .chef-produce{align-self:center;width:clamp(56px,10svh,96px);height:auto;color:var(--illustration);margin-bottom:4px}
+.auth-pane .chef-produce{align-self:center;width:clamp(56px,10svh,96px);height:auto;color:var(--brand-orange);margin-bottom:4px}
 .auth-pane h1{font:620 clamp(1.85rem,5vw,2.2rem)/1.12 var(--ui);letter-spacing:-.045em;text-align:center;text-wrap:balance}
 .auth-pane>p,.auth-pane>.text-action{align-self:center;text-align:center}
 .auth-pane form{gap:14px;margin-top:14px}

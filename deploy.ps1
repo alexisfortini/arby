@@ -2,7 +2,7 @@
 param(
     [string]$Project = 'gen-lang-client-0397594216',
     [string]$Region = 'us-central1',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.10.4',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.10.5',
     [switch]$StageOnly,
     [switch]$IsolatedBeta,
     [switch]$MigrationWindow
@@ -37,7 +37,7 @@ if ($upload | Where-Object {$_ -notmatch '^(\.dockerignore|Dockerfile|requiremen
     throw 'Unexpected upload contents. Recheck .gcloudignore.'
 }
 foreach ($required in @('app/web/static/rb-mark.svg','app/web/static/model-catalog.js','app/core/model_catalog.py','app/core/recipe_choices.py','app/core/quick_suggestions.py','app/web/static/organize.js','app/core/allowance.py','app/web/membership.py','app/web/static/calendar.js','app/web/static/planning-defaults.js','app/web/static/web-update.js','app/web/static/row-actions.js','app/web/static/row-actions.css','app/web/static/live-voice.js','app/web/static/cook-voice.js','app/web/static/cook.css','app/web/cookbook_import.py','app/core/plan_commands.py','app/web/static/timer.js','app/core/plan_capture.py','app/web/static/vendor/print/worker.min.js','app/web/static/vendor/print/core.wasm.js','app/web/static/vendor/print/eng.traineddata.gz','app/web/static/vendor/print/reader.mjs','Dockerfile','requirements.txt','app/web/server.py','app/web/static/vendor/icons.js','app/web/static/vendor/pdf.worker.mjs','app/core/paths.py','app/web/templates/chat.html',
-    'app/web/templates/chef_produce.html','app/web/templates/produce/fruit.html','app/web/templates/produce/vegetables.html')) {
+    'app/web/chef_quotes.py','app/web/templates/chef_produce.html','app/web/templates/produce/fruit.html','app/web/templates/produce/vegetables.html')) {
     if ($upload -notcontains $required) { throw "Upload is missing $required" }
 }
 

@@ -14,17 +14,49 @@ require('./flow.cjs')('Ask illustration rotation',async({assert,page,q,visit})=>
   }
   const ids=await q('.chef-produce defs > g[id]').evaluateAll(groups=>groups.map(g=>'#'+g.id))
   assert.equal(ids.length,9)
+  const palette=await q('.chef-produce').evaluate(art=>{
+    const paint=[...art.querySelectorAll('defs g, defs g *')].flatMap(node=>{
+      const style=getComputedStyle(node)
+      return [style.fill,style.stroke]
+    })
+    return {
+      ink:getComputedStyle(art).color,
+      canvas:getComputedStyle(document.documentElement).backgroundColor,
+      paints:[...new Set(paint)].sort()
+    }
+  })
+  assert.equal(palette.ink,'rgb(255, 135, 54)')
+  if(process.env.RB_THEME==='dark') assert.equal(palette.canvas,'rgb(0, 0, 0)')
+  assert.deepEqual(palette.paints,['none',palette.canvas,palette.ink].sort())
+
+  async function greeting(){
+    await q('#chatWorkspace[data-ready]').waitFor()
+    return (await q('#heroQuote').textContent()).trim()
+  }
+  const quotes=[await greeting()]
   const seen=[await drawing()]
   assert.equal(seen[0],'#produce-orange')
   for (let i=1;i<=ids.length;i++){
     await visit(i%2 ? '/chat?new=1' : '/')
     seen.push(await drawing())
+    quotes.push(await greeting())
   }
+  assert.equal(new Set(quotes).size,quotes.length)
+  const finalQuote=await q('#heroQuote').evaluate(heading=>{
+    const titles=JSON.parse(heading.dataset.greetings).map(([lead,end])=>lead+' '+end)
+    const last=titles.pop()
+    window.RB.store.set('arby-chef-quote-cycle',JSON.stringify(titles))
+    return last
+  })
   assert.deepEqual(seen.slice(0,-1).sort(),[...ids].sort())
   assert.notEqual(seen.at(-2),seen.at(-1))
   await q('#chatInput').fill('A draft in progress')
   await q('#chatInput').press('Escape')
   assert.equal(await drawing(),seen.at(-1))
+  await visit('/chat?new=1')
+  assert.equal(await greeting(),finalQuote)
+  await visit('/chat?new=1')
+  assert.notEqual(await greeting(),finalQuote)
   await page.evaluate(()=>localStorage.setItem('arby-produce','corrupt'))
   await visit('/')
   assert.equal(await drawing(),'#produce-orange')

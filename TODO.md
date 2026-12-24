@@ -14,6 +14,13 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.10.5 · Chef quotes and produce illustrations
+
+- [x] Give all nine existing produce drawings one orange ink and canvas-colored cutouts. The dark Agent welcome uses pure black.
+- [x] Bring back a broad chef quote rotation with short, attributed excerpts. Sources are recorded in [the quote catalog](app/web/chef_quotes.py).
+- [x] Draw art and quotes independently. Rotate each collection without repeats within a cycle and preserve the pairing when returning from a kitchen page.
+- [ ] Confirm the contrast and attribution on a physical iPhone.
+
 ## 2.10.4 · Visual hierarchy, contrast and kitchen polish
 
 - [x] Unify the light-mode accent palette on WCAG AA vermilion (`#C63A15`) with white button labels, deeper dark-mode focus/action contrast, and Forced Colors button borders.

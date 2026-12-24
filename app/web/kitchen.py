@@ -17,6 +17,7 @@ from app.core.model_catalog import chat_picks
 from app.core.model_manager import CHAT_EFFORTS
 from app.core.quick_suggestions import QUICK_PROMPTS, ranked_prompts
 from app.core.storage import read_json, write_json
+from app.web.chef_quotes import CHEF_GREETINGS
 
 
 def today():
@@ -45,15 +46,6 @@ def engine_options(manager, *, for_chat=False):
             option['effort'] = manager.supports_effort(model)
         options.sort(key=lambda opt: rank.get(opt['id'], len(rank)))
     return options
-
-
-# Short greetings from the original Arby kitchen, plus a chef's sign-off.
-CHEF_GREETINGS = (
-    ('No one is born a great cook,', 'one learns by doing.', 'Julia Child'),
-    ('Happy', 'cooking.', 'Jacques Pépin'),
-    ('Good food is very often,', 'even most often, simple food.', 'Anthony Bourdain'),
-    ('People who love to eat', 'are always the best people.', 'Julia Child'),
-)
 
 
 def home(agent=None):
