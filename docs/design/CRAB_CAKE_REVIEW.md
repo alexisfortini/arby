@@ -4,7 +4,7 @@ The December 23 iPhone test confirmed one saved recipe at two servings and one d
 
 ## 1. Navigation
 
-Put Plan, Recipes, Pantry, Shop and Cook at the top of the Agent sidebar with orange outline icons. Put search and chat history below, and kitchen and account settings at the bottom. Give desktop the same navigation in a collapsible side panel. Remove the top and bottom kitchen navigation bars. Tool pages keep a close button and direct links. Preserve the originating chat, draft and reading position.
+Start the Agent sidebar with New chat and Search chats. Put Plan, Recipes, Pantry, Shop and Cook below them, followed by chat history and account settings. Use the same orange outline icons and neutral labels throughout the first two groups. Give desktop the same navigation in a collapsible side panel. Remove the top and bottom kitchen navigation bars. Tool pages keep a close button and direct links. Preserve the originating chat, draft and reading position.
 
 ## 2. In-app activity
 
@@ -20,7 +20,7 @@ Keep one actionable version of a related draft while leaving independent request
 
 ## 5. Keyboard
 
-Use a single source of viewport geometry for Safari and the TestFlight WebKit shell. Keep the composer above the keyboard, preserve the reading anchor, and grow only for content with a short maximum and an explicit expansion affordance. Collapse incidental activity while typing and keep important timer status available. Check the native keyboard toolbar on an actual iPhone before changing the shell.
+Use a single source of viewport geometry for Safari and the TestFlight WebKit shell. Give the resting composer clearance above the iPhone safe area. Keep it close to the keyboard while typing, preserve the reading anchor, and grow only for content with a short maximum and an explicit expansion affordance. Collapse incidental activity while typing and keep important timer status available. Check the native keyboard toolbar on an actual iPhone before changing the shell.
 
 ## 6. Ember gradient
 

@@ -77,7 +77,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(await q('.proposal').count(), 0);
   assert.equal(await q('.thread-head h2, article[aria-label="Assistant response"] img[alt="Arby"]').count(), 0);
   assert.equal(await q('#askHistory').isVisible(), false);
-  assert.ok((await q('#threadHistory').boundingBox()).x < (await q('#newChat').boundingBox()).x);
+  assert.equal(await q('.ios-navbar [aria-label="New chat"]').count(),0);
   await q('#threadHistory').click();
   const selectedChat=q('#conversationList [aria-current=page]');
   await selectedChat.waitFor();
@@ -87,7 +87,15 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   await q('#conversationList .pinned').waitFor();
   assert.equal(await q('#conversationList h3').first().textContent(),'Pinned');
   const title=await selectedChat.textContent();
-  await q('#historySearch').fill('Missing chat title 763');
+  const sidebar=q('#historySheet');
+  const newChat=sidebar.getByRole('link',{name:'New chat',exact:true});
+  const historySearch=sidebar.getByRole('searchbox',{name:'Search chats',exact:true});
+  const plan=sidebar.getByRole('link',{name:'Plan',exact:true});
+  assert.ok((await newChat.boundingBox()).y < (await historySearch.boundingBox()).y);
+  assert.ok((await historySearch.boundingBox()).y < (await plan.boundingBox()).y);
+  assert.equal(await historySearch.evaluate(node=>document.activeElement===node),false);
+  await historySearch.fill('Missing chat title 763');
+  assert.equal(await plan.isVisible(),false);
   assert.equal(await q('#conversationList').innerText(),'No matching chats.');
   await q('#historySearch').fill(title.slice(0,6).toUpperCase());
   await selectedChat.waitFor();
@@ -119,7 +127,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.match(await q('main').innerText(), /Boil the noodles/);
   const recipePage=page.url();
   await q('.ios-navbar .avatar').click();
-  await button('Kitchen and chats').click();
+  await q('#accountSheet [data-open=historySheet]').click();
   await q('#historySheet #conversationList a').first().waitFor();
   await q('#historySheet [data-close]').click();
   assert.equal(page.url(),recipePage);
@@ -136,12 +144,12 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
     await q('.chat-message[data-role=assistant]').waitFor();
     await q('#threadHistory').click();
     await q('#conversationList [aria-current=page]').waitFor();
-    await q('#historySheet [data-close]').click();
-    assert.ok(await q('#chatComposer #engineLabel').isVisible());
     const [response]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/api/quick-suggestions'),
-      q('#newChat').click()
+      newChat.click()
     ]);
+    await sidebar.waitFor({state:'hidden'});
+    assert.ok(await q('#chatComposer #engineLabel').isVisible());
     const ranked=await response.json();
     assert.equal(ranked.labels[0],'Smoothie');
     assert.ok(ranked.personal_count>=1);

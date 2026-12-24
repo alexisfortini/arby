@@ -14,6 +14,12 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.10.2 · iPhone spacing and chat navigation
+
+- [x] Give the resting composer a shared bottom clearance on Home and in conversations. Use compact spacing once the keyboard opens.
+- [x] Move New chat and Search chats to the top of the sidebar as orange-icon rows. Remove the New chat button from the conversation header.
+- [ ] Check the composer and sidebar on the physical iPhone in light and dark mode.
+
 ## 2.10 · Agent, cards and cooking refinement
 
 [Full plan and acceptance criteria](docs/design/CRAB_CAKE_REVIEW.md)

@@ -1280,7 +1280,7 @@
     if (on && modelPopover.matches(':popover-open')) modelPopover.hidePopover();
     modelPicker.disabled=model.disabled=effort.disabled=on;
     for (const id of ['renameChat','exportChat','undoChat','deleteChat']) $(id).disabled=on || !conversation;
-    $('newChat').disabled=on; $('chatComposer').setAttribute('aria-busy',String(on));
+    $('chatComposer').setAttribute('aria-busy',String(on));
   }
   function pendingTurn() {
     try {
@@ -1568,7 +1568,7 @@
       event.preventDefault();$('chatComposer').requestSubmit();
     }
   };
-  $('newChat').onclick=()=>{
+  function startFreshChat(){
     if (busy) return;
     closeTransfer();
     voice?.end();
@@ -1590,13 +1590,20 @@
     const background = document.querySelector('.ember-wash');
     background?.replaceWith(background.cloneNode());
     window.scrollTo({top:0,behavior:'instant'});
-  };
+  }
+  $('#historySheet .history-new')?.addEventListener('click', event=>{
+    if (busy || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    hide();
+    startFreshChat();
+    if (!event.detail) $('#askHistory').focus({preventScroll:true});
+  });
   $('freshThread').onclick=()=>{
     const target=model.value;
     const level=effort.value;
     const carry=input.value;
     const asIngredients=!ingredientsBox.hidden;
-    $('newChat').click();
+    startFreshChat();
     selectModel(target);
     effort.value=level;
     updateEngine(false);

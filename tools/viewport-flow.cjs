@@ -8,6 +8,22 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   assert.ok(await q('#heroQuote').evaluate(node=>JSON.parse(node.dataset.greetings)
     .every(([start,end,author])=>author && !/^["“]/.test(start) && !/["”]$/.test(end))))
   assert.ok((await q('#quoteCredit').textContent()).trim())
+  await page.setViewportSize({width:390,height:844})
+  async function checkHomeIndicatorClearance() {
+    const measured=await page.evaluate(()=>{
+      const dock=document.querySelector('#chatComposer');
+      const bottom=()=>innerHeight-dock.getBoundingClientRect().bottom;
+      window.scrollTo(0,document.documentElement.scrollHeight);
+      const unreported=bottom();
+      document.body.style.setProperty('--composer-safe-bottom','34px');
+      window.scrollTo(0,document.documentElement.scrollHeight);
+      const reported=bottom();
+      document.body.style.removeProperty('--composer-safe-bottom');
+      return {unreported,reported};
+    });
+    assert.ok(measured.unreported>=25 && measured.reported>=43,JSON.stringify(measured));
+  }
+  await checkHomeIndicatorClearance()
   const touch=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)
   const layouts=[[320,568,false],[393,667,false],[390,844,false],[568,320,false],
     [700,700,!touch],[730,700,!touch],[932,430,!touch],[1366,768,true]]
@@ -236,6 +252,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   }
   await q('.proposal-actions .primary').waitFor()
   await q('.ember-wash').waitFor({state:'hidden'})
+  await checkHomeIndicatorClearance()
   const sizes=[[320,568],[375,667],[390,844],[440,956],[568,320],[667,375],[844,390],[932,430],[768,1024],[1024,768],[1366,768]]
   async function check(label){
     await page.waitForTimeout(60)

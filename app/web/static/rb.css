@@ -320,7 +320,7 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
   .has-nav .navbar-in{gap:8px;padding-inline:14px}
   .has-nav .brand img{width:60px}
 }
-/* Shared sidebar. Keep the search field within reach while browsing history. */
+/* Shared sidebar. Keep chat actions above the kitchen and history. */
 dialog#historySheet{
   width:min(380px,92vw);max-width:none;height:var(--viewport,100dvh);max-height:100dvh;
   inset:var(--pan-top,0px) auto auto 0;margin:0;border-radius:0 26px 26px 0;background:var(--bg);
@@ -331,16 +331,21 @@ dialog#historySheet[open]{animation:history-in .23s cubic-bezier(.2,.75,.25,1)}
 #historySheet .sheet-top{padding:calc(env(safe-area-inset-top) + 14px) 20px 6px}
 #historySheet .sheet-top:before{display:none}
 #historySheet .sheet-content{padding:0 14px max(18px,env(safe-area-inset-bottom));gap:8px}
-.history-search{position:relative;padding-block:6px}
-.sidebar-tools{display:grid;padding-bottom:9px;border-bottom:var(--hair)}
-#historySheet .sidebar-tools .menu-item{justify-content:flex-start;gap:13px;font-weight:580}
-.sidebar-tools svg{color:var(--tomato-ink)}
+.sidebar-chat-actions,.sidebar-tools{display:grid;padding-bottom:8px;border-bottom:var(--hair)}
+#historySheet :is(.sidebar-chat-actions,.sidebar-tools) .menu-item{justify-content:flex-start;gap:13px;font-weight:580}
+#historySheet :is(.sidebar-chat-actions,.sidebar-tools) .menu-item > svg[data-lucide]{color:var(--tomato-ink)}
 .sidebar-tools [aria-current]{background:var(--wash)}
-@media(prefers-reduced-motion:reduce){dialog#historySheet[open]{animation:none}}
-.history-search svg{position:absolute;top:50%;left:13px;transform:translateY(-50%);color:var(--muted)}
-#historySheet input[type=search]{padding-left:42px;background:var(--wash);border-color:transparent}
 #historySheet .menu-item{padding:10px;min-height:46px;border:0;border-radius:14px}
-#historySheet .history-new,#historySheet .history-new svg{color:var(--tomato-ink);font-weight:650}
+#historySheet .history-search{padding-block:0;cursor:text}
+#historySearch{
+  width:100%;min-width:0;min-height:46px;padding:0;border:0;border-radius:0;
+  background:none;font-family:inherit;font-size:max(16px,1em);font-weight:inherit;color:var(--text)
+}
+#historySearch::placeholder{color:var(--text);opacity:1}
+#historySheet .history-search:focus-within{background:var(--wash)}
+#historySearch:focus-visible{outline-offset:-2px}
+#historySheet:has(#historySearch:is(:focus,:not(:placeholder-shown))) .sidebar-tools{display:none}
+@media(prefers-reduced-motion:reduce){dialog#historySheet[open]{animation:none}}
 #conversationList h3{padding:12px 10px 6px;font:580 .87rem var(--ui);color:var(--muted)}
 .history-row{display:flex;align-items:center;min-width:0;border-radius:14px}
 .history-row a{display:block;min-width:0;flex:1;min-height:44px;padding:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

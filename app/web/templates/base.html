@@ -67,7 +67,6 @@
         {% if show_nav and current_user.is_authenticated %}
         {% if workspace %}
         <button class="round quiet thread-control" type="button" data-open="chatMenu" aria-label="Conversation options" aria-haspopup="dialog" aria-controls="chatMenu" title="Conversation options">{{ icon('ellipsis') }}</button>
-        <button class="round quiet thread-control" type="button" id="newChat" aria-label="New chat" title="New chat">{{ icon('message-circle-plus') }}</button>
         {% else %}
         <button type="button" class="round quiet" id="toolSidebar" data-open="historySheet" aria-haspopup="dialog" aria-controls="historySheet" aria-label="Kitchen and chats" title="Kitchen and chats">{{ icon('menu') }}</button>
         {% endif %}
@@ -139,13 +138,17 @@
     <script src="/static/notes.js?v={{ asset_version }}" defer></script>
   {% endif %}
   {% call sheet('historySheet', 'Kitchen & chats') %}
+    <div class="sidebar-chat-actions" role="group" aria-label="Chat actions">
+      <a class="history-new menu-item" href="/chat?new=1">{{ icon('message-circle-plus') }}<span>New chat</span></a>
+      <label class="history-search menu-item">
+        {{ icon('search') }}<input type="search" id="historySearch" aria-label="Search chats" autocomplete="off" placeholder="Search chats">
+      </label>
+    </div>
     <nav class="sidebar-tools" aria-label="Kitchen tools">
       {% for href, label, symbol, current in tabs %}
         <a class="menu-item" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span></a>
       {% endfor %}
     </nav>
-    <label class="history-search">{{ icon('search') }}<input type="search" id="historySearch" aria-label="Search chat titles" autocomplete="off" placeholder="Search chats…"></label>
-    <a class="history-new menu-item" href="/chat?new=1">{{ icon('message-circle-plus') }} New chat</a>
     <nav id="conversationList" aria-label="Saved chats" aria-live="polite"></nav>
     <nav class="history-links" aria-label="Your kitchen">
       <button type="button" class="menu-item" data-open="accountSheet" aria-haspopup="dialog">{{ icon('user-round') }}<span>Your kitchen</span>{{ icon('chevron-right') }}</button>

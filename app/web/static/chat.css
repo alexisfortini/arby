@@ -2,6 +2,9 @@
 html:has(.ask-page){overscroll-behavior-y:none}
 .ask-page{
   --ask-field:var(--wash);--ask-action:var(--action);--ask-art:var(--illustration);--ask-rule:var(--border);
+  --composer-safe-bottom:env(safe-area-inset-bottom,0px);
+  --composer-clearance:12px;
+  --composer-bottom:max(var(--composer-clearance),calc(var(--composer-safe-bottom) + 10px));
   isolation:isolate
 }
 .ember-wash{
@@ -32,6 +35,13 @@ html:has(.ask-page){overscroll-behavior-y:none}
 .chatting:not(.first-turn-pending) .ember-wash{opacity:0;visibility:hidden;transition-delay:0s,.45s}
 :root[data-still] .ember-wash{transition:none}
 .ask-page .arby-content{padding-block:0;--size:var(--dock-width)}
+@media(max-width:699px), (pointer:coarse){
+  .ask-page{--composer-clearance:26px}
+}
+@media(max-height:480px) and (orientation:landscape){
+  .ask-page{--composer-clearance:16px}
+}
+.ask-page.keyboard{--composer-bottom:8px}
 @media(max-width:699px), (max-width:900px) and (pointer:coarse), (max-height:520px) and (pointer:coarse){
   .ask-page.has-nav .arby-content{
     max-width:calc(var(--dock-width) + var(--dock-left) + var(--dock-right));
@@ -42,7 +52,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
 .ask-page:not(.chatting) :is(.arby-content,#chatWorkspace,.chat-flow){
   display:flex;flex:1 0 auto;flex-direction:column
 }
-.ask-page:not(.chatting) .chat-flow{padding-bottom:max(12px, env(safe-area-inset-bottom))}
+.ask-page:not(.chatting) .chat-flow{padding-bottom:var(--composer-bottom)}
 .ask-intro{
   display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;
   padding:32px 0 12px;text-align:center
@@ -167,7 +177,6 @@ html:has(.ask-page){overscroll-behavior-y:none}
 }
 @media(max-width:900px){
   .ask-page .arby-content{--gutter:var(--float-edge,22px)}
-  .ask-page:not(.chatting) .chat-flow{padding-bottom:12px}
 }
 @media(max-width:620px),(max-height:720px){#quickPicks>:nth-child(n+3){display:none}}
 @media(max-height:480px){
@@ -220,7 +229,7 @@ html:has(.ask-page){overscroll-behavior-y:none}
 .chatting .chat-flow{display:flex;flex-direction:column;min-height:calc(100dvh - var(--nav-h) - var(--bar) - 2px - env(safe-area-inset-top))}
 .chatting .chat-live{flex:1}
 .chatting .composer-dock{
-  position:sticky;bottom:0;z-index:15;padding:8px 0 max(12px,env(safe-area-inset-bottom))
+  position:sticky;bottom:0;z-index:15;padding:8px 0 var(--composer-bottom)
 }
 .chatting:not(.first-turn-pending) .composer-dock::before{
   content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
@@ -405,11 +414,9 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
   .proposal-row h3{font-size:1.18rem}
   .proposal-row .thumb{width:60px;height:62px}
   .proposal-line{gap:9px}
-  .chatting .composer-dock{padding-bottom:10px}
   .chatting .composer{padding:10px 12px}
 }
-/* Keep the full input and its actions above the floating tabs, even with
-   the longest credited greeting on compact iPhones and in a browser sheet. */
+/* Keep the full composer in view with long greetings on compact screens. */
 @media(max-height:780px){
   .ask-intro{padding-block:16px 8px}
   .chef-produce{width:clamp(82px,14svh,108px);margin-bottom:12px}
@@ -426,7 +433,6 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
   .ask-page:not(.chatting) #chatWorkspace:not(.editing) #chatInput{min-height:44px}
 }
 @media(max-height:480px){
-  .ask-page:not(.chatting) .chat-flow{padding-bottom:9px}
   .ask-intro{padding-block:6px 10px}
   .chef-produce{display:none}
   .ask-intro h1{font-size:1.32rem;max-width:none}
@@ -445,7 +451,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
    The visual viewport can move independently when Safari pans to the input. */
 .ask-page.keyboard:not(.chatting){min-height:calc(var(--viewport,100dvh) + var(--pan-top,0px))}
 .ask-page.keyboard .ember-wash{bottom:var(--keyboard-inset,0px);height:min(35svh,calc(var(--viewport,100dvh)*.35))}
-.ask-page.keyboard:not(.chatting) .chat-flow{justify-content:flex-end;padding:8px 0 calc(8px + var(--keyboard-inset,0px))}
+.ask-page.keyboard:not(.chatting) .chat-flow{justify-content:flex-end;padding:8px 0 calc(var(--composer-bottom) + var(--keyboard-inset,0px))}
 .ask-page.keyboard:not(.chatting) #chatInput{max-height:calc(var(--viewport,100dvh) * .3)}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing #chatInput{max-height:none}
 .ask-page.keyboard:not(.chatting) #chatWorkspace.editing .chat-flow{padding-block:12px}
@@ -462,7 +468,7 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 
 /* Keep the message and its actions usable when the viewport is short. */
 @media(max-height:520px) and (min-width:500px){
-  .chatting .composer-dock{padding:5px 0}
+  .chatting .composer-dock{padding-top:5px}
   .chatting .composer{flex-direction:row;gap:9px;align-items:center;padding:5px 9px}
   .chatting .composer textarea#chatInput{min-height:42px;padding-top:9px;margin:0;flex:1;min-width:0}
   .chatting .model-button{font-size:.8125rem}

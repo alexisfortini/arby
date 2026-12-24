@@ -84,7 +84,7 @@
     return result.title;
   }
   async function deleteConversation(row) {
-    if ($('#newChat')?.disabled && new URLSearchParams(location.search).get('id')===row.id) {
+    if ($('#chatComposer[aria-busy=true]') && new URLSearchParams(location.search).get('id')===row.id) {
       throw new Error('Wait for this reply or stop it before deleting the chat.');
     }
     if (!confirm('Delete “'+row.title+'”? Your saved kitchen changes will stay.')) return false;
