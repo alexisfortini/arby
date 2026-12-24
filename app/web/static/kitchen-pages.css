@@ -2,6 +2,7 @@
    entries open. Only fields, the current date and actions need a background. */
 :is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .page-heading{gap:10px;margin-bottom:18px}
 :is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .page-heading .actions{gap:4px}
+:is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .page-heading .actions>.round.quiet:last-child{margin-inline-end:-6px}
 :is(#planPage,#shoppingPage,#pantryPage) .page-heading .button{font-size:.9rem;min-height:44px;padding:10px 15px}
 :is(#planPage,#shoppingPage,#pantryPage) .quick-line{padding:5px 6px 5px 14px;background:var(--wash);border:0;box-shadow:none;border-radius:26px}
 :is(#planPage,#shoppingPage,#pantryPage) .quick-line:focus-within{outline:2px solid var(--faint);outline-offset:2px}
@@ -13,10 +14,18 @@
 :is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .empty-line{margin:clamp(20px,5vh,56px) auto;gap:4px}
 :is(#planPage,#shoppingPage,#pantryPage,#libraryPage) .empty-line :is(h2,h3){color:var(--muted);font-size:1rem;font-weight:510}
 #planPage .day-panel .ios-grouped-list,#shopList .ios-grouped-list,#pantryRows,#myRecipes.list-mode{
-  border:0;border-radius:0;background:none;padding:0
+  border:var(--hair);border-radius:18px;background:var(--paper);padding:0 14px
 }
 #planPage .plan-row,#shopList .shop-row,#pantryRows .pantry-row{padding-inline:0}
 #planPage .plan-row,#pantryRows .pantry-row{padding-block:7px}
+.plan-glyph{
+  display:none;width:62px;height:62px;flex:none;border-radius:14px;
+  background:var(--wash);color:var(--muted);place-items:center
+}
+.plan-glyph svg{width:22px;height:22px;stroke-width:1.7}
+.day-panel:has(.plan-item img) .plan-glyph{display:grid}
+@media(max-width:740px){.plan-glyph{width:48px;height:51px;border-radius:11px}}
+@media(max-width:359px){.plan-glyph{display:none!important}}
 
 /* Calendar. Days have a full-width touch target with a single, quiet selection. */
 #planPage .week-control .round{width:44px}
@@ -32,7 +41,10 @@
 }
 #planPage .date-choice[aria-current=date] strong{outline:1px solid var(--action);outline-offset:-1px}
 #planPage .date-choice[aria-pressed=true] strong{
-  background:linear-gradient(115deg,var(--brand-red),var(--brand-orange));color:var(--action-ink);outline:none;font-weight:700;
+  background:linear-gradient(135deg,#d94126,#c23714);color:#ffffff;outline:none;font-weight:700;
+}
+:root[data-theme=dark] #planPage .date-choice[aria-pressed=true] strong{
+  background:linear-gradient(135deg,var(--brand-coral),var(--brand-orange));color:var(--action-ink);
 }
 #planPage .date-choice[aria-pressed=true]{color:var(--text);font-weight:640}
 #planPage .day-dot.filled{background:var(--action)}
@@ -57,22 +69,31 @@
 #pantryRows .stepper .round{width:44px}
 #pantryRows .stepper .quantity{min-width:min(44px,9vw)}
 #pantryRows .stepper{max-width:max(54%,128px)}
-#shoppingSummary{margin:4px 0 14px;gap:6px}
-#shoppingSummary .segments{background:var(--wash);padding:3px;gap:0}
-#shoppingSummary .segments button{min-height:44px;padding-inline:13px}
+.on-hand-pill{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:36px;padding:6px 14px;border-radius:99px;
+  background:var(--wash);color:var(--muted);font-size:.84rem;font-weight:560;
+  flex-shrink:0;white-space:nowrap
+}
+#shoppingPage .page-heading{margin-bottom:12px}
+#shoppingPage .quick-extras{margin:0 0 6px}
+#shoppingSummary{margin:2px 0 10px;gap:6px}
+#shoppingSummary .segments{background:var(--wash);padding:3px;gap:0;border-radius:14px}
+#shoppingSummary .segments button{min-height:44px;padding-inline:14px}
 #shoppingSummary .text-action{font-size:.86rem}
 #shopProgress{height:4px;background:var(--wash)}
 #shopProgress::-webkit-progress-bar{background:var(--wash)}
 #shopProgress::-webkit-progress-value{background:var(--action)}
 #shopProgress::-moz-progress-bar{background:var(--action)}
-#shopList{margin-top:14px;gap:22px}
-#shopList h2{margin:0 0 3px;font-size:1.025rem;font-weight:620;letter-spacing:-.02em}
+#shopList{margin-top:12px;gap:16px}
+#shopList h2{margin:0 2px 6px;font-size:.92rem;font-weight:600;color:var(--muted);letter-spacing:-.01em}
 #shopList .shop-row label{padding:11px 0;min-height:54px}
 #shopList .shop-row label span{font-weight:440}
 #shopList .shop-row label input:checked,
 #planPage .check-round[aria-pressed=true] svg{border-color:var(--action);background:var(--action);color:var(--action-ink)}
 #shopList .shop-row input:checked:before{border-color:var(--action-ink)}
-#checkPantry{margin-block:3px;background:var(--wash);font-weight:540}
+#checkPantry{margin-block:2px;background:var(--paper);border:var(--hair);border-radius:14px;padding:9px 13px;font-size:.875rem;font-weight:550}
+#shopSearchBox{min-height:44px;border-radius:14px}
 
 /* Cookbook. Filter shortcuts only appear when they split the collection. */
 #libraryPage{max-width:900px;margin-inline:auto}
@@ -89,6 +110,10 @@
 #myRecipes .library-recipe :focus-visible{outline-offset:-3px}
 #myRecipes .select-recipe:has(:checked){outline-offset:-2px}
 #myRecipes .photo-link h3{font-weight:610;letter-spacing:-.025em}
+.recipe-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:5px}
+#myRecipes .library-recipe .recipe-meta,#myRecipes .recipe-score{margin-right:0}
+#myRecipes:not(.list-mode) .photo-link h3{margin:11px 0 0}
+#myRecipes.list-mode .recipe-card-foot{justify-content:flex-start;gap:10px;margin-top:3px}
 #myRecipes .recipe-origin{display:inline-flex;align-items:center;gap:4px;color:var(--muted);vertical-align:middle;margin-right:8px}
 #myRecipes .recipe-origin svg{width:14px;height:14px}
 #myRecipes.list-mode .save-mark{color:var(--muted);backdrop-filter:none;-webkit-backdrop-filter:none}

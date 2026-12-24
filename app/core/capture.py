@@ -11,7 +11,7 @@ from app.core.inspiration import NUMBER_WORDS
 from app.core.inspiration import ingredients_in, pantry_terms, suggest, words, RECIPES
 from app.core.recipe_tools import QUANTITY, UNITS, UNICODE_FRACTIONS, number, structured_recipe, scale_ingredients
 
-UNITS_EXTRA = 'ct bags bag bunch bunches cans can jar jars bottles bottle gallon gallons slice slices cloves clove package packages pack packs pinch handful box boxes'.split()
+UNITS_EXTRA = 'ct bags bag bunch bunches cans can jar jars bottles bottle gallon gallons slice slices cloves clove package packages pack packs pinch handful box boxes block blocks head heads stalk stalks sprig sprigs'.split()
 UNIT = re.compile('^(' + '|'.join(sorted({*UNITS, *UNITS_EXTRA}, key=len, reverse=True)) + r')\.?\s+(?:of\s+)?(.+)$', re.I)
 COUNTS = NUMBER_WORDS
 HEADINGS = {

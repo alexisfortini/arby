@@ -83,7 +83,7 @@
       if (date) detail.push(`<span class="${soon(row)?'danger':''}">${days<0?'Past date · ':''}${esc(date)}</span>`);
       if (row.unmeasured){
         const label = '<strong>'+esc(row.item)+'</strong>'+(detail.length?'<small>'+detail.join(' · ')+'</small>':'');
-        return `<div class="pantry-row" data-item="${esc(row.id)}">${!editable?'<div class="item-info">'+label+'</div>':'<button type="button" data-edit-item>'+label+'</button>'}<small>On hand</small></div>`;
+        return `<div class="pantry-row" data-item="${esc(row.id)}">${!editable?'<div class="item-info">'+label+'</div>':'<button type="button" data-edit-item>'+label+'</button>'}<span class="on-hand-pill">On hand</span></div>`;
       }
       if (document.body.dataset.role==='viewer') return '<div class="pantry-row"><div class="item-info"><strong>'+esc(row.item)+'</strong>'+
         (detail.length ? '<small>'+detail.join(' · ')+'</small>' : '')+'</div><strong>'+esc(row.quantity)+' '+esc(row.unit==='ct'?'':row.unit)+'</strong></div>';

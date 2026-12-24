@@ -8,7 +8,7 @@
     <button type="button" class="round quiet" id="manualPantry" aria-label="Add an item with details" title="Add an item with details">{{ icon('pen-line') }}</button>
   {% endcall %}
   <form class="quick-line" id="addPantry">
-    <textarea id="pantryList" name="text" rows="1" maxlength="20000" required autocomplete="off" aria-label="Add pantry items" enterkeyhint="done"></textarea>
+    <textarea id="pantryList" name="text" rows="1" maxlength="20000" required autocomplete="off" aria-label="Add pantry items" placeholder="Add eggs, 2 lemons, basil…" enterkeyhint="done"></textarea>
     {{ field_mic('pantryList','Dictate groceries') }}
     <button type="submit" aria-label="Add to pantry" class="round primary">{{ icon('plus') }}</button>
   </form>

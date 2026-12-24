@@ -2,11 +2,11 @@
 @font-face{font-family:DM Sans;src:url(/static/vendor/dm-sans-latin-standard-normal.woff2) format('woff2');font-weight:100 1000;font-display:swap}
 :root{
   --bg:#fafafa;--paper:#fff;--raised:#fff;--wash:#f2f2f2;--dim:#e7e7e7;--border:#e2e2e2;
-  --text:#141414;--pine:var(--text);--muted:#636363;--faint:#686868;
+  --text:#141414;--pine:var(--text);--muted:#636363;--faint:#5e5e5e;
   --brand-red:#ff5660;--brand-coral:#ff714b;--brand-orange:#ff8736;
-  --tint:var(--wash);--tomato:#c3321e;--tomato-ink:#b72d19;--apricot:var(--dim);
-  --accent:var(--brand-coral);--accent-bright:var(--brand-orange);
-  --action:var(--brand-coral);--action-ink:#101010;--illustration:var(--brand-coral);
+  --tint:var(--wash);--tomato:#c63a15;--tomato-ink:#c63a15;--apricot:var(--dim);
+  --accent:var(--tomato);--accent-bright:var(--brand-orange);
+  --action:#c63a15;--action-hover:#ad3110;--action-ink:#ffffff;--illustration:#e25624;
   --pane:rgb(255 255 255/.89);--rim:#0000000e;--float:0 5px 22px -6px #0000001c,0 1px 4px #00000005;
   --dock-width:720px;
   --radius-small:14px;--radius-panel:22px;--radius-float:28px;--tap:44px;
@@ -31,8 +31,8 @@
 :root[data-theme=dark]{
   color-scheme:dark;--bg:#0c0c0c;--paper:#1c1c1c;--raised:#252525;--wash:#242424;--dim:#303030;--border:#353535;
   --text:#fafafa;--muted:#adadad;--faint:#aaa;
-  --tomato-ink:#ff8e5e;--danger:#ff848b;
-  --action:var(--brand-orange);--illustration:var(--brand-orange);
+  --tomato-ink:#ff915a;--danger:#ff848b;
+  --action:#ff7e42;--action-hover:#ff945e;--action-ink:#120906;--illustration:var(--brand-orange);
   --pane:rgb(30 30 30/.91);--rim:#ffffff14;--float:0 6px 26px -8px #00000052;
   --ink:250 250 250;--ink-strong:255 255 255;--ink-muted:173 173 173;--ink-faint:170 170 170;
   --surface:28 28 28;--surface-soft:36 36 36;--surface-recessed:48 48 48;--line:53 53 53;
@@ -243,7 +243,7 @@ dialog::backdrop{background:rgb(0 0 0/.34);backdrop-filter:blur(4px);-webkit-bac
 @media(hover:hover){
   .menu-item:hover,.quiet:hover,.ghost:hover,.soft:hover,.workspace-button:hover,.outline-btn:hover{background:var(--dim);color:var(--text)}
   .settings-overview .profile-card:hover{background:var(--raised);border-color:var(--faint)}
-  .primary:hover,.workspace-send:hover{background:var(--brand-orange);color:var(--action-ink)}
+  .primary:hover,.workspace-send:hover{background:var(--action-hover);color:var(--action-ink)}
   .black:hover,.green:hover{opacity:.88}
   .text-action:hover,.inline-link:hover,.ios-back-button:hover,.app-footer a:hover,.app-footer button:hover,summary:hover{color:var(--tomato-ink)}
   .brand:hover,.round:hover{opacity:.86}
@@ -370,6 +370,21 @@ dialog#historySheet[open]{animation:history-in .23s cubic-bezier(.2,.75,.25,1)}
 .history-row .pinned svg{fill:currentColor;color:var(--tomato-ink)}
 .history-row:has([aria-current]){background:var(--apricot)}
 .history-links{border-top:var(--hair);padding-top:10px;margin-top:auto}
+.kitchen-tool .ios-navbar .history-tools .round,
+.kitchen-tool .ios-navbar .right-tools .round:not(.avatar){
+  background:transparent;border-color:transparent;box-shadow:none
+}
+@media(hover:hover){
+  .kitchen-tool .ios-navbar .history-tools .round:hover,
+  .kitchen-tool .ios-navbar .right-tools .round:not(.avatar):hover{background:var(--wash)}
+}
+.has-nav.kitchen-tool .brand img{width:62px;opacity:.88}
+.kitchen-tool .arby-content{padding-top:clamp(10px,2vw,28px)}
+#conversationList .history-row .round:not(.pinned,.history-more){opacity:.4}
+#conversationList .history-row .round:not(.pinned,.history-more):is(:hover,:focus-visible){opacity:1}
+@media(forced-colors:active){
+  .primary,.workspace-send,.round{border:1px solid ButtonText}
+}
 @media(hover:hover){.history-row:hover,#historySheet .menu-item:hover{background:var(--wash)}}
 @media(prefers-reduced-transparency:reduce){
   :root,:root[data-theme=dark]{--pane:var(--paper);--rim:var(--border)}

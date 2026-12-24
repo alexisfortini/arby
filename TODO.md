@@ -14,6 +14,13 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.10.4 · Visual hierarchy, contrast and kitchen polish
+
+- [x] Unify the light-mode accent palette on WCAG AA vermilion (`#C63A15`) with white button labels, deeper dark-mode focus/action contrast, and Forced Colors button borders.
+- [x] Quiet tool navbar buttons and unpinned sidebar pin icons; add clear placeholders on Plan, Shopping, and Pantry quick-add bars.
+- [x] Group Plan, Shopping, and Pantry rows inside unified rounded cards; align photo-less Plan rows with matching icon tiles, tighten Shopping above the fold, align Recipes card footers, add Pantry `On hand` pills, and parse units like `block`, `head`, `stalk`, and `sprig`.
+- [ ] Verify updated contrast, placeholders, and grouped cards on a physical iPhone.
+
 ## 2.10.3 · Composer shape
 
 - [x] Balance the portrait composer’s side and bottom insets, align its lower corners with the round controls, and tighten the text row.

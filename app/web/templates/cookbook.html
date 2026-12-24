@@ -42,9 +42,11 @@
           {% if photo %}<div class="cover">
             <img src="{{ photo }}" alt="" loading="lazy" width="672" height="448" referrerpolicy="no-referrer">
           </div>{% endif %}
-          <div><h3>{{ r.name }}</h3>{{ meta(r) }}
-            {% if r.id in pdf_ids %}<span class="recipe-origin">{{ icon('file-text') }} PDF</span>{% endif %}
-            {% if r.rating %}<span class="recipe-score">{{ icon('star') }} {{ r.rating }}</span>{% endif %}
+          <div><h3>{{ r.name }}</h3>
+            <div class="recipe-card-foot">{{ meta(r) }}
+              {% if r.id in pdf_ids %}<span class="recipe-origin">{{ icon('file-text') }} PDF</span>{% endif %}
+              {% if r.rating %}<span class="recipe-score">{{ icon('star') }} {{ r.rating }}</span>{% endif %}
+            </div>
           </div>
         </a>
         <button class="round save-mark" type="button" aria-label="Plan {{ r.name }}" title="Add to plan" data-plan-recipe>{{ icon('calendar-plus') }}</button>

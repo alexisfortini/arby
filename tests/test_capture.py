@@ -117,6 +117,8 @@ class CaptureTests(unittest.TestCase):
         items=pantry_items('I have two lemons, ½ lb peaches and some tea')
         self.assertEqual([f['item'] for f in items],['lemons','peaches','tea'])
         self.assertEqual([f['quantity'] for f in items],[2,.5,1])
+        extra=pantry_items('1 block Parmesan, 2 sprigs basil')
+        self.assertEqual([(f['quantity'],f['unit'],f['item']) for f in extra],[(1,'block','Parmesan'),(2,'sprigs','basil')])
         self.assertEqual(entry_shortcut('3:15 pm Matcha', TODAY),{'name':'Matcha','time':'15:15'})
         self.assertEqual(entry_shortcut('Iced coffee at noon', TODAY),{'name':'Iced coffee','time':'12:00'})
         self.assertEqual(entry_shortcut('Midnight snack', TODAY),{'name':'Midnight snack'})

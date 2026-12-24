@@ -10,7 +10,7 @@
   {% endif %}
   <{{ 'a href=/history' if meal.history_only else 'button type=button data-inspect' }} class="plan-item">
     {% set photo = meal.image_url|recipe_photo %}
-    {% if photo %}<img width="64" height="64" alt="" loading="lazy" src="{{ photo }}" referrerpolicy="no-referrer">{% endif %}
+    {% if photo %}<img width="64" height="64" alt="" loading="lazy" src="{{ photo }}" referrerpolicy="no-referrer">{% else %}{% set meal_name = (meal.name or '')|lower %}{% set is_drink = (meal.category or '')|lower == 'drink' or 'drink' in (meal.tags or []) or 'coffee' in meal_name or 'latte' in meal_name or 'tea' in meal_name or 'spritz' in meal_name or 'smoothie' in meal_name or 'lemonade' in meal_name %}<span class="plan-glyph" aria-hidden="true">{{ icon('glass-water' if is_drink else 'utensils') }}</span>{% endif %}
     <span class="row-copy">
       <span class="row-sub">{% if meal.time %}<time data-clock="{{ meal.time }}">{{ meal.time }}</time>{% endif %}{% if label %}{{ ' · ' if meal.time else '' }}{{ label }}{% endif %}{% if meal.is_leftover %}{{ ' · ' if label or meal.time else '' }}Leftovers{% endif %}</span>
       <strong>{{ meal.name }}</strong>

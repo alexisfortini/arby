@@ -29,7 +29,7 @@
     <label class="view-picker">{{ icon('calendar') }}<select id="planView" name="view" aria-label="Calendar range">{% for code,name in [('day','Day'),('3day','3 days'),('work_week','5 days'),('week','Week'),('month','Month'),('planning','Custom')] %}<option value="{{ code }}" {% if view_mode==code %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>{{ icon("chevron-down") }}</label>
   </div>
   <form class="quick-line" id="planQuick">
-    <input name="name" type="text" id="quickName" autocomplete="off" aria-label="Plan entry" required list="savedRecipes" maxlength="200">
+    <input name="name" type="text" id="quickName" autocomplete="off" aria-label="Plan entry" placeholder="Add a meal, drink, or snack…" required list="savedRecipes" maxlength="200">
     {{ field_mic('quickName') }}
     <button class="round primary" type="submit" aria-label="Add to plan">{{ icon('plus') }}</button>
   </form>

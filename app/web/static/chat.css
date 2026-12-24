@@ -522,7 +522,8 @@ body.chat-focus{--bar:env(safe-area-inset-bottom);--nav-h:52px}
 #voiceEngine{margin-top:12px;font:400 .8rem/1.35 var(--ui);text-wrap:balance}
 .voice-bar{display:flex;align-items:center;gap:16px;justify-content:center}
 .voice-bar .round{width:52px;height:52px}
-#voiceEnd{background:var(--brand-red);color:var(--action-ink)}
+#voiceEnd{background:#d63640;color:#ffffff}
+:root[data-theme=dark] #voiceEnd{background:#ff5c66;color:#140809}
 #voiceToggle{min-height:52px;font:600 1rem var(--ui);min-width:min(42%,172px);background:var(--ask-field)}
 #voiceToggle svg{width:18px;height:18px}
 #voiceSound[aria-pressed=true]{color:var(--tomato-ink);background:var(--apricot)}
