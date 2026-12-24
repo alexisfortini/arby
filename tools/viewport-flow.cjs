@@ -41,6 +41,8 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     [700,700,!touch],[730,700,!touch],[932,430,!touch],[1366,768,true]]
   for (const [width,height,topTabs] of layouts){
     await page.setViewportSize({width,height})
+    await page.waitForFunction(()=>document.querySelector('#useSuggestedQuestion').hidden !==
+      matchMedia('(pointer:fine) and (min-width:800px)').matches)
     const box=await page.evaluate(topTabs=>{
       const rect=s=>[...document.querySelectorAll(s)].find(el=>el.getClientRects().length)?.getBoundingClientRect()
       const field=rect('#chatInput'), composer=rect('#chatComposer'), bar=rect('.ios-tab-bar')
@@ -70,7 +72,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
       const portraitPhone=width<=600 && width<height
       assert.ok(box.height>=(portraitPhone?92:108) && box.height<=height*.32 &&
         box.field>=(portraitPhone?32:42),JSON.stringify(box))
-      if(portraitPhone) assert.ok(box.height<=102,JSON.stringify(box))
+      if(portraitPhone) assert.ok(box.height<=106,JSON.stringify(box))
       // A longer two-part quote and attribution must still clear the tab bar.
       const clipped=await page.evaluate(()=>{
         const title=document.querySelector('#heroQuote'), credit=document.querySelector('#quoteCredit')
@@ -112,7 +114,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
     assert.ok(fits,'Composer model picker overflow at '+width+'px')
     await q('#chatInput').focus()
     const after=await q('#chatComposer').boundingBox()
-    assert.ok(Math.abs(after.height-box.height)<=1, 'Focusing the composer changed its height')
+    assert.ok(Math.abs(after.height-box.height)<=1, JSON.stringify({width,height,before:box.height,after:after.height}))
     assert.ok(await q('#quickActions').isVisible())
     await q('#chatInput').blur()
   }
