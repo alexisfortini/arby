@@ -1,6 +1,6 @@
 # Arby for iPhone
 
-**2.11.0 is the next native release.** Build 2.9.4 (3) can continue to load the same web beta. [TestFlight builds](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [Live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
+**[2.11.0 (4) is in testing for Arby Internal](https://github.com/alexisfortini/arby/actions/runs/51909491274).** Open TestFlight → Arby Beta → Update for native navigation and the composer. Build 2.9.4 (3) can continue to load the same web beta. [TestFlight builds](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [Live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
 
 ## Which update do I need?
 
@@ -12,6 +12,8 @@
 The web and iPhone versions are independent. TestFlight shows **Open** until a newer native build becomes available. Build 3 and later show both versions under About Arby.
 
 On Windows, use [iPhone builds](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) for an unsigned archive and Simulator tests. It runs on changes to native code and release tooling on main, on pull requests and on demand. It has no signing credentials. Both workflows use [GitHub’s Xcode 27 image](https://github.com/actions/runner-images/issues/15397). The archive and exported IPA must use the iOS 27 SDK or newer for both targets. The minimum supported device version remains iOS 17.
+
+When the Xcode 27 release image is busy, [iPhone simulator compatibility](https://github.com/alexisfortini/arby/actions/workflows/ios-simulator.yml) can compile Debug and run the same tests on an Intel Mac without signing. The archive and upload keep their SDK 27 checks.
 
 On a Mac with Xcode and an iOS Simulator runtime, run `python3 ios/preview.py test`. Use an iPhone to check real camera capture, passkeys, keyboard, background audio, timer alerts and Share.
 
@@ -66,7 +68,7 @@ The protected `arby-testflight` environment on GitHub is restricted to the main 
 2. The runner signs the app and Share extension and inspects both the archive and the final IPA. The upload supplies its actual marketing version and build number to a separate job. The second job uses only the existing App Store Connect credential.
 3. The job waits for the exact iOS build to become valid. It verifies export status and grants access only to the existing **Arby Internal** group if needed. It never creates groups, invites testers or submits a public release. It succeeds only when Apple reports both `IN_BETA_TESTING` and `Arby Internal assigned true`.
 
-**If Apple takes longer than the job window**, use [TestFlight status](https://github.com/alexisfortini/arby/actions/workflows/testflight-status.yml) on main with the exact version and build. By default it only reads the status. Select **Resume internal distribution** to finish the same upload. This avoids a second upload. If Apple requests a new declaration, an [Account Holder, Admin or App Manager](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/) can review it under TestFlight → iOS → Manage. The workflow never changes Apple’s answers through the API. Build 3 has an individual declaration. Future builds carry the approved setting below.
+**If Apple takes longer than the job window**, use [TestFlight status](https://github.com/alexisfortini/arby/actions/workflows/testflight-status.yml) on main with the exact version and build. By default it only reads the status. Select **Resume internal distribution** to finish the same upload. This avoids a second upload. If Apple requests a new declaration, an [Account Holder, Admin or App Manager](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/) can review it under TestFlight → iOS → Manage. The workflow never changes Apple’s answers through the API. Build 3 has an individual declaration. Build 4 carries the approved setting below in both targets.
 
 [Apple upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [GitHub signing guide](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)
 

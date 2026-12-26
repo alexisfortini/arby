@@ -20,6 +20,8 @@
 - [x] Phase 2. Add a native multiline composer, expanded editor, model and effort sheet, reviewed photo text, recipe scan and Send, Stop and Voice controls. Sync draft changes with the same web conversation and keep older builds functional.
 - [x] Phase 3. Format replies while they arrive, preserve reading position and add Jump to latest. Separate unsaved proposals from saved changes and condense repeated dates while retaining individual edits.
 - [x] Check native control handoff, fresh chats, interruption recovery and older phone compatibility using disposable WebKit accounts. Run both deployment entry points against offline success and failure fixtures.
+- [x] Ship [the isolated 2.11.0 web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat). Confirm version, sign-in, native handshake and draft synchronization, recipes, chat, voice with simulated speech, Pantry, Plan, Shop and usage controls. Remove disposable accounts and preserve public traffic.
+- [x] Upload [2.11.0 (4)](https://github.com/alexisfortini/arby/actions/runs/51909491274) with iOS SDK 27.1 in both targets. Apple confirmed internal testing and the Arby Internal assignment. No invitations or public release.
 - [ ] Physical iPhone check. Try a long recipe with large text and the keyboard open. Insert or discard photo text. Switch kitchen tools and return to a draft. Pin and rename a chat, interrupt a reply, then try voice. Confirm a single header and composer, the correct keyboard clearance and no missing kitchen activity.
 - [ ] Rehearse crab cakes. Save the original for two, plan four servings tonight, then confirm that Cook shows the scaled amounts and the original remains unchanged.
 
@@ -146,9 +148,9 @@ The owner chose the five kitchen destinations over a combined Groceries tab. Age
 - [ ] Configure a transactional email sender and verify delivery separately. Passkey recovery needs a passkey already enrolled on the account.
 - [ ] Monitor calendar Undo for a Firestore commit error. The first hosted run returned HTTP 500 on `kitchen.undo` with `InvalidArgument`. The next three runs passed, including five additional create, reopen and Undo cycles. Repeat with `RB_VERIFY_UNDO=1` on the disposable beta test only. Capture a sanitized failure category if it recurs.
 - [x] Move the native build and signing workflows to Xcode 27. Require iOS SDK 27+ for both the app and Share extension in the archive and exported IPA. Keep the iOS 17 minimum. Apple accepted builds 2 and 3 with SDK notice ITMS-90725 for April 2027.
-- [ ] Validate the first signed Xcode 27 upload, confirm receipt without ITMS-90725 and verify group distribution end to end. Do not resubmit build 3.
+- [x] Validate the first signed Xcode 27 upload. The [build 4 upload log](https://github.com/alexisfortini/arby/actions/runs/51909491274) contains no ITMS-90725 warning. Apple confirmed processing and group distribution.
 
-**Device gate** · Test the new flow on build 3 before wider distribution. Use the [iPhone walkthrough](docs/design/README.md#iphone-review). Record device-only results separately from local tests. Live Activities and Dynamic Island remain follow-up investigations.
+**Device gate** · Test the new flow on build 4 before wider distribution. Use the [iPhone walkthrough](docs/design/README.md#iphone-review). Record device-only results separately from local tests. Live Activities and Dynamic Island remain follow-up investigations.
 
 ## Earlier phase checklist and further validation
 
@@ -197,7 +199,7 @@ Browser coverage includes [layout, animation and tab state](tools/viewport-flow.
 
 ## 7. Native iPhone polish
 
-- [ ] Move navigation, sheets, keyboard handling and cooking controls into SwiftUI incrementally. Verify one visible set of controls and consistent state across native and web views.
+- [ ] After device review of native navigation and composer, assess which additional sheets and cooking controls should move to SwiftUI. Keep one visible set of controls and consistent state across native and web views.
 - [ ] Tune transitions, completion haptics, swipe actions, long-press alternatives, short empty states and focus restoration. Check camera, sharing and microphone permission fallbacks.
 - [ ] Evaluate Live Activities and Dynamic Island timers as a follow-up once background and lock-screen behavior is reliable.
 
