@@ -21,6 +21,7 @@ app/web/chef_quotes.py
 app/web/cookbook_import.py
 app/web/membership.py
 app/web/server.py
+app/web/workspace_search.py
 app/web/static/calendar.js
 app/web/static/cook.css
 app/web/static/cook-voice.js

@@ -36,16 +36,13 @@ private struct Wordmark: View {
 
 struct KitchenRoot: View {
     @StateObject private var kitchen = KitchenModel()
+    @State private var returning = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            Color("KitchenBackground").ignoresSafeArea()
-            KitchenWebView(kitchen: kitchen)
-                .ignoresSafeArea(.container)
-                .accessibilityHidden(kitchen.opening || kitchen.offline || phase == .background)
-            AgentChrome(agent: kitchen.agent)
+            KitchenSurface(kitchen: kitchen, agent: kitchen.agent)
                 .accessibilityHidden(kitchen.opening || kitchen.offline || phase == .background)
             if kitchen.offline || Site.base == nil {
                 ConnectionCard(kitchen: kitchen)
@@ -66,7 +63,12 @@ struct KitchenRoot: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: kitchen.opening)
         .onChange(of: phase) { _, next in
-            if next == .active { kitchen.readInbox(offer: true) }
+            if next == .background { returning = true }
+            if next == .active {
+                kitchen.readInbox(offer: true)
+                if returning { kitchen.agent.foreground() }
+                returning = false
+            }
         }
         .sheet(item: $kitchen.panel, onDismiss: kitchen.didDismiss) { panel in
             switch panel {
@@ -89,6 +91,7 @@ struct KitchenRoot: View {
             set: { if !$0 { kitchen.notice = nil } })) {
             Button("OK") { kitchen.notice = nil }
         } message: { Text(kitchen.notice ?? "") }
+        .preferredColorScheme(kitchen.appearance)
     }
 }
 

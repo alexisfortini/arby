@@ -3,7 +3,7 @@ set -euo pipefail
 CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 PROJECT_ID=${1:-gen-lang-client-0397594216}
 REGION=us-central1
-VERSION=2.11.0
+VERSION=2.12.0
 IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/arby/arby-app:v$VERSION"
 BUCKET="arby-state-$PROJECT_ID"
 TAG="release-${VERSION//./-}"

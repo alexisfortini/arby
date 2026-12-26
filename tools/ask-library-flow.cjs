@@ -21,6 +21,28 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.ok(await q('.chef-produce').isVisible());
   assert.equal(await q('main .saved-option, .ask-library').count(), 0);
   assert.equal(await q('main img').count(), 0);
+  // Search works without any conversations, and never includes the query in a URL.
+  await page.keyboard.press('Control+k');
+  await q('#historySearch:focus').waitFor();
+  const [query]=await Promise.all([
+    page.waitForRequest(r=>new URL(r.url()).pathname==='/api/kitchen/search'),
+    q('#historySearch').fill('Weeknight noodles')
+  ]);
+  assert.equal(query.method(),'POST');
+  assert.equal(new URL(query.url()).search,'');
+  const recipeHit=q('#kitchenResults a[data-kind=Recipe]').first();
+  await recipeHit.waitFor();
+  assert.equal(await recipeHit.locator('strong mark').textContent(),'Weeknight noodles');
+  assert.equal(await recipeHit.getAttribute('href'),'/library/view/'+saved[0].id);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await recipeHit.evaluate(node=>document.activeElement===node),true);
+  await page.keyboard.press('ArrowUp');
+  await q('#historySearch:focus').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await q('#historySheet').isVisible());
+  assert.equal(await q('#historySearch').inputValue(),'');
+  await page.keyboard.press('Escape');
+  await q('#historySheet').waitFor({state:'hidden'});
   await shot('ask-home');
   const picks=q('#quickPicks > *:visible');
   const prompt=q('#quickPicks [data-prompt]').first();
@@ -34,7 +56,7 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   // Only a deliberate new chat should replace these suggestions.
   for(let i=0;i<6;i++){
     await q('#askHistory').click();
-    await q('#historySheet').getByRole('link',{name:'New chat',exact:true}).click();
+    await q('#historySheet').getByRole('link',{name:'New',exact:true}).click();
     await q('#historySheet').waitFor({state:'hidden'});
     await q('#quickActions').waitFor();
     const current=await picks.allTextContents();
@@ -88,17 +110,25 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   assert.equal(await q('#conversationList h3').first().textContent(),'Pinned');
   const title=await selectedChat.textContent();
   const sidebar=q('#historySheet');
-  const newChat=sidebar.getByRole('link',{name:'New chat',exact:true});
-  const historySearch=sidebar.getByRole('searchbox',{name:'Search chats',exact:true});
+  const newChat=sidebar.getByRole('link',{name:'New',exact:true});
+  const historySearch=sidebar.getByRole('searchbox',{name:'Search',exact:true});
   const plan=sidebar.getByRole('link',{name:'Plan',exact:true});
   assert.ok((await newChat.boundingBox()).y < (await historySearch.boundingBox()).y);
   assert.ok((await historySearch.boundingBox()).y < (await plan.boundingBox()).y);
   assert.equal(await historySearch.evaluate(node=>document.activeElement===node),false);
   await historySearch.fill('Missing chat title 763');
   assert.equal(await plan.isVisible(),false);
-  assert.equal(await q('#conversationList').innerText(),'No matching chats.');
+  await q('#searchStatus').filter({hasText:'No results'}).waitFor();
   await q('#historySearch').fill(title.slice(0,6).toUpperCase());
+  await q('#kitchenResults a[data-kind=Chat]').filter({hasText:title}).waitFor();
+  await q('#historySearch').fill('noodles');
+  await recipeHit.waitFor();
+  assert.equal(await q('#kitchenResults h3').filter({hasText:'Recipes'}).count(),1);
+  await shot('kitchen-search');
+  await q('#clearSearch').click();
   await selectedChat.waitFor();
+  await q('#cancelSearch').click();
+  assert.equal(await plan.isVisible(),true);
   await q('#historySheet [data-close]').click();
   await q('#threadHistory').click();
   await q('#conversationList .pinned').waitFor();
@@ -228,4 +258,34 @@ require('./flow.cjs')('Saved recipe choices in Ask Arby', async ({assert, page, 
   await q('#askHistory').click();
   await q('#conversationList .history-row a').first().waitFor();
   assert.equal(await rowActions.count(),0);
+  await q('#historySheet [data-close]').click();
+
+  // Follow search results across screens and inside a page with active filters.
+  const jump=async(text,kind,selector)=>{
+    await page.keyboard.press('Control+k');
+    await q('#historySearch').fill(text);
+    const hit=q('#kitchenResults a[data-kind='+kind+']').first();
+    const href=await hit.getAttribute('href');
+    await hit.click();
+    await page.waitForURL(url=>url.pathname+url.search+url.hash===href);
+    await q(selector+'[data-search-hit]:focus').waitFor();
+  };
+  await jump('Weeknight noodles','Chat','.chat-message');
+  await page.reload();
+  await q('.chat-message[data-search-hit]:focus').waitFor();
+  await post('/api/kitchen/pantry',{text:'Arugula\nChervil'});
+  await jump('Arugula','Pantry','.pantry-row');
+  await q('#findPantry').click();
+  await q('#pantrySearch').fill('Arugula');
+  await jump('Chervil','Pantry','.pantry-row');
+  await post('/api/kitchen/shop',{items:['Orzo','Thyme']});
+  await jump('Orzo','Shop','.shop-row');
+  await jump('Thyme','Shop','.shop-row');
+  const date=await page.evaluate(()=>localDateISO());
+  const meal=await post('/api/kitchen/entry',{date,name:'Ginger dumplings'});
+  await jump('Ginger dumplings','Plan','.plan-row');
+  await post('/api/plan/cook/toggle_meal',{date,meal_type:meal.key,completed:true});
+  await jump('Ginger dumplings','History','[data-history-entry]');
+  await jump('Kitchen ideas','Idea','.panel');
+  await jump('Food preferences','Settings','.panel');
 });

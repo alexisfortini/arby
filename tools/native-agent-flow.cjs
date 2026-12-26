@@ -1,5 +1,5 @@
 // Host simulation. Real SwiftUI geometry, photo selection and haptics still need an iPhone.
-require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',async({assert,page,q,visit,nav})=>{
+require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',async({assert,page,q,visit,nav,post})=>{
   const state = ()=>page.evaluate(()=>window.agentFrame?.state)
   const perform = (action,value='',revision)=>page.evaluate(([action,value,revision])=>{
     const {page,state}=window.agentFrame
@@ -18,6 +18,19 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   await visit('/chat?new=1')
   await activate()
   const first=await state()
+  assert.ok(await page.evaluate(()=>window.messages.some(m=>m.action==='palette' &&
+    m.theme===document.documentElement.dataset.theme)))
+  const moving=()=>q('.ember-wash.moving').waitFor({state:'attached'})
+  await moving()
+  // New must restart even during an existing welcome, not merely unhide it.
+  await page.evaluate(()=>window.lastWelcome=document.querySelector('.ember-wash'))
+  await perform('new')
+  await moving()
+  assert.equal(await page.evaluate(()=>lastWelcome.isConnected),false)
+  await page.evaluate(()=>window.lastWelcome=document.querySelector('.ember-wash'))
+  await perform('foreground')
+  await moving()
+  assert.equal(await page.evaluate(()=>lastWelcome.isConnected),false)
   assert.ok(first.workspace && !first.busy && !first.chatting && first.voiceAvailable)
   assert.ok(first.models.some(m=>m.id==='builtin'))
   assert.equal(await page.evaluate(()=>RBAgent.perform('wrong-page','edit','ignore',99,'')),false)
@@ -34,7 +47,12 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   assert.ok((await state()).text)
   assert.ok(await page.evaluate(()=>window.messages.some(m=>m.kind==='focus')))
   await perform('keyboard','show')
-  assert.equal(await q('.ask-intro').isVisible(),false)
+  const original=page.viewportSize()
+  await page.setViewportSize({width:390,height:455})
+  assert.ok(await q('.ask-intro h1').isVisible())
+  await page.setViewportSize({width:760,height:245})
+  assert.equal(await q('.ask-intro h1').isVisible(),false)
+  await page.setViewportSize(original)
   await perform('edit','lemon and dill',2)
   await perform('edit','lemon',1)
   assert.equal(await q('#chatInput').inputValue(),'lemon and dill')
@@ -80,6 +98,28 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   const history=await perform('history')
   assert.equal(history[0].id,thread)
   assert.equal((await perform('pin',thread))[0].pinned,true)
+  assert.equal((await perform('search','fruit bowl')).some(h=>h.kind==='Chat'),true)
+  await page.evaluate(()=>window.RBAgent.sidebar('search'))
+  assert.ok(await page.evaluate(()=>window.messages.some(m=>m.kind==='sidebar' && m.search)))
+  await post('/api/kitchen/shop',{items:['Bright lime']})
+  const findLime=async()=> (await perform('search','Bright lime')).find(h=>h.kind==='Shop')
+  const lime=await findLime()
+  assert.ok(lime && lime.id && !lime.url)
+  await perform('closeSidebar')
+  await perform('result',lime.id)
+  assert.equal((await state()).thread,thread)
+  const shop=await findLime()
+  await nav(()=>perform('result',shop.id))
+  await activate()
+  assert.match(page.url(),/grocery#item=/)
+  await q('.shop-row[data-search-hit]').waitFor()
+  assert.match(await q('.shop-row[data-search-hit]').innerText(),/Bright lime/i)
+  await page.evaluate(()=>document.querySelector('[data-search-hit]').removeAttribute('data-search-hit'))
+  await perform('result',(await findLime()).id)
+  await q('.shop-row[data-search-hit]').waitFor()
+  await nav(()=>perform('close'))
+  await activate()
+  assert.equal((await state()).thread,thread)
   await perform('edit','keep this note',4)
   await nav(()=>perform('tool','Pantry'))
   await activate()
@@ -90,6 +130,7 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   assert.equal((await state()).thread,thread)
   assert.equal((await state()).text,'keep this note')
   await perform('new')
+  await moving()
   assert.equal((await state()).thread,'')
   assert.equal((await state()).text,'')
   // Exercise Stop against a local pending request. Stale thread IDs may
@@ -115,7 +156,7 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   assert.ok(await q('.ios-navbar').isVisible())
   assert.equal(sends,1)
 }, {local:true,init:()=>{
-  Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' RBTimer/1 RBAgent/1',configurable:true})
+  Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' RBTimer/1 RBAgent/1 RBPalette/1',configurable:true})
   window.messages=[]
   const channel={postMessage(message){
     window.messages.push(message)

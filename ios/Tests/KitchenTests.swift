@@ -2,6 +2,17 @@ import XCTest
 @testable import RBKitchen
 
 final class KitchenTests: XCTestCase {
+    func testKitchenSearchResultsUseOpaqueSelections() throws {
+        let payload = Data(#"[{"id":"r1","kind":"Recipe","title":"Crab cakes","detail":"Lemon"}]"#.utf8)
+        let results = try JSONDecoder().decode([KitchenHit].self, from: payload)
+        let hit = try XCTUnwrap(results.first)
+        XCTAssertEqual(hit.id, "r1")
+        XCTAssertEqual(hit.kind, "Recipe")
+        XCTAssertEqual(hit.title, "Crab cakes")
+        XCTAssertEqual(hit.detail, "Lemon")
+        XCTAssertThrowsError(try JSONDecoder().decode(KitchenHit.self, from: Data(#"{"url":"/chat"}"#.utf8)))
+    }
+
     @MainActor
     func testNativeDraftIgnoresLateEchoesAndResetsOnNavigation() async {
         let bridge = AgentBridge()

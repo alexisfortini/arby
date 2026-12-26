@@ -4,7 +4,7 @@
     ('ideas', 'Kitchen ideas', current_ideas, 'Recipes to try, cravings, plans for the week…')
   ] %}
     {% if key == 'ideas' and kitchen_role == 'viewer' %}
-      <section class="panel stack tight">
+      <section class="panel stack tight" id="ideas">
         <h2>{{ title }}</h2><p class="preserve">{{ value or 'No shared ideas yet.' }}</p>
       </section>
     {% else %}

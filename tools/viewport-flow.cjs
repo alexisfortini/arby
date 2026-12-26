@@ -168,10 +168,19 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   const glowTransform = () => page.evaluate(() =>
     getComputedStyle(document.querySelector('.ember-wash'),'::after').transform
   )
-  assert.notEqual(await glowTransform(),'none')
+  // The two colors must actually travel, including above the native composer.
+  await page.waitForFunction(()=>{
+    const wash=document.querySelector('.ember-wash')
+    const shift=layer=>new DOMMatrix(getComputedStyle(wash,layer).transform)
+    return shift('::after').m41 < -innerWidth*.25 && shift('::after').m42 < -16 &&
+      shift('::before').m41 > innerWidth*.12
+  },null,{timeout:3600})
   await page.waitForFunction(() =>
     getComputedStyle(document.querySelector('.ember-wash'),'::after').transform === 'none',
   null,{timeout:5200})
+  assert.equal(await glowTransform(),'none')
+  await page.evaluate(()=>document.dispatchEvent(new Event('rb-agent-visible')))
+  assert.equal(await moving(),'ember-drift')
   await q('.ios-navbar .avatar').click()
   await q('[data-glow-toggle]').click()
   assert.equal(await moving(),'none')
@@ -208,6 +217,7 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   await q('[data-glow-toggle]').click()
   await q('#accountSheet [data-close]').click()
   await page.emulateMedia({reducedMotion:'reduce'})
+  await page.evaluate(()=>document.dispatchEvent(new Event('rb-agent-visible')))
   assert.equal(await moving(),'none')
   await page.emulateMedia({reducedMotion:'no-preference'})
   await page.setViewportSize({width:390,height:844})
@@ -350,4 +360,35 @@ require('./flow.cjs')('Shared navigation, short screens and onscreen-keyboard ge
   await page.setViewportSize({width:390,height:844})
   await visit('/calendar')
   await shot('plan-header-'+theme)
+
+  // A SwiftUI text field resizes the whole WebView. Reserve its measured
+  // height and a notched header, then check quotes fit without page scroll.
+  await visit('/chat?new=1')
+  await ready()
+  await page.evaluate(()=>{
+    document.body.classList.add('native-agent','native-typing')
+    document.body.style.setProperty('--native-height','120px')
+    document.querySelector('.ios-navbar').style.paddingTop='58px'
+  })
+  for (const width of [320,390]) {
+    await page.setViewportSize({width,height:455})
+    assert.equal(await q('#quickActions').isVisible(),false)
+    assert.ok(await q('.chef-produce').isVisible())
+    const fit=await page.evaluate(()=>{
+      const heading=document.getElementById('heroQuote')
+      const credit=document.getElementById('quoteCredit')
+      const bounds=selector=>document.querySelector(selector).getBoundingClientRect()
+      return JSON.parse(heading.dataset.greetings).every(([lead,end,author])=>{
+        heading.textContent=lead+' '+end
+        credit.textContent=author
+        return bounds('.chef-produce').top >= bounds('.ask-intro').top &&
+          bounds('#quoteCredit').bottom <= bounds('#chatComposer').top &&
+          document.documentElement.scrollHeight<=innerHeight+1
+      })
+    })
+    assert.ok(fit,'Welcome must fit above the native composer at '+width+'px')
+  }
+  await page.evaluate(()=>document.body.style.setProperty('--native-height','230px'))
+  assert.equal(await q('#heroQuote').isVisible(),false)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1))
 })

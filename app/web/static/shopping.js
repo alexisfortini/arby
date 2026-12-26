@@ -169,6 +169,20 @@
   const draftKey='arby-'+key+'-draft', filterKey='arby-'+key+'-filter';
   input.value=store.get(draftKey,'');
   search.value=store.get(filterKey,'');
+  // Reveal this match without replacing the saved shopping filters.
+  function revealItem(hit) {
+    if (hit.checked) hideChecked = false;
+    if (!range().includes(hit)) period.value = 'all';
+    search.value = '';
+  }
+  const hit = itemByID.get(new URLSearchParams(location.hash.slice(1)).get('item'));
+  if (hit) revealItem(hit);
+  document.addEventListener('rb-reveal-item',event=>{
+    const item = itemByID.get(event.detail);
+    if (!item) return;
+    revealItem(item);
+    render();
+  });
   input.addEventListener('input',()=>input.value ? store.set(draftKey,input.value) : store.remove(draftKey));
   search.oninput=()=>{
     if(search.value) store.set(filterKey,search.value);

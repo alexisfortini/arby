@@ -77,7 +77,7 @@ def register_workspace(app, get_agent):
     @app.before_request
     def serialize_writes():
         # AI drafting never holds the kitchen lock; applying a reviewed change does.
-        independent = ('workspace.chat_message', 'workspace.recipe_draft', 'api_generate_plan_stream',
+        independent = ('workspace.chat_message', 'workspace.recipe_draft', 'workspace.search', 'api_generate_plan_stream',
                        'login', 'register', 'logout', 'try_rb', 'guest_import',
                        # Never commit guest snapshot reads as if they came from an
                        # account database. Login challenges have their own file locks.
@@ -260,6 +260,20 @@ def register_workspace(app, get_agent):
         if request.args.get('resume') == '1':
             payload['conversation'] = AssistantWorkspace(agent).recent()
         return jsonify(payload)
+
+    @bp.post('/api/kitchen/search')
+    @login_required
+    def search():
+        # Search is read-only. Use a body so queries stay out of URL logs.
+        from app.web.workspace_search import search_kitchen
+        from app.web.kitchen import today
+        payload = request.get_json(silent=True)
+        query = payload.get('q', '') if isinstance(payload, dict) else None
+        if not isinstance(query, str) or len(query) > 120:
+            raise ValueError('Search with up to 120 characters.')
+        if not query.strip():
+            return jsonify(results=[])
+        return jsonify(results=search_kitchen(get_agent(), query, today(), guest=g.get('trial', False)))
 
     @bp.route('/api/conversations', methods=['GET', 'POST'])
     @login_required

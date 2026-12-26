@@ -31,6 +31,13 @@
 
     function apply(theme) {
         root.dataset.theme = theme;
+        // Only explicit overrides belong to the native window. Sending a
+        // resolved color for Auto would lock WebKit to the previous system mode.
+        if (window === top && navigator.userAgent.includes('RBPalette/1')) {
+            window.webkit?.messageHandlers?.rbPhone?.postMessage({
+                action:'palette', preference:preference || 'auto', theme
+            });
+        }
         document.querySelectorAll('[data-appearance]').forEach(select => select.value = preference || 'auto');
         root.style.colorScheme = theme;
         document.querySelectorAll('[data-theme-toggle]').forEach(button => {

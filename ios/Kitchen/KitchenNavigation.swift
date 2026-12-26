@@ -80,51 +80,126 @@ struct KitchenNavigation: View {
 @MainActor
 struct KitchenSidebar: View {
     @ObservedObject var agent: AgentBridge
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var searching: Bool
     @State private var query = ""
+    @State private var showingSearch = false
+    @State private var hits = [KitchenHit]()
+    @State private var loading = false
+    @State private var failed = false
+    @State private var searchID = UUID()
     @State private var selection = false
 
     private var filter: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var showingSearch: Bool { searching || !query.isEmpty }
+    private let insets = EdgeInsets(top: 2, leading: 22, bottom: 2, trailing: 18)
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            if showingSearch {
+                searchField
+            } else {
+                drawerHeader
+            }
             List {
-                Section {
-                    destination("New chat", icon: "square.and.pencil", action: "new")
-                    searchField
-                    if !showingSearch {
+                if !showingSearch {
+                    Section {
+                        destination("New", icon: "square.and.pencil", action: "new")
+                        Button { beginSearch() } label: {
+                            HStack(spacing: 14) {
+                                icon("magnifyingglass")
+                                Text("Search").font(.body.weight(.medium))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut("k", modifiers: .command)
                         destination("Plan", icon: "calendar")
                         destination("Recipes", icon: "book")
                         destination("Pantry", icon: "carrot")
                         destination("Shop", icon: "basket")
                         destination("Cook", icon: "frying.pan")
                     }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(insets)
+                    .listRowBackground(Color.clear)
                 }
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 2, leading: 22, bottom: 2, trailing: 18))
-                history
+                if showingSearch && !filter.isEmpty {
+                    results
+                } else {
+                    history
+                }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Kitchen and chats")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Label("Close", systemImage: "xmark").foregroundStyle(.primary)
-                    }
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !showingSearch { accountBar }
+            if !showingSearch {
+                Divider().padding(.horizontal, 20)
+                accountBar
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .foregroundStyle(.primary)
+        .accessibilityAction(.escape) { close() }
         .sensoryFeedback(.selection, trigger: selection)
+        .onAppear { if agent.startInSearch { beginSearch() } }
+        .onChange(of: filter) { _, _ in scheduleSearch() }
+        .task(id: searchID) {
+            let term = filter, id = searchID
+            guard !term.isEmpty, showingSearch else { return }
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            guard !Task.isCancelled else { return }
+            agent.search(term) { response in
+                guard id == searchID, showingSearch, term == filter else { return }
+                loading = false
+                failed = response == nil
+                hits = response ?? []
+            }
+        }
+    }
+
+    private var drawerHeader: some View {
+        HStack {
+            Text("Arby").font(.system(size: 27, weight: .heavy)).tracking(-1.3)
+                .foregroundStyle(arbyGradient)
+            Spacer()
+            Button { close() } label: {
+                Image(systemName: "xmark").font(.body.weight(.medium))
+                    .frame(width: 44, height: 44)
+                    .background(.primary.opacity(0.075), in: Circle())
+            }
+            .accessibilityLabel("Close")
+            .buttonStyle(.plain)
+        }
+        .frame(height: 64)
+        .padding(.leading, 22)
+        .padding(.trailing, 16)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 16).onEnded { value in
+            if value.predictedEndTranslation.width < -70 &&
+                abs(value.translation.width) > abs(value.translation.height) { close() }
+        })
+    }
+
+    private func beginSearch() {
+        showingSearch = true
+        searching = true
+    }
+
+    private func scheduleSearch() {
+        searchID = UUID()
+        hits = []
+        failed = false
+        loading = !filter.isEmpty
+    }
+
+    private func close() {
+        searching = false
+        if showingSearch {
+            showingSearch = false
+            query = ""
+        } else {
+            agent.closeSidebar()
+        }
     }
 
     private func icon(_ symbol: String) -> some View {
@@ -154,57 +229,129 @@ struct KitchenSidebar: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 14) {
-                icon("magnifyingglass")
-                TextField("Search chats", text: $query,
-                          prompt: Text("Search chats").foregroundColor(.primary))
-                    .font(.body.weight(.medium))
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search", text: $query)
+                    .focused($searching)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .submitLabel(.search)
-                    .focused($searching)
                     .onSubmit { searching = false }
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .onTapGesture { searching = true }
-            if showingSearch {
-                Button {
-                    query = ""
-                    searching = false
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
+                    .onAppear { searching = true }
+                    .onChange(of: query) { _, value in
+                        if value.count > 120 { query = String(value.prefix(120)) }
+                    }
+                if !query.isEmpty {
+                    Button { query = ""; searching = true } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                    }.accessibilityLabel("Clear search")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close search")
+            }
+            .padding(.leading, 14)
+            .frame(minHeight: 44)
+            .background(.primary.opacity(0.085), in: Capsule())
+            Button { close() } label: {
+                Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Circle())
+            }.accessibilityLabel("Cancel search").keyboardShortcut(.cancelAction)
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .frame(minHeight: 64)
+    }
+
+    private func symbol(_ kind: String) -> String {
+        switch kind {
+        case "Recipe": return "book"
+        case "Plan": return "calendar"
+        case "Pantry": return "carrot"
+        case "Shop": return "basket"
+        case "Cook": return "frying.pan"
+        case "History": return "clock.arrow.circlepath"
+        case "Idea": return "lightbulb"
+        case "Settings": return "gearshape"
+        default: return "bubble.left"
+        }
+    }
+
+    private var resultGroups: [String] {
+        hits.reduce(into: [String]()) { groups, hit in
+            if !groups.contains(hit.kind) { groups.append(hit.kind) }
+        }
+    }
+
+    @ViewBuilder private var results: some View {
+        if loading || failed || hits.isEmpty {
+            HStack {
+                Spacer()
+                if loading {
+                    ProgressView().accessibilityLabel("Searching")
+                } else if failed {
+                    Button("Retry search") { scheduleSearch() }
+                } else {
+                    Text("No results").foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.top, 24)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        } else {
+            ForEach(resultGroups, id: \.self) { kind in
+                Section {
+                    ForEach(hits.filter { $0.kind == kind }) { hit in
+                        Button { choose("result", hit.id) } label: {
+                            HStack(spacing: 14) {
+                                icon(symbol(kind))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(hit.title).font(.body.weight(.medium))
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                    if !hit.detail.isEmpty {
+                                        Text(hit.detail).font(.subheadline).foregroundStyle(.secondary)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                    }
+                                }
+                                .multilineTextAlignment(.leading)
+                            }
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text(["Chat":"Chats", "Recipe":"Recipes", "Idea":"Ideas"][kind] ?? kind)
+                        .textCase(nil).foregroundStyle(.secondary)
+                }
+                .listRowInsets(insets)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
         }
     }
 
     @ViewBuilder private var history: some View {
-        let term = filter
-        let matches = agent.history.filter { term.isEmpty || $0.title.localizedStandardContains(term) }
+        let matches = agent.history
         if !agent.historyError.isEmpty {
             HStack {
                 Text(agent.historyError).foregroundStyle(.secondary)
                 Spacer()
                 Button("Retry") { agent.loadHistory() }.disabled(agent.loadingHistory)
             }
-            .listRowSeparator(.hidden)
+            .listRowSeparator(.hidden).listRowBackground(Color.clear)
         }
         if !matches.isEmpty {
             chats("Pinned", rows: matches.filter(\.pinned))
             chats("Recent", rows: matches.filter { !$0.pinned })
         } else if agent.loadingHistory {
-            ProgressView("Loading chats").frame(maxWidth: .infinity).listRowSeparator(.hidden)
+            ProgressView("Loading chats").frame(maxWidth: .infinity).listRowSeparator(.hidden).listRowBackground(Color.clear)
         } else if agent.historyError.isEmpty {
-            Text(term.isEmpty ? "No chats yet" : "No matching chats")
+            Text("No chats yet")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 60)
-                .listRowSeparator(.hidden)
+                .listRowSeparator(.hidden).listRowBackground(Color.clear)
         }
     }
 
@@ -215,7 +362,7 @@ struct KitchenSidebar: View {
                     chatRow(chat)
                 }
             } header: {
-                Text(title).textCase(nil)
+                Text(title).textCase(nil).foregroundStyle(.secondary)
             }
             .listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: 1, leading: 22, bottom: 1, trailing: 12))
@@ -291,7 +438,6 @@ struct KitchenSidebar: View {
         .padding(.leading, 22)
         .padding(.trailing, 12)
         .padding(.vertical, 8)
-        .background(.regularMaterial)
     }
 
     private func choose(_ action: String, _ value: String = "") {

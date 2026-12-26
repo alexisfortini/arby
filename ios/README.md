@@ -74,6 +74,8 @@ The protected `arby-testflight` environment on GitHub is restricted to the main 
 
 ### Export review
 
+2.12.0 changes navigation, search and appearance. No new dependencies, encryption, domains, capabilities or Share extension changes. Search uses the existing authenticated WebKit session.
+
 For 2.11.0 the only additions to the reviewed import list are Apple’s PhotosUI and ImageIO. They select a single image and downsample it locally for Vision. Arby passes only explicitly inserted text into the draft. The Share extension, signing capabilities, encryption and networking libraries are unchanged.
 
 The owner approved `ITSAppUsesNonExemptEncryption` set to Boolean `false` for the app and Share extension while Arby uses only Apple’s built-in encryption, including HTTPS through WebKit and Foundation. This [Apple setting](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/) normally removes the export prompt for subsequent uploads. It does not change encryption in the app.
@@ -132,7 +134,7 @@ Use Xcode’s Run command with the shared scheme to test simulated subscriptions
 ## Code map
 
 - [AgentBridge](Kitchen/AgentBridge.swift) and [native-agent.js](../app/web/static/native-agent.js) negotiate a document-specific session after sign-in. WebKit owns the transcript, provider consent, request IDs, storage and kitchen actions. SwiftUI supplies the measured navigation and input surfaces. An old build or an unacknowledged session retains the complete web controls.
-- [KitchenNavigation](Kitchen/KitchenNavigation.swift) shows the header, kitchen tools, searchable chats and per-chat actions. [AgentComposer](Kitchen/AgentComposer.swift) handles draft editing, photo text review, model and effort, and the handoff to live voice. Test with the keyboard open, after returning from a tool, and after dismissing a sheet.
+- [KitchenNavigation](Kitchen/KitchenNavigation.swift) shows the header and left drawer. New replays Ember and Search opens grouped matches from the current kitchen. WebKit holds the destinations. The native panel sends only the identifier of a current result. RBPalette/1 synchronizes the window with light, dark or system appearance. [AgentComposer](Kitchen/AgentComposer.swift) handles draft editing, photo text review, model and effort, and the handoff to live voice. Test with the keyboard open, after returning from a tool, and after dismissing a sheet.
 - Run the [native Agent flow](../tools/native-agent-flow.cjs) against the isolated QA server to exercise the page protocol. Run the iPhone simulator suite separately. A real phone is needed for the keyboard, photo picker, safe areas and speech.
 
 - `Kitchen/KitchenWebView.swift` embeds the authenticated web workspace and forwards only supported main-frame actions from the configured origin. External destinations use iOS. `app/web/static/ios-ui.js` provides the matching page-side bridge. Cross-check [WebKit message handlers](https://developer.apple.com/documentation/webkit/wkscriptmessagehandler).

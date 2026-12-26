@@ -93,7 +93,7 @@ const password=randomBytes(24).toString('hex')
     assert.equal(await art.getAttribute('href'),'#produce-orange')
     assert.ok(original.length>=2)
     await q('#askHistory').click()
-    await q('#historySheet').getByRole('link',{name:'New chat',exact:true}).click()
+    await q('#historySheet').getByRole('link',{name:'New',exact:true}).click()
     await q('#historySheet').waitFor({state:'hidden'})
     await q('#quickActions').waitFor()
     const changed=await picks.allTextContents()
@@ -298,13 +298,17 @@ const password=randomBytes(24).toString('hex')
       const draft=await phone.evaluate(async()=>{
         const {page,state}=window.agentFrame
         await window.RBAgent.perform(page,'activate','',0,state.thread)
+        const welcome=document.querySelector('.ember-wash')
+        await window.RBAgent.perform(page,'new','',0,state.thread)
+        const restarted=!welcome.isConnected && !!document.querySelector('.ember-wash.moving')
         await window.RBAgent.perform(page,'edit','Lemon and dill',1,state.thread)
-        return window.agentFrame.state.text
+        const results=await window.RBAgent.perform(page,'search','Mint',1,state.thread)
+        return {text:window.agentFrame.state.text,restarted,found:results.some(h=>h.kind==='Shop')}
       })
-      assert.equal(draft,'Lemon and dill')
+      assert.deepEqual(draft,{text:'Lemon and dill',restarted:true,found:true})
       assert.equal(await phone.locator('#chatComposer').isVisible(),false)
       assert.equal(await phone.locator('.ios-navbar').isVisible(),false)
-      console.log('Deployed native Agent handshake and draft sync passed')
+      console.log('Deployed native Agent handshake, draft sync and kitchen search passed')
     } finally { await phone.close() }
     console.log('Cloud registration, plan editor, membership, persistence, logout and login passed in '+engine)
   } finally {

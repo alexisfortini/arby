@@ -58,6 +58,7 @@ enum Site {
 @MainActor
 final class KitchenModel: ObservableObject {
     @Published var panel: Panel?
+    @Published var appearance: ColorScheme?
     @Published var checklist = DeviceChecklist.load()
     @Published var offline = false
     @Published var ready = false

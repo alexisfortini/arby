@@ -10,9 +10,9 @@ struct KitchenWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         #if DEBUG
-        config.applicationNameForUserAgent = "RBKitchen/2.1 RBStoreLab/1 RBTimer/1 RBAgent/1 " + Site.nativeToken
+        config.applicationNameForUserAgent = "RBKitchen/2.1 RBStoreLab/1 RBTimer/1 RBAgent/1 RBPalette/1 " + Site.nativeToken
         #else
-        config.applicationNameForUserAgent = "RBKitchen/2.1 RBTimer/1 RBAgent/1 " + Site.nativeToken
+        config.applicationNameForUserAgent = "RBKitchen/2.1 RBTimer/1 RBAgent/1 RBPalette/1 " + Site.nativeToken
         #endif
         config.userContentController.add(context.coordinator, name: "rbPhone")
         let web = WKWebView(frame: .zero, configuration: config)
@@ -51,6 +51,14 @@ struct KitchenWebView: UIViewRepresentable {
                   origin.port == 0 || origin.port == 443,
                   let web = message.webView, web === kitchen.web, Site.accepts(web.url),
                   let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
+            if action == "palette" {
+                guard let preference = body["preference"] as? String,
+                      ["dark", "light", "auto"].contains(preference),
+                      let theme = body["theme"] as? String, ["dark", "light"].contains(theme) else { return }
+                kitchen.appearance = preference == "auto" ? nil : (preference == "dark" ? .dark : .light)
+                web.underPageBackgroundColor = UIColor(white: theme == "dark" ? 0 : 250.0 / 255, alpha: 1)
+                return
+            }
             if action == "ready" {
                 kitchen.didLoad(scope: body["scope"] as? String ?? "", guest: body["guest"] as? Bool ?? false)
                 return

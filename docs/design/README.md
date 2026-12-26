@@ -2,7 +2,7 @@
 
 [Interactive gallery](index.html) · [Six-page comparison](directions.pdf) · [Implementation checklist](../../TODO.md) · [First friends beta](FRIENDS.md) · [Current beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/)
 
-**Agent is Home.** Plan, Recipes, Pantry, Shop and Cook live at the top of the sidebar. Each opens as a full-screen tool with a × back to the conversation. A relevant activity can sit above the composer. See the [approved iPhone refinement plan](CRAB_CAKE_REVIEW.md) for navigation, cards, keyboard and cooking.
+**Agent is Home.** The sidebar slides in from the left. New and Search lead, followed by Plan, Recipes, Pantry, Shop and Cook. Each opens as a full-screen tool with a × back to the conversation. A relevant activity can sit above the composer. See the [approved iPhone refinement plan](CRAB_CAKE_REVIEW.md) for navigation, cards, keyboard and cooking.
 
 **Ember is the approved direction.** The beta uses its animated orange gradient on Home, with Zest’s quieter controls across the kitchen. One type family ties the tabs together. The other boards remain references. [Review the build on an iPhone](#iphone-review).
 
@@ -26,11 +26,13 @@ Open Arby with an empty pantry, ask for dinner in 20 minutes and compare three c
 
 ### Home
 
-Keep the orange gradient wordmark, rotating hand-drawn produce, chef quote and composer underneath. Let the illustration lead. Balance the lines, omit opening and closing quotation marks, and keep the chef credit visible. Use a real attributed quote at every phone size. Keep the author directly underneath. Let two small red and orange highlights drift across the bottom of the screen for 3.5 seconds on a fresh start. Keep the settled frame on return from a tool. Respect Reduce Motion and the account menu’s Animated background setting. Leave enough room for a long quote and larger text on a compact phone.
+Keep the orange gradient wordmark, rotating hand-drawn produce, chef quote and composer underneath. Let the illustration lead. Balance the lines, omit opening and closing quotation marks, and keep the chef credit visible. Use a real attributed quote at every phone size. Keep the author directly underneath. Let two small red and orange highlights drift across the bottom of the screen for 3.6 seconds once the screen is ready. Restart on every New, including on an already empty Home, and when returning from the background to idle Home. Keep the settled frame on return from a tool. Respect Reduce Motion and the account menu’s Animated background setting. Leave enough room for a long quote and larger text on a compact phone.
 
 The quote list lives in [kitchen.py](../../app/web/kitchen.py). Include the author with each entry. The additional lines draw on Anthony Bourdain’s *Kitchen Confidential* and [Julia Child’s remark about people who love to eat](https://barrypopik.com/blog/people_who_love_to_eat_are_always_the_best_people_julia_child).
 
-Use a single header with history at the left, the wordmark centered and the account at the right. In a thread, put New chat on the right and keep account access in the sidebar. Keep titles in history and the wordmark out of replies. Generate a short topic alongside the regular answer, with a local fallback. Keep user edits and avoid a second inference.
+Use a single header with history at the left, the wordmark centered and the account at the right. In a thread, keep actions on the right. Keep New and account access in the sidebar. Match the header and keyboard margins to the current canvas. Keep the illustration and credit above the keyboard when space permits. Keep titles in history and the wordmark out of replies. Generate a short topic alongside the regular answer, with a local fallback. Keep user edits and avoid a second inference.
+
+Search groups matches across chats, recipes, plans, pantry, shopping, cooking, history, ideas and settings. Use Command-K or Control-K on desktop. Select a match to jump to the relevant entry, with a brief highlight for rows and messages. Search stays within the signed-in kitchen and uses no AI credits.
 
 Replace the suggestion pills with two or three left-aligned text rows and small icons. A shared ingredient, a favorite or the time of day can suggest a useful starting point. For example, offer a familiar smoothie in the morning, help use fresh basil at dinner, or finish the shopping list on a planning day. Only mention kitchen details the person has chosen to share. Cache suggestions during ordinary conversations and offer local ideas for a first visit. Rotate on New chat. Tapping a suggestion prepares an editable message and preserves existing text.
 

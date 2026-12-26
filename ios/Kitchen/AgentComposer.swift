@@ -64,7 +64,7 @@ struct AgentComposer: View {
             }
             lengthWarning
             HStack(alignment: .top, spacing: 0) {
-                TextField("", text: draft, prompt: Text(agent.state.placeholder), axis: .vertical)
+                TextField("", text: draft, prompt: Text(agent.state.placeholder).foregroundColor(.secondary), axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.body)
                     .lineLimit(1...lineCount)
@@ -102,14 +102,9 @@ struct AgentComposer: View {
         .padding(8)
         .background {
             let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-            Group {
-                if reduceTransparency {
-                    shape.fill(Color(uiColor: .secondarySystemBackground))
-                } else {
-                    shape.fill(.regularMaterial)
-                }
-            }
-            .shadow(color: .black.opacity(colors == .dark ? 0.12 : 0.055), radius: 10, y: 3)
+            shape.fill((colors == .dark ? Color(white: 0.115) : Color.white)
+                .opacity(reduceTransparency ? 1 : 0.96))
+                .shadow(color: .black.opacity(colors == .dark ? 0.12 : 0.055), radius: 10, y: 3)
             shape.strokeBorder(.primary.opacity(colors == .dark ? 0.14 : 0.09), lineWidth: 0.75)
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: photo != nil)

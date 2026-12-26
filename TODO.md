@@ -14,6 +14,15 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.12.0 · Sidebar, Search and iPhone appearance
+
+- [x] Replace the native history sheet with a left drawer. Keep New and Search above the five kitchen tools and preserve swipe actions, chat history and account access.
+- [x] Match the iPhone window, header, keyboard margins and drawer to the selected appearance. Keep the chef credit and illustration visible while typing when space permits.
+- [x] Start the 3.6-second Ember animation when Home is ready. Replay on New, even on an empty Home, and on foreground return. Honor both motion controls.
+- [x] Search the current kitchen and the member’s conversations without a model call. Rank and group matches, support accent-insensitive terms and open the relevant item.
+- [ ] Verify the isolated web beta, native build 5 and internal TestFlight availability.
+- [ ] On iPhone, test dark Arby on a light phone and the reverse. Open and close both keyboards, press New twice and search a recipe ingredient, a chat message and a shopping item. Confirm the drawer slides in from the left.
+
 ## 2.11.0 · Native Agent and conversations
 
 - [x] Phase 1. Add a SwiftUI header, kitchen sheet, searchable and pinned history, swipe and long-press actions, and a visible menu alternative. Keep the existing Ember artwork, quotes and five kitchen destinations.

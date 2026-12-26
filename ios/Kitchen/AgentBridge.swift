@@ -8,6 +8,10 @@ struct AgentChat: Identifiable, Decodable {
     let pinned: Bool
 }
 
+struct KitchenHit: Identifiable, Decodable {
+    let id, kind, title, detail: String
+}
+
 struct AgentModel: Identifiable, Decodable {
     let id, name, provider: String
     let supportsEffort: Bool
@@ -21,6 +25,12 @@ struct AgentState: Decodable {
     var busy = false, canStop = false, ingredients = false, voiceAvailable = false
     var workspace = false, chatting = false, dark = false, modal = false, webComposer = false
     var revision = 0
+
+    // Match the two web canvases exactly, including the black produce cutouts.
+    var canvas: Color {
+        if !dark { return Color(white: 250.0 / 255) }
+        return workspace && !chatting ? .black : Color(white: 12.0 / 255)
+    }
 }
 
 /// One web session owns the conversation, provider consent and persistence. The
@@ -33,7 +43,8 @@ final class AgentBridge: ObservableObject {
     @Published private(set) var page = ""
     @Published private(set) var state = AgentState()
     @Published private(set) var text = ""
-    @Published var sidebar = false
+    @Published private(set) var sidebar = false
+    @Published private(set) var startInSearch = false
     @Published private(set) var history = [AgentChat]()
     @Published private(set) var loadingHistory = false
     @Published private(set) var historyError = ""
@@ -44,14 +55,13 @@ final class AgentBridge: ObservableObject {
     }
     private var revision = 0
     private var historyRequest = 0
-    private var afterSidebar: (() -> Void)?
 
     func reset() {
         active = false
         page = ""
         focused = false
         sidebar = false
-        afterSidebar = nil
+        startInSearch = false
         clearHistory()
         revision = 0
         state = AgentState()
@@ -76,7 +86,7 @@ final class AgentBridge: ObservableObject {
             }
         } else if active {
             switch kind {
-            case "sidebar": openSidebar()
+            case "sidebar": openSidebar(search: body["search"] as? Bool == true)
             case "focus": focused = state.workspace && !state.busy && !state.modal && !state.webComposer
             case "blur": focused = false
             default: break
@@ -101,10 +111,16 @@ final class AgentBridge: ObservableObject {
         invoke("edit", value)
     }
 
-    func openSidebar() {
+    func foreground() {
+        guard active, !sidebar, !focused, !state.modal, state.workspace, !state.chatting else { return }
+        invoke("foreground")
+    }
+
+    func openSidebar(search: Bool = false) {
         guard active, !sidebar else { return }
         focused = false
         web?.endEditing(true)
+        startInSearch = search
         sidebar = true
         loadHistory()
     }
@@ -116,11 +132,19 @@ final class AgentBridge: ObservableObject {
         loadingHistory = false
     }
 
-    func sidebarClosed() {
+    func closeSidebar() {
+        guard sidebar else { return }
+        sidebar = false
         clearHistory()
-        let action = afterSidebar
-        afterSidebar = nil
-        action?()
+        invoke("closeSidebar")
+    }
+
+    func search(_ query: String, completion: @escaping ([KitchenHit]?) -> Void) {
+        guard sidebar, !query.isEmpty else { return }
+        invoke("search", query) { [weak self] output in
+            guard self?.sidebar == true else { return }
+            completion(output.flatMap { Self.decode([KitchenHit].self, $0) })
+        }
     }
 
     func loadHistory() { fetchHistory("history", "") }
@@ -146,11 +170,11 @@ final class AgentBridge: ObservableObject {
         guard active else { return }
         if action == "height" { invoke(action, value); return }
         if action == "pin" { fetchHistory(action, value); return }
+        // This is an in-window drawer, so WebKit can present confirmation
+        // alerts immediately. Keep the selected row alive until JS consumes it.
         if sidebar {
-            // Let the sheet dismiss before WebKit presents a confirmation.
-            afterSidebar = { [weak self] in self?.perform(action, value) }
             sidebar = false
-            return
+            clearHistory()
         }
         if action == "send" {
             guard !state.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -185,8 +209,55 @@ final class AgentBridge: ObservableObject {
     }
 }
 
-/// WebKit stays edge-to-edge behind the native controls so the Ember wash,
-/// activity strip and scroll position survive keyboard and sheet transitions.
+/// One full-window background also paints behind the system keyboard's
+/// rounded corners. Only the content above it responds to keyboard insets.
+struct KitchenSurface: View {
+    let kitchen: KitchenModel
+    @ObservedObject var agent: AgentBridge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let covered = agent.sidebar
+        ZStack {
+            Group {
+                if agent.active {
+                    agent.state.canvas.ignoresSafeArea(.all)
+                } else {
+                    Color("KitchenBackground").ignoresSafeArea(.all)
+                }
+            }
+            KitchenWebView(kitchen: kitchen)
+                .ignoresSafeArea(.container)
+                .allowsHitTesting(!covered)
+                .accessibilityHidden(covered)
+            AgentChrome(agent: agent)
+                .allowsHitTesting(!covered)
+                .accessibilityHidden(covered)
+            ZStack(alignment: .leading) {
+                if covered {
+                    Color.black.opacity(0.38).ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture { agent.closeSidebar() }
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                    GeometryReader { frame in
+                        KitchenSidebar(agent: agent)
+                            .frame(width: min(406, frame.size.width * 0.9), height: frame.size.height)
+                            .background(agent.state.dark ? Color(white: 0.047) : Color(white: 250.0 / 255),
+                                        ignoresSafeAreaEdges: [.top, .leading, .bottom])
+                            .accessibilityAddTraits(.isModal)
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(covered)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: covered)
+        }
+    }
+}
+
+/// Keep the native editor mounted while sheets, search and voice take focus.
 struct AgentChrome: View {
     @ObservedObject var agent: AgentBridge
 
@@ -195,11 +266,11 @@ struct AgentChrome: View {
             VStack(spacing: 0) {
                 KitchenNavigation(agent: agent)
                     .frame(height: 56)
-                    .background(.regularMaterial, ignoresSafeAreaEdges: .top)
+                    .background(agent.state.canvas, ignoresSafeAreaEdges: .top)
                 Spacer(minLength: 0)
                 if agent.state.workspace {
                     AgentComposer(agent: agent)
-                        .frame(maxWidth: 760)
+                        .frame(maxWidth: 720)
                         .padding(.horizontal, 18)
                         .padding(.bottom, 8)
                         .onGeometryChange(for: Int.self) { Int(ceil($0.size.height)) } action: {
@@ -214,12 +285,6 @@ struct AgentChrome: View {
             .opacity(agent.state.modal ? 0 : 1)
             .allowsHitTesting(!agent.state.modal)
             .accessibilityHidden(agent.state.modal)
-            .sheet(isPresented: $agent.sidebar, onDismiss: agent.sidebarClosed) {
-                KitchenSidebar(agent: agent)
-                    .presentationDragIndicator(.visible)
-                    .environment(\.colorScheme, agent.state.dark ? .dark : .light)
-            }
-            .environment(\.colorScheme, agent.state.dark ? .dark : .light)
         }
     }
 }

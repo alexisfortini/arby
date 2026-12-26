@@ -111,12 +111,12 @@
     document.dispatchEvent(new CustomEvent('rb-chat-deleted',{detail:row.id}));
     return true;
   }
-  // Chat search is local to the open sidebar.
+  // History and workspace search load independently. A slow history response
+  // must never erase a query or replace a newer session's results.
+  let historySession = 0;
   async function loadChatHistory(dialog) {
+    const session = ++historySession;
     const list = $('#conversationList',dialog);
-    const search = $('#historySearch',dialog);
-    search.value = '';
-    search.oninput = null;
     const status = document.createElement('p');
     status.className = 'menu-item muted';
     status.textContent = 'Loading chats…';
@@ -148,12 +148,12 @@
           pin.disabled = more.disabled = true;
           try {
             await action();
-            if (!dialog.open || search.oninput!==draw) return;
+            if (!dialog.open || historySession!==session) return;
             draw();
           } catch (error) { showToast(error.message,'error'); }
           finally {
             pin.disabled = more.disabled = false;
-            if (dialog.open && search.oninput===draw && (document.activeElement===dialog || !dialog.contains(document.activeElement))) {
+            if (dialog.open && historySession===session && (document.activeElement===dialog || !dialog.contains(document.activeElement))) {
               const links = $$('.history-row a',list);
               const next = links[index] || links.at(-1) || $('.history-new',dialog);
               (trigger.isConnected ? trigger : next).focus();
@@ -177,11 +177,9 @@
         return {row,wrapper,item,pin,more};
       });
       function draw() {
-        const term = search.value.trim().toLocaleLowerCase();
         const content = document.createDocumentFragment();
         for (const pinned of [true,false]) {
-          const group = entries.filter(({row}) => Boolean(row.pinned) === pinned &&
-            row.title.toLocaleLowerCase().includes(term));
+          const group = entries.filter(({row}) => Boolean(row.pinned) === pinned);
           if (!group.length) continue;
           const heading = document.createElement('h3');
           heading.textContent = pinned ? 'Pinned' : 'Recent';
@@ -197,20 +195,175 @@
           }
         }
         if (!content.childNodes.length) {
-          status.textContent = entries.length ? 'No matching chats.' : 'Your chats will appear here.';
+          status.textContent = 'Your chats will appear here.';
           content.append(status);
         }
         list.replaceChildren(content);
       }
-      search.oninput = draw;
       draw();
     } catch (error) { status.textContent = error.message; }
   }
   const sidebar = $('#historySheet');
   if (sidebar) {
+    const search = $('#historySearch',sidebar), clear = $('#clearSearch',sidebar);
+    const results = $('#kitchenResults',sidebar), status = $('#searchStatus',sidebar);
+    const scroller = $('.sheet-content',sidebar);
+    const groups = new Map([
+      ['Chat',['Chats','message-circle']], ['Recipe',['Recipes','book-open']],
+      ['Plan',['Plan','calendar-days']], ['Pantry',['Pantry','carrot']],
+      ['Shop',['Shop','shopping-basket']], ['Cook',['Cook','cooking-pot']],
+      ['History',['Cooking history','history']], ['Idea',['Ideas','lightbulb']],
+      ['Settings',['Settings','settings-2']]
+    ]);
+    $('.history-search kbd',sidebar).textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+    let delay, pending;
+    function resetResults() {
+      clearTimeout(delay);
+      pending?.abort();
+      pending = null;
+      status.textContent = '';
+      status.classList.remove('sr-only');
+      results.replaceChildren();
+      results.hidden = true;
+      $('#conversationList',sidebar).hidden = false;
+      clear.hidden = !search.value;
+      scroller.scrollTop = 0;
+    }
+    function cancelSearch() {
+      search.value = '';
+      resetResults();
+      sidebar.classList.remove('searching');
+      if (sidebar.open) $('.history-new',sidebar).focus({preventScroll:true});
+    }
+    // Never construct links from the user's query or render recipe text as HTML.
+    function drawResults(rows,query) {
+      const phrase = query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      const match = new RegExp('('+phrase+')','iu');
+      function highlight(node,text) {
+        text.split(match).forEach((part,index)=>{
+          if (index%2===0) node.append(part);
+          else {
+            const mark = document.createElement('mark');
+            mark.textContent = part;
+            node.append(mark);
+          }
+        });
+      }
+      const sections = new Map();
+      let count = 0;
+      for (const {kind,title,detail,url} of rows) {
+        if (!groups.has(kind) || !title || !url?.startsWith('/')) continue;
+        const link = document.createElement('a');
+        link.href = url;
+        if (link.origin!==location.origin || link.username || link.password) continue;
+        const [label,symbol] = groups.get(kind);
+        if (!sections.has(kind)) {
+          const section = document.createElement('section');
+          const heading = document.createElement('h3');
+          heading.textContent = label;
+          section.append(heading);
+          sections.set(kind,section);
+        }
+        link.dataset.kind = kind;
+        link.innerHTML = icon(symbol);
+        const copy = document.createElement('span');
+        const name = document.createElement('strong');
+        highlight(name,title);
+        copy.append(name);
+        if (detail && detail!==title) {
+          const context = document.createElement('small');
+          highlight(context,detail);
+          copy.append(context);
+        }
+        link.append(copy);
+        sections.get(kind).append(link);
+        count++;
+      }
+      results.replaceChildren(...sections.values());
+      status.classList.toggle('sr-only',count>0);
+      status.textContent = count ? count + (count===1 ? ' result' : ' results') : 'No results';
+    }
+    function find() {
+      sidebar.classList.add('searching');
+      resetResults();
+      const q = search.value.trim();
+      if (!q) return;
+      $('#conversationList',sidebar).hidden = true;
+      results.hidden = false;
+      delay = setTimeout(async()=>{
+        const controller = pending = new AbortController();
+        status.textContent = 'Searching…';
+        try {
+          const data = await request('/api/kitchen/search',{q},{signal:controller.signal,cache:'no-store'});
+          if (controller===pending && sidebar.open) drawResults(data.results,q);
+        } catch (error) {
+          if (controller!==pending || !sidebar.open) return;
+          status.textContent = 'Search unavailable. ';
+          const retry = document.createElement('button');
+          retry.className = 'text-action';
+          retry.textContent = 'Try again';
+          retry.onclick = () => { search.focus(); find(); };
+          status.append(retry);
+        }
+      },180);
+    }
+    search.addEventListener('focus',()=>{
+      if (!sidebar.classList.contains('searching')) find();
+    });
+    search.addEventListener('input',e=>{
+      if (!e.isComposing) find();
+    });
+    search.addEventListener('compositionend',find);
+    clear.onclick = () => { search.value = ''; search.focus(); find(); };
+    $('#cancelSearch',sidebar).onclick = cancelSearch;
+    results.addEventListener('click',event=>{
+      const link = event.target.closest('a');
+      if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      sidebar.close();
+      if (link.hash && link.href===location.href) {
+        event.preventDefault();
+        revealSearchHit();
+      }
+    });
+    document.addEventListener('keydown',event=>{
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k') {
+        if ($('dialog[open]:not(#historySheet),:popover-open')) return;
+        event.preventDefault();
+        if (window.RBAgent?.active) { window.RBAgent.sidebar('search'); return; }
+        show('historySheet');
+        search.focus();
+        search.select();
+      }
+    });
+    sidebar.addEventListener('keydown',event=>{
+      if (!sidebar.classList.contains('searching') || event.isComposing || event.defaultPrevented ||
+          event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (event.key==='Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelSearch();
+        return;
+      }
+      if (results.hidden || (event.target!==search && !results.contains(event.target))) return;
+      const links = $$('a',results);
+      if (!links.length) return;
+      if (event.key==='Enter' && event.target===search) {
+        event.preventDefault();
+        links[0].click();
+      }
+      if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+        event.preventDefault();
+        const i = links.indexOf(event.target);
+        const next = event.key==='ArrowDown' ? links[i+1] : (i===-1 ? links.at(-1) : links[i-1]);
+        (next || search).focus({preventScroll:true});
+        next?.scrollIntoView({block:'nearest'});
+      }
+    });
     sidebar.addEventListener('close', () => {
-      $('#historySearch').value = '';
-      $('#historySearch').oninput = null;
+      if (sidebar.open) return;
+      historySession++;
+      cancelSearch();
       $('#conversationList').replaceChildren();
     });
     // Leave the system back gesture and horizontal scrollers alone.
@@ -617,8 +770,56 @@
   function displayPick(card,visible) {
     card.hidden=!visible;
   }
+  // A result may point inside the open page. Reveal it after page scripts
+  // have rendered their rows, or after an asynchronous transcript is ready.
+  let highlighted, highlightTimer;
+  function revealSearchHit() {
+    if (highlighted) {
+      clearTimeout(highlightTimer);
+      highlighted.removeAttribute('data-search-hit');
+      highlighted = null;
+    }
+    if (!location.hash) return;
+    const params = new URLSearchParams(location.hash.slice(1));
+    const match = (selector,key,value) => $$(selector).find(node=>node.dataset[key]===value);
+    let target;
+    if (params.has('item')) {
+      const id = params.get('item');
+      const getRow = () => match('.shop-row,.pantry-row','item',id);
+      if (!getRow()) document.dispatchEvent(new CustomEvent('rb-reveal-item',{detail:id}));
+      target = getRow();
+    } else if (params.has('message')) {
+      target = match('#chatMessages [data-message]','message',params.get('message'));
+    } else if (params.has('entry')) {
+      target = match('[data-schedule]:not([hidden]) [data-entry]','key',params.get('entry'));
+    } else if (params.has('history')) {
+      target = match('[data-history-entry]','historyEntry',params.get('history'));
+      if (target?.hidden) {
+        const field = $('#mealHistorySearch');
+        field.value = '';
+        field.dispatchEvent(new Event('input'));
+      }
+    } else if (location.pathname==='/ideas' && ['#ideas','#long_term_preferences'].includes(location.hash)) {
+      target = document.getElementById(location.hash.slice(1))?.closest('.panel');
+    }
+    if (!target) return;
+    highlighted = target;
+    target.setAttribute('data-search-hit','');
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    requestAnimationFrame(()=>{
+      if (highlighted!==target || !target.isConnected || $('dialog[open]')) return;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:target.matches('.chat-message')?'start':'center',behavior:'instant'});
+    });
+    highlightTimer = setTimeout(()=>{
+      target.removeAttribute('data-search-hit');
+      highlighted = null;
+    },3600);
+  }
+  document.addEventListener($('#chatWorkspace')?'rb-chat-ready':'DOMContentLoaded',revealSearchHit,{once:true});
+  window.addEventListener('hashchange',revealSearchHit);
   window.RB = { $, $$, displayPick, icon, esc, request, submit, show, hide, done, ensureKitchen, addEntry, store, copyText, cookNow,
-    renameConversation, deleteConversation };
+    renameConversation, deleteConversation, revealSearchHit };
   // Cache public assets only. No API data, photos, account pages or cross-origin resources.
   if (!window.webkit?.messageHandlers?.rbPhone && 'serviceWorker' in navigator && window.isSecureContext && !location.pathname.startsWith('/admin')) {
     window.addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js',{scope:'/'}).catch(()=>{}),{once:true});

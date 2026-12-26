@@ -25,7 +25,8 @@
   if(rows) {
     let last;
     try { last=JSON.parse(store.get(key)); } catch {}
-    if(last) {
+    const target = new URLSearchParams(location.hash.slice(1)).get('item');
+    if(last && !items.some(row=>row.id===target)) {
       search.value=last.search || '';
       for(const choice of $$('select',filter)) {
         if([...choice.options].some(o=>o.value===last[choice.name])) choice.value=last[choice.name];
@@ -53,12 +54,23 @@
   const iso = window.localDateISO();
   const ago = row => row.expiry_date ? (Date.parse(row.expiry_date)-Date.parse(iso))/86400000 : Infinity;
   const soon = row => ago(row) <= 3 && row.quantity > 0;
+  let openingHit = location.hash.startsWith('#item=');
+  document.addEventListener('rb-reveal-item',event=>{
+    if (!rows || !items.some(row=>row.id===event.detail)) return;
+    searchOpen(false);
+    filter.reset();
+    openingHit = true;
+    render();
+    openingHit = false;
+  });
   function render() {
     if (!rows) return;
     const query = search.value.toLowerCase().trim();
     const {category, order} = Object.fromEntries(new FormData(filter));
-    if(query || category!=='all' || order!=='new') store.set(key,JSON.stringify({search:search.value,category,order}));
-    else store.remove(key);
+    if (!openingHit) {
+      if(query || category!=='all' || order!=='new') store.set(key,JSON.stringify({search:search.value,category,order}));
+      else store.remove(key);
+    }
     const results = items.slice().reverse().filter(row => {
       const text = (row.item + ' ' + (row.brand || '')).toLowerCase();
       return text.includes(query) && (category === 'all' || (category === 'expiring' && soon(row)) ||
@@ -85,7 +97,7 @@
         const label = '<strong>'+esc(row.item)+'</strong>'+(detail.length?'<small>'+detail.join(' · ')+'</small>':'');
         return `<div class="pantry-row" data-item="${esc(row.id)}">${!editable?'<div class="item-info">'+label+'</div>':'<button type="button" data-edit-item>'+label+'</button>'}<span class="on-hand-pill">On hand</span></div>`;
       }
-      if (document.body.dataset.role==='viewer') return '<div class="pantry-row"><div class="item-info"><strong>'+esc(row.item)+'</strong>'+
+      if (document.body.dataset.role==='viewer') return '<div class="pantry-row" data-item="'+esc(row.id)+'"><div class="item-info"><strong>'+esc(row.item)+'</strong>'+
         (detail.length ? '<small>'+detail.join(' · ')+'</small>' : '')+'</div><strong>'+esc(row.quantity)+' '+esc(row.unit==='ct'?'':row.unit)+'</strong></div>';
       return `<div class="pantry-row" data-item="${esc(row.id)}">
         <button type="button" data-edit-item><strong>${esc(row.item)}</strong>${detail.length ? '<small>'+detail.join(' · ')+'</small>' : ''}</button>
@@ -184,4 +196,5 @@
   $('#retryScan')?.addEventListener('click',()=>{scan.hidden=false;review.hidden=true;});
   if(new URLSearchParams(location.search).has('add')) field.focus();
   render();
+  openingHit = false;
 })();

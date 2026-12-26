@@ -1174,6 +1174,7 @@
     for (const msg of [...items,...(queued?[{role:'user',content:queued}]:[])]) {
       const article = el('article','chat-message');
       article.dataset.role=msg.role;
+      if (msg.id) article.dataset.message=msg.id;
       article.setAttribute('aria-label', msg.role==='assistant' ? 'Assistant response' : 'Your message');
       if (msg.role==='assistant') {
         if (msg.proposal?.status!=='superseded') article.append(markdown(msg.content));
@@ -1711,6 +1712,32 @@
       event.preventDefault();$('chatComposer').requestSubmit();
     }
   };
+  // Start after the welcome is visible. WKWebView may have finished loading
+  // the stylesheet several seconds before SwiftUI removes its opening cover.
+  function moveEmber(){
+    if (document.hidden) {
+      document.addEventListener('visibilitychange',moveEmber,{once:true});
+      return;
+    }
+    if (!root.dataset.ready || document.body.classList.contains('chatting') ||
+        root.matches('.voicing,.editing') || document.querySelector('dialog[open]') ||
+        document.documentElement.hasAttribute('data-still')) return;
+    const background = document.querySelector('.ember-wash');
+    if (!background) return;
+    // A foreground event or New can arrive during the previous animation.
+    // Replace only this decorative layer so neither scroll nor drafts change.
+    const next = background.cloneNode();
+    next.classList.add('moving');
+    next.addEventListener('animationend',()=>next.classList.remove('moving'),{once:true});
+    next.addEventListener('animationcancel',()=>next.classList.remove('moving'),{once:true});
+    background.replaceWith(next);
+  }
+  let returningHome = document.body.classList.contains('agent-return');
+  function homeVisible(){
+    if (!returningHome) moveEmber();
+    returningHome = false;
+  }
+  document.addEventListener('rb-agent-visible',homeVisible);
   function startFreshChat(){
     if (busy) return;
     closeTransfer();
@@ -1729,9 +1756,7 @@
     refreshPicks();
     lastSuggestion=null;
     status();focus(false);render();
-    // Start the same short animation as a fresh page, even inside a saved chat.
-    const background = document.querySelector('.ember-wash');
-    background?.replaceWith(background.cloneNode());
+    moveEmber();
     window.scrollTo({top:0,behavior:'instant'});
   }
   document.querySelector('#historySheet .history-new')?.addEventListener('click', event=>{
@@ -1906,5 +1931,6 @@
   start().finally(()=>{
     root.dataset.ready='true';
     document.dispatchEvent(new CustomEvent('rb-chat-ready'));
+    if (!window.RBPhone || !navigator.userAgent.includes('RBAgent/1')) homeVisible();
   });
 })();

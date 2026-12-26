@@ -8,7 +8,7 @@
     <label class="search-wrap">{{ icon('search') }}<input type="search" id="mealHistorySearch" name="search" placeholder="Search meals or notes…" aria-label="Search history"></label>
     <div class="stack" id="historyList">
     {% for index, entry in history %}
-      <article class="panel stack tight" data-history-entry>
+      <article class="panel stack tight" data-history-entry="{{ index }}">
         <div class="actions spread"><h2>{{ entry.date|short_date }} {{ entry.date[:4] if entry.date else '' }}</h2>
           <form method="post" action="/history/delete/{{ index }}" data-confirm="Remove this record from history? Meals on your calendar will stay.">
             <input type="hidden" name="version" value="{{ entry|version }}"><button class="round quiet" type="submit" aria-label="Remove from history">{{ icon('trash-2') }}</button>

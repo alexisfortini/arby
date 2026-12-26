@@ -51,7 +51,7 @@ def register_enhancements(app, get_agent, user_manager, base_dir):
         if request.path.startswith('/admin'):
             return
         personal = request.path.startswith(('/settings/account/', '/settings/sessions/', '/settings/models/', '/settings/assistant', '/api/passkeys/', '/api/household/', '/household','/settings/security/')) or request.path in ('/logout','/settings','/settings/notifications') or (request.path.startswith('/api/conversations') and '/proposals/' not in request.path)
-        if request.path in ('/api/test_model','/api/test_all','/api/models/refresh','/settings/pro', '/settings/compare', '/settings/kitchen','/api/recipes/scale','/api/connectors/recipes'):
+        if request.path in ('/api/test_model','/api/test_all','/api/models/refresh','/settings/pro', '/settings/compare', '/settings/kitchen','/api/recipes/scale','/api/connectors/recipes','/api/kitchen/search'):
             personal = True
         if request.path == '/api/ideas' and request.is_json:
             # Preferences live in the member's account. The kitchen note is shared.

@@ -15,6 +15,30 @@
     !!root?.classList.contains('voicing') || !!root?.classList.contains('editing');
   let active = false, revision = 0, last = '', pending = false;
   let history = new Map();
+  const destinations = new Map();
+  let searching;
+  function clearSearch() {
+    searching?.abort();
+    searching = null;
+    destinations.clear();
+  }
+  async function search(query) {
+    clearSearch();
+    const q = query.trim();
+    if (!q || [...q].length > 120) return [];
+    const controller = searching = new AbortController();
+    const {results} = await request('/api/kitchen/search',{q},{signal:controller.signal,cache:'no-store'});
+    if (!active || searching !== controller) return [];
+    const hits = [];
+    for (const {id,kind,title,detail,url} of results) {
+      if (!url?.startsWith('/') || destinations.has(id)) continue;
+      const target = new URL(url, location.origin);
+      if (target.origin !== location.origin || target.username || target.password) continue;
+      destinations.set(id, target.href);
+      hits.push({id,kind,title,detail});
+    }
+    return hits;
+  }
   function sync(force=false) {
     if (!ready()) return;
     const state = {
@@ -65,6 +89,7 @@
   function deactivate() {
     active = false;
     history.clear();
+    clearSearch();
     body.classList.remove('native-agent','native-typing');
     body.style.removeProperty('--native-height');
   }
@@ -98,6 +123,7 @@
     if (action === 'activate') {
       active = true;
       body.classList.add('native-agent');
+      document.dispatchEvent(new Event('rb-agent-visible'));
       sync(true);
       return true;
     }
@@ -110,7 +136,20 @@
       return true;
     }
     if (action === 'keyboard') { body.classList.toggle('native-typing',value === 'show'); return true; }
+    if (action === 'foreground') {
+      document.dispatchEvent(new Event('rb-agent-visible'));
+      return true;
+    }
     if (action === 'history') return list();
+    if (action === 'search') return search(value);
+    if (action === 'closeSidebar' || action === 'result') {
+      const url = action === 'result' && destinations.get(value);
+      clearSearch();
+      history.clear();
+      if (url === location.href && location.hash) window.RB.revealSearchHit();
+      else if (url) location.assign(url);
+      return true;
+    }
     const row = history.get(value);
     try {
       if (action === 'pin' && row) {
@@ -150,7 +189,7 @@
   }
   window.RBAgent = Object.freeze({
     get active() { return active; }, perform,
-    sidebar:()=>emit('sidebar'),
+    sidebar:mode=>emit('sidebar',{search:mode==='search'}),
     focus:()=>{ sync(true); emit('focus'); }
   });
 })();
