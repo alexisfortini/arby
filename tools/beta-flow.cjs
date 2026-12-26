@@ -9,7 +9,8 @@ const password=randomBytes(24).toString('hex')
 ;(async()=>{
   const engine=process.env.RB_BROWSER==='chrome'?'chrome':'webkit'
   const browser=engine==='chrome' ? await chromium.launch({channel:'chrome'}) : await webkit.launch()
-  const page=await browser.newPage({baseURL,timezoneId:'America/Los_Angeles',isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
+  const context=await browser.newContext({baseURL,timezoneId:'America/Los_Angeles',isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
+  const page=await context.newPage()
   const say=await require('./mock-speech.cjs')(page)
   const q=selector=>page.locator(selector)
   const timed=async (label,fn)=>{
@@ -280,6 +281,31 @@ const password=randomBytes(24).toString('hex')
     assert.equal(await q('.shop-row').count(),2)
     const prefs=await page.evaluate(async()=>{const r=await RB.request('/api/kitchen/offline?days=custom');return r.items.length})
     assert.equal(prefs,2)
+    // Verify the authenticated deployment also serves the native handshake.
+    // This separate page never submits a prompt or requests a paid model.
+    const phone=await context.newPage()
+    try {
+      await phone.addInitScript(()=>{
+        Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' RBAgent/1'})
+        const rbPhone={postMessage(m){
+          if(m.action==='ready') window.phoneScope=m.scope
+          if(m.kind==='state' && m.scope && m.scope===window.phoneScope) window.agentFrame=m
+        }}
+        Object.defineProperty(window,'webkit',{value:{messageHandlers:{rbPhone}},configurable:true})
+      })
+      await phone.goto(baseURL+'/chat?new=1')
+      await phone.waitForFunction(()=>window.agentFrame?.state.workspace)
+      const draft=await phone.evaluate(async()=>{
+        const {page,state}=window.agentFrame
+        await window.RBAgent.perform(page,'activate','',0,state.thread)
+        await window.RBAgent.perform(page,'edit','Lemon and dill',1,state.thread)
+        return window.agentFrame.state.text
+      })
+      assert.equal(draft,'Lemon and dill')
+      assert.equal(await phone.locator('#chatComposer').isVisible(),false)
+      assert.equal(await phone.locator('.ios-navbar').isVisible(),false)
+      console.log('Deployed native Agent handshake and draft sync passed')
+    } finally { await phone.close() }
     console.log('Cloud registration, plan editor, membership, persistence, logout and login passed in '+engine)
   } finally {
     try{

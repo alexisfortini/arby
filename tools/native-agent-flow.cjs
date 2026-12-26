@@ -14,6 +14,7 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
     assert.equal(await perform('activate'),true)
     assert.equal(await q('.ios-navbar').isVisible(),false)
   }
+  await require('./mock-speech.cjs')(page)
   await visit('/chat?new=1')
   await activate()
   const first=await state()
@@ -23,6 +24,12 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   await perform('height','119')
   assert.equal(await q('#chatComposer').isVisible(),false)
   assert.equal(await q('#chatComposer').evaluate(e=>e.offsetHeight),119)
+  // Verify that speech can take over and then release the dock without a modal.
+  await perform('voice')
+  await q('#voiceRoom[data-phase=listening]').waitFor()
+  assert.ok((await state()).webComposer)
+  await q('#voiceEnd').click()
+  await page.waitForFunction(()=>!window.agentFrame.state.webComposer)
   await q('#quickPicks button').first().click()
   assert.ok((await state()).text)
   assert.ok(await page.evaluate(()=>window.messages.some(m=>m.kind==='focus')))
@@ -40,6 +47,17 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   await page.evaluate(()=>RB.hide())
   await perform('model','unlisted-provider')
   assert.equal((await state()).model,first.model)
+  // Discovered model and effort controls must round-trip through the same
+  // selection and permission handlers used in the browser. Never call a provider.
+  await page.evaluate(()=>document.getElementById('chatModel').dispatchEvent(
+    new CustomEvent('arby:models',{detail:[{
+      id:'demo',name:'Demo',providerName:'Fixture',recipient:'demo',curated:true,effort:true
+    }]})))
+  await perform('model','demo')
+  assert.equal((await state()).model,'demo')
+  assert.ok((await state()).models.find(m=>m.id==='demo').supportsEffort)
+  await perform('effort','high')
+  assert.equal((await state()).effort,'high')
   await perform('model','builtin')
   await perform('edit','Add a fruit bowl tomorrow at 10 am',3)
   await page.reload()
@@ -74,6 +92,24 @@ require('./flow.cjs')('Native Agent handshake, draft, chat and kitchen tools',as
   await perform('new')
   assert.equal((await state()).thread,'')
   assert.equal((await state()).text,'')
+  // Exercise Stop against a local pending request. Stale thread IDs may
+  // never overwrite the new draft or invoke a provider.
+  await page.evaluate(id=>RBAgent.perform(agentFrame.page,'send','stale',5,id),thread)
+  assert.equal((await state()).text,'')
+  await page.evaluate(()=>{
+    const original=window.fetch
+    window.fetch=(path,options)=>{
+      if (!String(path).endsWith('/messages')) return original(path,options)
+      window.waitingForStop=true
+      return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>
+        reject(new DOMException('Stopped','AbortError')),{once:true}))
+    }
+  })
+  await perform('send','Save my unfinished recipe',6)
+  await page.waitForFunction(()=>window.waitingForStop && window.agentFrame.state.canStop)
+  await perform('stop')
+  await page.waitForFunction(()=>!window.agentFrame.state.busy)
+  assert.equal((await state()).text,'Save my unfinished recipe')
   await perform('deactivate')
   assert.ok(await q('#chatInput').isVisible())
   assert.ok(await q('.ios-navbar').isVisible())
