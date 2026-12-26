@@ -1,0 +1,26 @@
+name: iPhone simulator compatibility
+
+# A quick, unsigned check during shortages of the release image. The archive and
+# signing workflows still validate the SDK independently on their release Mac.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Verify native metadata and run simulator tests
+        run: |
+          python3 tools/check_ios_files.py
+          python3 ios/preview.py test
