@@ -1,6 +1,6 @@
 # Arby for iPhone
 
-**2.9.4 (3) is available in Arby Internal.** [TestFlight builds](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [Live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
+**2.11.0 is the next native release.** Build 2.9.4 (3) can continue to load the same web beta. [TestFlight builds](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [Live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
 
 ## Which update do I need?
 
@@ -72,6 +72,8 @@ The protected `arby-testflight` environment on GitHub is restricted to the main 
 
 ### Export review
 
+For 2.11.0 the only additions to the reviewed import list are Apple’s PhotosUI and ImageIO. They select a single image and downsample it locally for Vision. Arby passes only explicitly inserted text into the draft. The Share extension, signing capabilities, encryption and networking libraries are unchanged.
+
 The owner approved `ITSAppUsesNonExemptEncryption` set to Boolean `false` for the app and Share extension while Arby uses only Apple’s built-in encryption, including HTTPS through WebKit and Foundation. This [Apple setting](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/) normally removes the export prompt for subsequent uploads. It does not change encryption in the app.
 
 Before signing, review changes to encryption, linked libraries and dependencies in both targets. The source check flags unreviewed Swift imports and project dependencies. Update the reviewed set for a harmless dependency after checking its behavior. If app code or any dependency changes the scope, stop the release and obtain a new owner decision before updating the declaration and checks. A source scan cannot detect every change. The release job also verifies the Boolean in both built bundles and the exported IPA, then checks Apple’s recorded answer.
@@ -126,6 +128,10 @@ Use Xcode’s Run command with the shared scheme to test simulated subscriptions
 | Cleanup | Remove saved offline lists, discard pending shares and delete the test account in Settings. Check another member’s owned kitchen is intact. |
 
 ## Code map
+
+- [AgentBridge](Kitchen/AgentBridge.swift) and [native-agent.js](../app/web/static/native-agent.js) negotiate a document-specific session after sign-in. WebKit owns the transcript, provider consent, request IDs, storage and kitchen actions. SwiftUI supplies the measured navigation and input surfaces. An old build or an unacknowledged session retains the complete web controls.
+- [KitchenNavigation](Kitchen/KitchenNavigation.swift) shows the header, kitchen tools, searchable chats and per-chat actions. [AgentComposer](Kitchen/AgentComposer.swift) handles draft editing, photo text review, model and effort, and the handoff to live voice. Test with the keyboard open, after returning from a tool, and after dismissing a sheet.
+- Run the [native Agent flow](../tools/native-agent-flow.cjs) against the isolated QA server to exercise the page protocol. Run the iPhone simulator suite separately. A real phone is needed for the keyboard, photo picker, safe areas and speech.
 
 - `Kitchen/KitchenWebView.swift` embeds the authenticated web workspace and forwards only supported main-frame actions from the configured origin. External destinations use iOS. `app/web/static/ios-ui.js` provides the matching page-side bridge. Cross-check [WebKit message handlers](https://developer.apple.com/documentation/webkit/wkscriptmessagehandler).
 - `Share/ShareViewController.swift` accepts a URL or selected text. `Shared/KitchenFiles.swift` stores one protected file per item. Shared captures belong to the device until imported or removed. Open and review them on a private device. See Apple’s [Share extension guide](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/Share.html) and [file protection](https://developer.apple.com/documentation/foundation/fileprotectiontype/complete).

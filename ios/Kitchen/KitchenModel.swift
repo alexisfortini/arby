@@ -66,6 +66,7 @@ final class KitchenModel: ObservableObject {
     @Published var notice: String?
     @Published var sharedText = ""
     @Published var exportURL: URL?
+    let agent = AgentBridge()
     weak var web: WKWebView?
     @Published var period: ShoppingPeriod = .fortnight
     let alerts = TimerAlerts()

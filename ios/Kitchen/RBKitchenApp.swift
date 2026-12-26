@@ -8,7 +8,7 @@ struct RBKitchenApp: App {
     }
 }
 
-private let arbyGradient = LinearGradient(
+let arbyGradient = LinearGradient(
     colors: [Color(red: 1, green: 0.337, blue: 0.376), Color(red: 1, green: 0.529, blue: 0.212)],
     startPoint: .leading, endPoint: .trailing)
 
@@ -44,6 +44,8 @@ struct KitchenRoot: View {
             Color("KitchenBackground").ignoresSafeArea()
             KitchenWebView(kitchen: kitchen)
                 .ignoresSafeArea(.container)
+                .accessibilityHidden(kitchen.opening || kitchen.offline || phase == .background)
+            AgentChrome(agent: kitchen.agent)
                 .accessibilityHidden(kitchen.opening || kitchen.offline || phase == .background)
             if kitchen.offline || Site.base == nil {
                 ConnectionCard(kitchen: kitchen)

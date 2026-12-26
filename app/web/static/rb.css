@@ -86,6 +86,10 @@ img{display:block;max-width:100%;height:auto}
 [data-lucide]{display:inline-block;vertical-align:middle;width:1.2em;height:1.2em;flex:none}
 .sr-only,.skip-link:not(:focus){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip-link:focus{position:fixed;top:10px;left:10px;z-index:500;background:var(--paper);padding:16px}
+/* Native chrome is an enhancement. Keep the web header's place in the
+   scroll layout so the first row, safe area and sticky toolbars line up. */
+body.native-agent{--nav-h:56px}
+.native-agent:not(:has(dialog[open])) .ios-navbar{visibility:hidden}
 .ios-navbar{
   padding-top:env(safe-area-inset-top);font-family:var(--ui);
   position:sticky;top:0;z-index:30;background:var(--bg);

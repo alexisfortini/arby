@@ -56,7 +56,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = "2.9.4";
+				MARKETING_VERSION = "2.11.0";
 				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -80,7 +80,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = "2.9.4";
+				MARKETING_VERSION = "2.11.0";
 				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -104,7 +104,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(RB_TESTFLIGHT_BUILD_NUMBER)";
-				MARKETING_VERSION = "2.9.4";
+				MARKETING_VERSION = "2.11.0";
 				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -146,6 +146,24 @@
 			path = "KitchenWebView.swift";
 			sourceTree = "<group>";
 		};
+		CAFE012A72B4ED3C00000002 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "KitchenNavigation.swift";
+			sourceTree = "<group>";
+		};
+		CAFE012A72B4ED3C00000001 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "AgentComposer.swift";
+			sourceTree = "<group>";
+		};
+		CAFE012A72B4ED3C00000000 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "AgentBridge.swift";
+			sourceTree = "<group>";
+		};
 		ACCB012A72B4ED3C0000000C = {
 			isa = PBXFileReference;
 			lastKnownFileType = "sourcecode.swift";
@@ -181,6 +199,18 @@
 		ACCB012A72B4ED3C00000011 = {
 			isa = PBXBuildFile;
 			fileRef = ACCB012A72B4ED3C0000000B;
+		};
+		CAFE012A72B4ED3C00000012 = {
+			isa = PBXBuildFile;
+			fileRef = CAFE012A72B4ED3C00000002;
+		};
+		CAFE012A72B4ED3C00000011 = {
+			isa = PBXBuildFile;
+			fileRef = CAFE012A72B4ED3C00000001;
+		};
+		CAFE012A72B4ED3C00000010 = {
+			isa = PBXBuildFile;
+			fileRef = CAFE012A72B4ED3C00000000;
 		};
 		ACCB012A72B4ED3C00000012 = {
 			isa = PBXBuildFile;
@@ -259,6 +289,9 @@
 				ACCB012A72B4ED3C00000009,
 				ACCB012A72B4ED3C0000000A,
 				ACCB012A72B4ED3C0000000B,
+				CAFE012A72B4ED3C00000002,
+				CAFE012A72B4ED3C00000001,
+				CAFE012A72B4ED3C00000000,
 				ACCB012A72B4ED3C0000000C,
 				ACCB012A72B4ED3C0000000D,
 				ACCB012A72B4ED3C0000000E,
@@ -278,6 +311,9 @@
 				ACCB012A72B4ED3C0000000F,
 				ACCB012A72B4ED3C00000010,
 				ACCB012A72B4ED3C00000011,
+				CAFE012A72B4ED3C00000012,
+				CAFE012A72B4ED3C00000011,
+				CAFE012A72B4ED3C00000010,
 				ACCB012A72B4ED3C00000012,
 				ACCB012A72B4ED3C00000013,
 				ACCB012A72B4ED3C00000014,

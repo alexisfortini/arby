@@ -262,6 +262,9 @@
   <div id="toastContainer" role="status" aria-live="polite"></div>
   {% if session.get('saved_recipe_draft') and current_user.is_authenticated %}<span hidden id="clearRecipeDraft" data-record="{{ session.pop('saved_recipe_draft') }}"></span>{% endif %}
   {% block scripts %}{% endblock %}
+  {% if show_nav and current_user.is_authenticated %}
+  <script src="/static/native-agent.js?v={{ asset_version }}" defer></script>
+  {% endif %}
   {% if refresh_catalog or active_tab == 'models' %}
     <script src="/static/model-catalog.js?v={{ asset_version }}" data-refresh="{{ 1 if refresh_catalog else 0 }}" defer></script>
   {% endif %}

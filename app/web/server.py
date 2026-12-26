@@ -21,7 +21,7 @@ from app.core.shopping_view import meal_item_key
 from app.core.paths import data_home, BETA
 from app.core.recipe_choices import is_pdf_recipe
 
-VERSION = '2.10.5'
+VERSION = '2.11.0'
 # Tag scripts and styles per build so returning beta users get compatible clients.
 ASSET_VERSION = 'v' + VERSION + '-' + (os.getenv('K_REVISION') or f'local-{int(time.time())}')
 

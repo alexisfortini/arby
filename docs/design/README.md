@@ -76,6 +76,14 @@ Keep the cooking mini-player above the phone toolbar, including sessions without
 
 ## iPhone review
 
+### Native Agent · 2.11.0
+
+1. **Navigation.** Keep the wordmark centered. Open the kitchen from the leading menu. New chat and search precede Plan, Recipes, Pantry, Shop and Cook. Test pinned chats, swipe actions, long presses and their visible menu equivalents. Close a kitchen page to return to the same conversation.
+2. **Composer.** Keep the draft above the keyboard, with a continuous 30-point corner radius and 44-point controls. Let the field grow with content. Move long edits into a full-screen editor on request. Keep the active kitchen strip and any recipient confirmation above the composer. Review photo text before insertion and review the draft before sending.
+3. **Conversation.** Keep the transcript and reviewed actions shared with the web beta. Follow the end while reading there, preserve the reader's place when scrolling away, and offer one jump back. Give amounts, steps, repeated dates and unsaved changes enough structure to scan quickly. Announce the latest reply once.
+
+The signed app enables native controls only after the page and the app agree on the session. Test browser and older-build behavior separately. Follow [the release checklist](../../TODO.md) for real-device checks.
+
 Open [a fresh beta chat](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat?new=1) on your iPhone. Use your normal kitchen. No inventory setup is needed.
 
 1. Open a fresh chat in light and dark mode. Keep the gradient in the bottom 35% of the screen, up to 360px. It should drift for about three and a half seconds, settle, then fade away when the first reply arrives. Toggle **Animated background** from the avatar to check the still version.

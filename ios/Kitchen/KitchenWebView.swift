@@ -10,9 +10,9 @@ struct KitchenWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         #if DEBUG
-        config.applicationNameForUserAgent = "RBKitchen/2.1 RBStoreLab/1 RBTimer/1 " + Site.nativeToken
+        config.applicationNameForUserAgent = "RBKitchen/2.1 RBStoreLab/1 RBTimer/1 RBAgent/1 " + Site.nativeToken
         #else
-        config.applicationNameForUserAgent = "RBKitchen/2.1 RBTimer/1 " + Site.nativeToken
+        config.applicationNameForUserAgent = "RBKitchen/2.1 RBTimer/1 RBAgent/1 " + Site.nativeToken
         #endif
         config.userContentController.add(context.coordinator, name: "rbPhone")
         let web = WKWebView(frame: .zero, configuration: config)
@@ -23,7 +23,9 @@ struct KitchenWebView: UIViewRepresentable {
         web.underPageBackgroundColor = UIColor(named: "KitchenBackground")
         web.isOpaque = false
         web.backgroundColor = .clear
+        web.scrollView.keyboardDismissMode = .interactive
         kitchen.web = web
+        kitchen.agent.web = web
         DispatchQueue.main.async { kitchen.load() }
         return web
     }
@@ -51,6 +53,11 @@ struct KitchenWebView: UIViewRepresentable {
                   let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
             if action == "ready" {
                 kitchen.didLoad(scope: body["scope"] as? String ?? "", guest: body["guest"] as? Bool ?? false)
+                return
+            }
+            if action == "agent" {
+                guard kitchen.ready, (body["scope"] as? String) == kitchen.scope else { return }
+                kitchen.agent.receive(body)
                 return
             }
             guard kitchen.panel == nil else { return }
@@ -157,6 +164,11 @@ struct KitchenWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             didFail(error)
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            kitchen.ready = false
+            kitchen.agent.reset()
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

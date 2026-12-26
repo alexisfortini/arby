@@ -63,6 +63,11 @@
   }
   window.showToast = showToast;
   function show(id) {
+    if (id === 'historySheet' && window.RBAgent?.active) {
+      hide();
+      window.RBAgent.sidebar();
+      return;
+    }
     const dialog = document.getElementById(id);
     if (!dialog || dialog.open) return;
     const current = $('dialog[open]');

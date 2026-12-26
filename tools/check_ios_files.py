@@ -42,7 +42,7 @@ pbx = (root / 'RBKitchen.xcodeproj' / 'project.pbxproj').read_text(encoding='utf
 # The approved declaration covers system-provided encryption only. Flag
 # dependency changes for review, including code shared with the extension.
 reviewed_imports = {
-    'Foundation', 'StoreKit', 'SwiftUI', 'UIKit', 'UniformTypeIdentifiers',
+    'Foundation', 'ImageIO', 'PhotosUI', 'StoreKit', 'SwiftUI', 'UIKit', 'UniformTypeIdentifiers',
     'UserNotifications', 'Vision', 'VisionKit', 'WebKit',
 }
 for directory in ('Kitchen', 'Share', 'Shared'):

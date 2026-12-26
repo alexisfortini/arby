@@ -131,7 +131,11 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   await page.evaluate(()=>{
     const fetchOriginal=window.fetch;
     window.previewPosts=0;
-    const longText='Stir slowly until thick. '.repeat(300);
+    const longText='Stir slowly until thick. '.repeat(300) + [
+      '', '**Ingredients**', '• 1 lemon', '• 2 tbsp butter', '', 'Steps:',
+      '1) Melt the butter.', '', '2) Add the juice.', '   - Stir well.',
+      '[Recipes](/library) and <i>lemon</i>'
+    ].join('\n');
     window.fetch=async(path,options)=>{
       if(String(path).endsWith('/messages')) {
         const body=JSON.parse(options.body);
@@ -162,13 +166,21 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   await button('Send message').click();
   await q('.pending-reply.receiving').waitFor();
   assert.equal(await q('.pending-reply').textContent(),'Stir slowly');
+  assert.equal(await q('.pending-reply').getAttribute('aria-hidden'),'true');
+  assert.equal(await q('#chatMessages').getAttribute('aria-live'),'off');
+  assert.equal(await q('.reply-notice').textContent(),'Thinking…');
   assert.equal(await button('Search recipes').count(),0);
   await page.evaluate(()=>window.extendPreview());
   await page.waitForFunction(()=>document.querySelector('.pending-reply').textContent.length>2000 && scrollY>300);
+  assert.equal(await q('.pending-reply .message-body > ul li').count(),2);
+  assert.equal(await q('.pending-reply .message-body > ol > li').count(),2);
+  assert.equal(await q('.pending-reply a,.pending-reply button').count(),0);
+  assert.equal(await q('.jump-latest').isVisible(),false);
   const readingY=await page.evaluate(()=>{
     window.scrollTo({top:175,behavior:'instant'});
     return window.scrollY;
   });
+  await button('Jump to latest message').waitFor();
   await page.evaluate(()=>window.finishPreview());
   await button('Search recipes').waitFor();
   assert.equal(await page.evaluate(()=>window.previewPosts),1);
@@ -178,4 +190,13 @@ require('./flow.cjs')('Resume replies and keep a deliberately fresh chat',async(
   assert.equal(await q('.pending-reply').count(),0);
   assert.equal(await q('.chat-message[data-role=assistant]').count(),1);
   assert.match(await q('#chatMessages').innerText(),/Stir slowly until thick/);
+  assert.match(await q('.reply-notice').textContent(),/^Stir slowly until thick/);
+  assert.deepEqual(await q('.message-body h3').allTextContents(),['Ingredients','Steps:']);
+  assert.equal(await q('.message-body ol > li:nth-child(2) > ul li').textContent(),'Stir well.');
+  assert.equal(await q('.message-body i').count(),0);
+  assert.equal(await q('.message-body a').textContent(),'Recipes');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await button('Jump to latest message').click();
+  await q('.jump-latest').waitFor({state:'hidden'});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight - scrollY - innerHeight <= 8));
 });

@@ -2,6 +2,47 @@ import XCTest
 @testable import RBKitchen
 
 final class KitchenTests: XCTestCase {
+    @MainActor
+    func testNativeDraftIgnoresLateEchoesAndResetsOnNavigation() async {
+        let bridge = AgentBridge()
+        var next = AgentState()
+        next.workspace = true
+        next.thread = "a"
+        bridge.accept(next)
+        bridge.edit("lemon")
+        bridge.edit("lemon and dill")
+        next.text = "lemon"
+        next.revision = 1
+        bridge.accept(next)
+        XCTAssertEqual(bridge.text, "lemon and dill")
+        next.revision = 2
+        next.text = ""
+        next.busy = true
+        bridge.accept(next)
+        bridge.edit("late edit")
+        XCTAssertEqual(bridge.text, "")
+        next.busy = false
+        next.thread = "b"
+        next.text = "new draft"
+        bridge.accept(next)
+        XCTAssertEqual(bridge.text, "new draft")
+        bridge.focused = true
+        bridge.reset()
+        XCTAssertFalse(bridge.focused)
+        XCTAssertFalse(bridge.active)
+        XCTAssertTrue(bridge.text.isEmpty)
+        XCTAssertTrue(bridge.history.isEmpty)
+        XCTAssertTrue(bridge.state.thread.isEmpty)
+    }
+
+    @MainActor
+    func testMalformedBridgeCannotReplaceWebControls() async {
+        let bridge = AgentBridge()
+        bridge.receive(["kind": "state", "page": UUID().uuidString, "state": ["text": "incomplete"]])
+        XCTAssertFalse(bridge.active)
+        XCTAssertTrue(bridge.text.isEmpty)
+    }
+
     func testDeviceChecklistTracksOnlyChangesAndCanReplay() throws {
         let item = GrocerySnapshot.Row(id: "a", name: "3 limes", version: "revision", checked: false)
         let snapshot = GrocerySnapshot(scope: "test", period: "14", items: [item], editable: true)

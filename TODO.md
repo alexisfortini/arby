@@ -14,6 +14,15 @@
 | Details to borrow from other concepts | Zest’s quieter controls on the other tabs. Keep one type family throughout. |
 | Decision date and reviewer | 2026-12-22 · Product owner |
 
+## 2.11.0 · Native Agent and conversations
+
+- [x] Phase 1. Add a SwiftUI header, kitchen sheet, searchable and pinned history, swipe and long-press actions, and a visible menu alternative. Keep the existing Ember artwork, quotes and five kitchen destinations.
+- [x] Phase 2. Add a native multiline composer, expanded editor, model and effort sheet, reviewed photo text, recipe scan and Send, Stop and Voice controls. Sync draft changes with the same web conversation and keep older builds functional.
+- [x] Phase 3. Format replies while they arrive, preserve reading position and add Jump to latest. Separate unsaved proposals from saved changes and condense repeated dates while retaining individual edits.
+- [x] Check native control handoff, fresh chats, interruption recovery and older phone compatibility using disposable WebKit accounts. Run both deployment entry points against offline success and failure fixtures.
+- [ ] Physical iPhone check. Try a long recipe with large text and the keyboard open. Insert or discard photo text. Switch kitchen tools and return to a draft. Pin and rename a chat, interrupt a reply, then try voice. Confirm a single header and composer, the correct keyboard clearance and no missing kitchen activity.
+- [ ] Rehearse crab cakes. Save the original for two, plan four servings tonight, then confirm that Cook shows the scaled amounts and the original remains unchanged.
+
 ## 2.10.5 · Chef quotes and produce illustrations
 
 - [x] Give all nine existing produce drawings one orange ink and canvas-colored cutouts. The dark Agent welcome uses pure black.

@@ -135,7 +135,7 @@ def check_links(topics):
     for item in home.select('img[src],a[href]'):
         link = item.get('src') or item['href']
         if not urlsplit(link).scheme:
-            verify((ROOT/link).is_file(), 'Missing README destination · '+link)
+            verify((ROOT/unquote(urlsplit(link).path)).is_file(), 'Missing README destination · '+link)
         if item.name == 'img':
             verify(item.get('alt'), 'Add README alternative text · '+link)
     sections = {re.sub(r' +', '-', name.lower()) for name in

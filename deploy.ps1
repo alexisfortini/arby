@@ -2,7 +2,7 @@
 param(
     [string]$Project = 'gen-lang-client-0397594216',
     [string]$Region = 'us-central1',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.10.5',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.11.0',
     [switch]$StageOnly,
     [switch]$IsolatedBeta,
     [switch]$MigrationWindow
@@ -10,6 +10,12 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if ($IsolatedBeta -and $MigrationWindow) { throw 'The isolated preview cannot run migrations.' }
+$arbyPython = if (Test-Path -LiteralPath '.venv/Scripts/python.exe') { '.venv/Scripts/python.exe' }
+              elseif (Test-Path -LiteralPath '.venv/bin/python') { '.venv/bin/python' }
+              elseif ($IsWindows -or $env:OS -eq 'Windows_NT') { 'python' }
+              else { 'python3' }
+& $arbyPython tools/check_deploy.py version $Version
+if ($LASTEXITCODE -ne 0) { throw 'Arby version preflight failed.' }
 $arbyService = 'arby'
 $arbyBucket = "arby-state-$Project"
 $arbyImage = "$Region-docker.pkg.dev/$Project/arby/arby-app:v$Version"
@@ -32,14 +38,9 @@ function Get-ArbyTrafficSplit($Deployment) {
 }
 
 # Fail closed if the allowlist would upload anything outside the runtime tree.
-$upload = @(Invoke-ArbyCloud -Arguments @('meta','list-files-for-upload','.') | ForEach-Object { $_.Replace('\','/') -replace '^\./','' })
-if ($upload | Where-Object {$_ -notmatch '^(\.dockerignore|Dockerfile|requirements\.txt|app/(core|web)/.+\.(py|html|css|js|mjs|webp|svg|json|woff2|txt|png)|app/web/static/vendor/print/eng\.traineddata\.gz)$' -or $_ -match '(^|/)(state|\.env|\.git|\.venv|docs|tests|__pycache__)(/|$)'}) {
-    throw 'Unexpected upload contents. Recheck .gcloudignore.'
-}
-foreach ($required in @('app/web/static/rb-mark.svg','app/web/static/model-catalog.js','app/core/model_catalog.py','app/core/recipe_choices.py','app/core/quick_suggestions.py','app/web/static/organize.js','app/core/allowance.py','app/web/membership.py','app/web/static/calendar.js','app/web/static/planning-defaults.js','app/web/static/web-update.js','app/web/static/row-actions.js','app/web/static/row-actions.css','app/web/static/live-voice.js','app/web/static/cook-voice.js','app/web/static/cook.css','app/web/cookbook_import.py','app/core/plan_commands.py','app/web/static/timer.js','app/core/plan_capture.py','app/web/static/vendor/print/worker.min.js','app/web/static/vendor/print/core.wasm.js','app/web/static/vendor/print/eng.traineddata.gz','app/web/static/vendor/print/reader.mjs','Dockerfile','requirements.txt','app/web/server.py','app/web/static/vendor/icons.js','app/web/static/vendor/pdf.worker.mjs','app/core/paths.py','app/web/templates/chat.html',
-    'app/web/chef_quotes.py','app/web/templates/chef_produce.html','app/web/templates/produce/fruit.html','app/web/templates/produce/vegetables.html')) {
-    if ($upload -notcontains $required) { throw "Upload is missing $required" }
-}
+$upload = @(Invoke-ArbyCloud -Arguments @('meta','list-files-for-upload','.'))
+$upload | & $arbyPython tools/check_deploy.py upload
+if ($LASTEXITCODE -ne 0) { throw 'Arby upload preflight failed.' }
 
 Invoke-ArbyCloud -Arguments @('secrets','describe','arby-flask-secret',"--project=$Project",'--format=value(name)','--quiet')
 $prior = Read-ArbyDeployment

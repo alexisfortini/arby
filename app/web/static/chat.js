@@ -12,7 +12,7 @@
   const status = (text = '', error = false) => { $('chatStatus').textContent = text; $('chatStatus').dataset.error = String(error); };
   const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = text; return n; };
   // Parse one token at a time. Never re-interpret link URLs, labels, or code as HTML.
-  function inline(text) {
+  function inline(text, preview) {
     const tokens=/\[([^\]\n]{1,500})\]\((https?:\/\/[^\s)]+|\/(?![\\/])[^\s)]*)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/gi;
     const fragment=document.createDocumentFragment();
     let offset=0;
@@ -25,6 +25,11 @@
         try {target=new URL(href,location.origin);} catch {}
         if(!target || !['https:','http:'].includes(target.protocol) || target.username || target.password) {
           fragment.append(raw);
+          continue;
+        }
+        // The preview is provisional. Links become interactive on receipt.
+        if (preview) {
+          fragment.append(el('span', 'preview-link', label));
           continue;
         }
         const link=el('a',null,label);
@@ -41,27 +46,71 @@
     fragment.append(text.slice(offset));
     return fragment;
   }
-  function markdown(text) {
+  function markdown(text, preview=false) {
     const container = el('div', 'message-body');
-    let code = null, list = null, table = null;
-    const lines = String(text).split('\n');
+    const add = (parent, tag, value) => {
+      const node = el(tag);
+      node.append(inline(value, preview));
+      parent.append(node);
+      return node;
+    };
+    let code = null, table = null;
+    const lists = [];
+    const itemPattern = /^(\s*)(?:[-*+•]|(\d{1,4})[.)])\s+(.+)/;
+    const lines = String(text).split(/\r?\n/);
     lines.forEach((line, index) => {
-      if (line.startsWith('```')) { if (code) code = null; else { code = el('pre'); container.append(code); } list = null; return; }
-      if (code) { code.textContent += line + '\n'; return; }
+      if (line.startsWith('```')) {
+        code = code ? null : el('pre');
+        if (code) container.append(code);
+        lists.length = 0;
+        table = null;
+        return;
+      }
+      if (code) { code.append(line + '\n'); return; }
       if (line.includes('|') && (table || /^\s*\|?\s*:?-{3}/.test(lines[index + 1] || ''))) {
         if (/^\s*\|?\s*:?-{3}/.test(line)) return;
+        lists.length = 0;
         const header = !table;
         if (!table) { const scroll = el('div', 'message-table'); table = el('table'); scroll.append(table); container.append(scroll); }
-        const row = el('tr'); line.replace(/^\s*\||\|\s*$/g, '').split('|').forEach(value => { const cell = el(header ? 'th' : 'td'); cell.append(inline(value.trim())); row.append(cell); }); table.append(row); return;
+        const row = el('tr');
+        for (const value of line.replace(/^\s*\||\|\s*$/g, '').split('|')) {
+          const cell = add(row, header ? 'th' : 'td', value.trim());
+          if (header) cell.scope = 'col';
+        }
+        table.append(row);
+        return;
       }
       table = null;
-      const heading = line.match(/^(#{1,4})\s+(.+)/), item = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.+)/);
-      if (item) { const tag = item[1] ? 'OL' : 'UL'; if (!list || list.tagName !== tag) { list = el(tag.toLowerCase()); container.append(list); } const li = el('li'); li.append(inline(item[2])); list.append(li); return; }
-      list = null;
       if (!line.trim()) return;
-      const node = el(heading ? `h${Math.min(4, heading[1].length + 1)}` : line.startsWith('> ') ? 'blockquote' : 'p');
-      node.append(inline(heading ? heading[2] : line.replace(/^> /, '')));
-      container.append(node);
+      const item = line.match(itemPattern);
+      if (item) {
+        // Keep ingredients under the right option and steps numbered even
+        // when the model leaves blank lines between them.
+        const indent = Math.min(item[1].length, 8), tag = item[2] ? 'ol' : 'ul';
+        while (lists.length && lists.at(-1).indent > indent) lists.pop();
+        if (lists.at(-1)?.indent === indent && lists.at(-1).node.localName !== tag) lists.pop();
+        if (lists.at(-1)?.indent !== indent) {
+          const node = el(tag);
+          if (item[2]) node.start = Number(item[2]);
+          (lists.at(-1)?.node.lastElementChild || container).append(node);
+          lists.push({indent, node});
+        }
+        add(lists.at(-1).node, 'li', item[3]);
+        return;
+      }
+      lists.length = 0;
+      const heading = line.match(/^(#{1,4})\s+(.+)/);
+      if (heading) add(container, 'h' + Math.min(4, heading[1].length + 1), heading[2]);
+      else if (line.startsWith('> ')) add(container, 'blockquote', line.slice(2));
+      else if (/^\*\*[^*]{1,80}\*\*:?$/.test(line) ||
+               (line.endsWith(':') && line.length <= 48 && itemPattern.test(lines[index+1] || ''))) {
+        add(container, 'h3', line);
+      } else {
+        // Some models return several bold dish names and their descriptions
+        // in one paragraph. Respect the names without splitting quantities.
+        const options = line.replace(/([.!?])\s+(?=\*\*[^*]{1,70}\*\*\s+[—–]\s)/g, '$1\n');
+        for (const option of options.split('\n')) add(container, 'p', option);
+      }
     });
     return container;
   }
@@ -330,7 +379,12 @@
   const desktopHint=matchMedia('(pointer:fine) and (min-width:800px)');
   const dictation=document.querySelector('#quickMenu [data-dictate="chatInput"]');
   const voiceShortcut=document.querySelector('#quickMenu [data-voice-chat]');
+  function focusDraft() {
+    if (window.RBAgent?.active) window.RBAgent.focus();
+    else input.focus();
+  }
   function primaryAction(){
+    document.dispatchEvent(new Event('rb-composer-change'));
     const hasText=!!input.value.trim();
     $('sendChat').hidden=busy || !hasText;
     $('voiceChat').hidden=busy || hasText || !window.ArbyVoice;
@@ -378,7 +432,7 @@
     if (!canUseSuggestedQuestion()) return false;
     input.value = input.dataset.suggestion;
     draft();
-    input.focus();
+    focusDraft();
     input.setSelectionRange(input.value.length, input.value.length);
     return true;
   }
@@ -390,7 +444,7 @@
     else store.remove(draftKey()+':ingredients');
     size();
   }
-  $('cancelIngredients').onclick=()=>{useIngredients(false);input.focus();};
+  $('cancelIngredients').onclick=()=>{useIngredients(false);focusDraft();};
   function draft(){
     if (!input.value) store.remove(draftKey());
     else store.set(draftKey(), input.value);
@@ -522,6 +576,7 @@
   function savedChoices(rows) {
     if (!Array.isArray(rows) || !rows.length) return null;
     const list = el('ul', 'saved-options-list');
+    list.setAttribute('role', 'list');
     for (const recipe of rows.slice(0, 6)) {
       if (!recipe || typeof recipe.name !== 'string' || !recipe.name.trim()) continue;
       const recipeURL = localURL(recipe.recipe_url, /^\/(?:library\/view\/[^/]+|inspiration\/[\w-]+)$/);
@@ -535,7 +590,9 @@
       const cook = Number(recipe.cook_minutes), prep = Number(recipe.prep_minutes), servings = Number(recipe.servings);
       const time = (Number.isFinite(cook) && cook > 0 ? cook : 0) + (Number.isFinite(prep) && prep > 0 ? prep : 0);
       const facts = [
-        recipe.source_label === 'From your PDF library' ? 'PDF' : '',
+        recipe.source_label === 'From your PDF library' ? 'PDF' :
+          recipe.source_label === 'From your saved links' ? 'Saved link' :
+          recipe.source_label === 'Starter recipe' ? 'Starter recipe' : '',
         time ? number.format(time) + ' min' : '',
         Number.isFinite(servings) && servings > 0 ? 'Serves ' + number.format(servings) : '',
         typeof recipe.match_note === 'string' ? recipe.match_note : ''
@@ -549,7 +606,7 @@
         action.href = cookURL.href;
         action.setAttribute('aria-label', 'Cook ' + recipe.name);
         card.append(action);
-      }
+      } else open.insertAdjacentHTML('beforeend', icon('chevron-right'));
       list.append(card);
     }
     if (!list.childElementCount) return null;
@@ -628,8 +685,30 @@
     const chosen=edit.raw!=null?JSON.parse(edit.raw):edit.actions.filter((_,i)=>!edit.skipped.includes(i));
     return {id:latest.id,actions:chosen};
   }
+  function repeatOverview(actions) {
+    if (actions.length < 4) return null;
+    const meal = recipeFor(actions[0]);
+    if (!meal?.name) return null;
+    const key = JSON.stringify(meal);
+    // A shared name is not enough. Keep differences in servings, timing,
+    // ingredients or instructions visible before anyone approves the batch.
+    if (!actions.every(({tool,payload}) => tool==='add_meal' && !payload.log && payload.date &&
+        JSON.stringify(payload.meal_data)===key)) return null;
+    const dates = actions.map(a=>a.payload.date).sort();
+    if (new Set(dates).size !== dates.length) return null;
+    const overview = details('');
+    overview.className='repeat-overview';
+    const summary = overview.querySelector('summary');
+    const label = el('div');
+    label.append(el('h3','',meal.name),
+      el('p','proposal-muted',dates.length+' dates · '+shortDay(dates[0])+' – '+shortDay(dates.at(-1),meal.time)));
+    summary.prepend(label);
+    return overview;
+  }
   function proposalView(proposal){
     const box = el('section','proposal');
+    const pending = proposal.status === 'pending';
+    box.setAttribute('aria-label', pending ? 'Review draft' : 'Kitchen changes');
     if (proposal.status === 'superseded') {
       const history = details('Earlier draft');
       const summary = proposal.actions.map(action=>recipeFor(action)?.name || action.summary);
@@ -645,7 +724,6 @@
       box.append(history);
       return box;
     }
-    const pending = proposal.status === 'pending';
     if(!pending)forgetEdit(proposal);
     const prior=pending?readEdit(proposal):null;
     const actions = prior?.actions || JSON.parse(JSON.stringify(proposal.actions));
@@ -656,6 +734,7 @@
     const pairedName = recipeIndex>=0 && dinnerIndex>=0 && actions.length===2 &&
       recipeFor(actions[recipeIndex])?.name===recipeFor(actions[dinnerIndex])?.name ?
       recipeFor(actions[recipeIndex])?.name : '';
+    if (pending) box.append(el('p','draft-state','Unsaved draft'));
     if (pending && pairedName) box.append(el('h3','proposal-dish',pairedName));
     const edited = el('div','actions spread edited-draft');
     const note=el('small','','Your edits are in this tab.');
@@ -825,7 +904,6 @@
           });
           field(form,'Steps',recipe,'instructions','lines');
           field(form,'Notes',recipe,'notes','area');
-          if (proposal.checks?.[idx]) form.append(el('p','recipe-check',proposal.checks[idx]));
           if (changes) {
             const diff=details('Review changes');
             diff.open=false;
@@ -860,9 +938,9 @@
         } else {
           for(const [tag,key] of [['ul','ingredients'],['ol','instructions']]){
             if(!recipe[key]?.length) continue;
-            const list=el(tag,'ingredient-list');
+            const list=el(tag, tag==='ul' ? 'ingredient-list' : 'step-list');
             for (const item of recipe[key]) list.append(el('li','',item));
-            form.append(list);
+            form.append(el('h4','',tag==='ul' ? 'Ingredients' : 'Steps'),list);
           }
           if (recipe.notes) form.append(el('p','',recipe.notes));
         }
@@ -918,19 +996,36 @@
       row.addEventListener('input',()=>{meta();sync();});
       body.append(row);
     });
+    const overview = pending && !prior && !Object.values(proposal.checks || {}).some(Boolean) && repeatOverview(actions);
+    function showDates() {
+      if (!overview) return;
+      overview.open=true;
+      overview.querySelector('summary').hidden=true;
+    }
     if(!pending){
       const saved=details('Details');
       saved.append(body);box.append(saved);
+    } else if (overview) {
+      overview.append(body);
+      box.append(overview);
+      body.addEventListener('input',showDates,{once:true});
     }else box.append(body);
     function menu(options) {
       const more = details('');
       more.className='proposal-more';
+      more.name='proposal-actions';
       const trigger=more.querySelector('summary');
       trigger.innerHTML=icon('ellipsis');
       trigger.setAttribute('aria-label','More actions');
       const entries=el('div','proposal-more-list');
       entries.append(...options);
       more.append(entries);
+      more.addEventListener('keydown',event=>{
+        if (event.key !== 'Escape' || !more.open) return;
+        event.preventDefault();
+        more.open=false;
+        trigger.focus({preventScroll:true});
+      });
       return more;
     }
     if (pending) {
@@ -976,10 +1071,13 @@
       }
       const edit=button(actions.length>1?'Edit choices':'Details',e=>{
         e.currentTarget.closest('details.proposal-more')?.removeAttribute('open');
+        showDates();
         box.classList.add('selecting');
         const panels=body.querySelectorAll('details');
-        if (panels.length && actions.length===1) panels[0].open=true;
-        else body.querySelector('input,summary')?.focus({preventScroll:true});
+        if (panels.length && actions.length===1) {
+          panels[0].open=true;
+          panels[0].querySelector('summary')?.focus();
+        } else body.querySelector('input,summary')?.focus();
       },'text-action');
       const dismiss=button('Dismiss draft',e=>review('dismiss',e.currentTarget),'text-action');
       tools.append(apply,cookShortcut || edit,menu([...(cookShortcut?[edit]:[]),...extraActions,dismiss]));
@@ -1016,6 +1114,10 @@
     advanced.hidden=!advancedToggle.checked && advanced.dataset.custom!=='true';
     return box;
   }
+  document.addEventListener('click', event => {
+    const menu = messages.querySelector('.proposal-more[open]');
+    if (menu && !menu.contains(event.target)) menu.open=false;
+  });
   function recordActivity(proposal) {
     const action=proposal.actions.find(a=>a.payload.saved_key) || proposal.actions[0];
     const payload=action.payload;
@@ -1032,9 +1134,32 @@
     RB.activity?.record(kind,food?.name || action.summary,detail[kind],targetLink(action).href);
     RB.activity?.refresh();
   }
-  function nearChatEnd() {
-    return document.documentElement.scrollHeight - window.scrollY - innerHeight <= 8;
+  // The transcript is replaced after a turn or a card edit. Announce only
+  // new answers, never a token, the entire history, or a second live voice.
+  const replyNotice=el('div','sr-only reply-notice');
+  replyNotice.setAttribute('role','status');
+  replyNotice.setAttribute('aria-atomic','true');
+  messages.after(replyNotice);
+  const distanceFromEnd = () => document.documentElement.scrollHeight - window.scrollY - innerHeight;
+  const nearChatEnd = () => distanceFromEnd() <= 8;
+  const latestButton = button('', () => {
+    const still = document.documentElement.hasAttribute('data-still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({top:document.documentElement.scrollHeight,behavior:still?'instant':'smooth'});
+  }, 'jump-latest');
+  latestButton.hidden=true;
+  latestButton.innerHTML=icon('arrow-down');
+  latestButton.setAttribute('aria-label','Jump to latest message');
+  latestButton.setAttribute('aria-controls',messages.id);
+  root.querySelector('.composer-dock').append(latestButton);
+  function updateJump() {
+    const hideButton = $('chatLive').hidden || distanceFromEnd() < 100;
+    if (latestButton.hidden !== hideButton) latestButton.hidden=hideButton;
   }
+  const transcriptSize = new ResizeObserver(updateJump);
+  transcriptSize.observe(messages);
+  transcriptSize.observe(latestButton.parentElement);
+  window.addEventListener('scroll',updateJump,{passive:true});
+  window.addEventListener('resize',updateJump);
   function render(queued='', position='reply'){
     const readingY = window.scrollY;
     const items=conversation?.messages || [];
@@ -1044,12 +1169,13 @@
     document.body.classList.toggle('chatting',active);
     document.body.classList.toggle('first-turn-pending',Boolean(queued) && items.length===0);
     if (queued) $('toastContainer').querySelector('.rb-toast:not(:has(a,button))')?.remove();
+    replyNotice.textContent = '';
     const fragment = document.createDocumentFragment();
     for (const msg of [...items,...(queued?[{role:'user',content:queued}]:[])]) {
       const article = el('article','chat-message');
       article.dataset.role=msg.role;
+      article.setAttribute('aria-label', msg.role==='assistant' ? 'Assistant response' : 'Your message');
       if (msg.role==='assistant') {
-        article.setAttribute('aria-label', 'Assistant response');
         if (msg.proposal?.status!=='superseded') article.append(markdown(msg.content));
         const options = savedChoices(msg.choices);
         if (options) article.append(options);
@@ -1077,11 +1203,9 @@
     }
     if (queued) {
       const pending = el('div','pending-reply');
-      pending.setAttribute('role','status');
-      const label=el('span','sr-only','Thinking…');
-      const dots=[el('i'),el('i'),el('i')];
-      dots.forEach(dot=>dot.setAttribute('aria-hidden','true'));
-      pending.append(...dots,label);
+      pending.setAttribute('aria-hidden','true');
+      pending.append(el('i'),el('i'),el('i'));
+      if (!root.classList.contains('voicing')) replyNotice.textContent='Thinking…';
       fragment.append(pending);
     }
     messages.replaceChildren(fragment);
@@ -1260,14 +1384,14 @@
         useIngredients(false);
         input.value = combined;
         draft();
-        input.focus();
+        focusDraft();
         input.setSelectionRange(text.length,text.length);
         return;
       }
       const ingredients=prompt.hasAttribute('data-ingredients');
       if(ingredients && (root.dataset.pantry!=='1' || !sourceOptions().pantry || input.value.trim())) {
         useIngredients(true);
-        input.focus();
+        focusDraft();
         return;
       }
       if(input.value.trim()){
@@ -1276,7 +1400,7 @@
         useIngredients(false);
         const combined=prompt.dataset.prompt+'\n'+input.value;
         if(combined.length<=input.maxLength) { input.value=combined;draft(); }
-        input.focus();
+        focusDraft();
         return;
       }
       useIngredients(false);
@@ -1346,7 +1470,7 @@
       if (!node.isConnected || signal.aborted || !content) return;
       const pinned=nearChatEnd();
       node.classList.add('receiving');
-      node.textContent=content;
+      node.replaceChildren(markdown(content, true));
       if (pinned) window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
     };
     async function read(){
@@ -1404,6 +1528,13 @@
       ? result.credits_left + ' beta credits left this month. Built-in is free.' : '');
     render('',position);
     if (position==='reply') messages.lastElementChild?.classList.add('arrived');
+    if (!turn.live) {
+      const latest = messages.lastElementChild;
+      const answer = latest?.querySelector('.message-body')?.innerText.trim() || '';
+      const summary = answer.length > 240 ? answer.slice(0,240).replace(/\s+\S*$/, '') + '…' : answer;
+      const action = latest?.querySelector('.proposal-actions .primary');
+      replyNotice.textContent = [summary || 'Response ready.', action && 'Draft ready to review.'].filter(Boolean).join(' ');
+    }
     return conversation.messages.at(-1);
   }
   async function resumeTurn(turn, hasHandoff=false) {
@@ -1522,14 +1653,14 @@
     review.hidden = $('insertPhotoText').hidden = false;
     review.open = true;
   });
-  $('removePhoto').onclick = () => { removePhoto(); input.focus(); };
+  $('removePhoto').onclick = () => { removePhoto(); focusDraft(); };
   $('insertPhotoText').onclick = () => {
     const text = [input.value,scanText.textContent].filter(Boolean).join('\n');
     if (text.length > input.maxLength) {status('Shorten the draft before inserting this text.',true);return;}
     input.value = text;
     removePhoto();
     draft();
-    input.focus();
+    focusDraft();
   };
   addEventListener('pagehide',removePhoto);
   $('chatComposer').onsubmit=event=>{
@@ -1603,12 +1734,12 @@
     background?.replaceWith(background.cloneNode());
     window.scrollTo({top:0,behavior:'instant'});
   }
-  $('#historySheet .history-new')?.addEventListener('click', event=>{
+  document.querySelector('#historySheet .history-new')?.addEventListener('click', event=>{
     if (busy || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
     hide();
     startFreshChat();
-    if (!event.detail) $('#askHistory').focus({preventScroll:true});
+    if (!event.detail && !window.RBAgent?.active) $('askHistory').focus({preventScroll:true});
   });
   $('freshThread').onclick=()=>{
     const target=model.value;
@@ -1624,7 +1755,7 @@
       useIngredients(asIngredients);
       draft();
     }
-    input.focus();
+    focusDraft();
   };
   window.addEventListener('popstate',()=>{
     if(new URLSearchParams(location.search).get('id')!==(conversation?.id || null)) location.reload();
@@ -1730,7 +1861,7 @@
           if (combined.length>input.maxLength) status('Your current draft is too long to add this suggestion.',true);
         }
         draft();
-        input.focus();
+        focusDraft();
       } else size();
     }
     if (restoreNow) restoreDraft(initialDraft);
