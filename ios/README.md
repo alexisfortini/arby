@@ -1,6 +1,6 @@
 # Arby for iPhone
 
-**[2.11.0 (4) is in testing for Arby Internal](https://github.com/alexisfortini/arby/actions/runs/51909491274).** Open TestFlight → Arby Beta → Update for native navigation and the composer. Build 2.9.4 (3) can continue to load the same web beta. [TestFlight builds](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [Live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
+**[2.12.0 (5) is in testing for Arby Internal](https://github.com/alexisfortini/arby/actions/runs/51988786092).** Open TestFlight → Arby Beta → Update for the left drawer, kitchen-wide Search and matching native appearance. Build 4 can load the same web beta but retains its older native controls. [TestFlight builds](https://appstoreconnect.apple.com/apps/6850923112/testflight/ios) · [Live web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) · [iPhone walkthrough](../docs/design/README.md#iphone-review)
 
 ## Which update do I need?
 
@@ -12,6 +12,8 @@
 The web and iPhone versions are independent. TestFlight shows **Open** until a newer native build becomes available. Build 3 and later show both versions under About Arby.
 
 On Windows, use [iPhone builds](https://github.com/alexisfortini/arby/actions/workflows/ios.yml) for an unsigned archive and Simulator tests. It runs on changes to native code and release tooling on main, on pull requests and on demand. It has no signing credentials. Both workflows use [GitHub’s Xcode 27 image](https://github.com/actions/runner-images/issues/15397). The archive and exported IPA must use the iOS 27 SDK or newer for both targets. The minimum supported device version remains iOS 17.
+
+If GitHub reports that no hosted runner acquired the upload job, check that no signing or upload step ran before retrying on the same commit. If Apple already received the build, retry only the distribution job when needed. Never upload a duplicate build number.
 
 When the Xcode 27 release image is busy, [iPhone simulator compatibility](https://github.com/alexisfortini/arby/actions/workflows/ios-simulator.yml) can compile Debug and run the same tests on an Intel Mac without signing. The archive and upload keep their SDK 27 checks.
 

@@ -34,7 +34,7 @@ Use a single header with history at the left, the wordmark centered and the acco
 
 Search groups matches across chats, recipes, plans, pantry, shopping, cooking, history, ideas and settings. Use Command-K or Control-K on desktop. Select a match to jump to the relevant entry, with a brief highlight for rows and messages. Search stays within the signed-in kitchen and uses no AI credits.
 
-Replace the suggestion pills with two or three left-aligned text rows and small icons. A shared ingredient, a favorite or the time of day can suggest a useful starting point. For example, offer a familiar smoothie in the morning, help use fresh basil at dinner, or finish the shopping list on a planning day. Only mention kitchen details the person has chosen to share. Cache suggestions during ordinary conversations and offer local ideas for a first visit. Rotate on New chat. Tapping a suggestion prepares an editable message and preserves existing text.
+Replace the suggestion pills with two or three left-aligned text rows and small icons. A shared ingredient, a favorite or the time of day can suggest a useful starting point. For example, offer a familiar smoothie in the morning, help use fresh basil at dinner, or finish the shopping list on a planning day. Only mention kitchen details the person has chosen to share. Cache suggestions during ordinary conversations and offer local ideas for a first visit. Rotate on New. Tapping a suggestion prepares an editable message and preserves existing text.
 
 ### Conversation
 
@@ -55,7 +55,7 @@ Keep the cooking mini-player above the phone toolbar, including sessions without
 | Area | Design direction |
 | --- | --- |
 | Navigation | Agent is the parent. Show **Plan · Recipes · Pantry · Shop · Cook** as equal tools. Float the tabs at the bottom on iPhone and keep them at the top on desktop. Preserve each destination’s scroll position, filters and draft. |
-| Sidebar | A button or swipe opens full-height search, New chat, recent and pinned conversations, Pantry, cooking history, shared kitchens and Settings. Group account and preference controls into familiar settings lists. |
+| Sidebar | A button or swipe opens the full-height left drawer with New, Search, the five kitchen tools, pinned and recent conversations and account controls. Group account and preference controls into familiar settings lists. |
 | Recipes | Personal cookbook with favorites, collections, recent imports and recent meals. Search by ingredient, cuisine, time or plain language. Use verified photos, original sources and legible titles when a photo is missing. |
 | Plan | Use Agent for AI planning. Old planning bookmarks prepare an editable message there. Use Plan directly for manual additions, edits and repeats. Swipe between dates or use visible controls. A timeline accepts any quantity of meals, drinks and snacks, including simultaneous entries and items without a time. |
 | Shop and Pantry | Fast list entry, grouped groceries and immediate checkmarks with Undo. Offer pantry quantities and an easy “on hand” option. Let the cook skip inventory entirely. |
@@ -78,9 +78,9 @@ Keep the cooking mini-player above the phone toolbar, including sessions without
 
 ## iPhone review
 
-### Native Agent · 2.11.0
+### Native Agent · 2.12.0
 
-1. **Navigation.** Keep the wordmark centered. Open the kitchen from the leading menu. New chat and search precede Plan, Recipes, Pantry, Shop and Cook. Test pinned chats, swipe actions, long presses and their visible menu equivalents. Close a kitchen page to return to the same conversation.
+1. **Navigation.** Keep the wordmark centered. Open the kitchen from the leading menu. New and Search precede Plan, Recipes, Pantry, Shop and Cook. Open Search and find a chat by message, a recipe by ingredient and a grocery item hidden by filters. Confirm the right item opens and is briefly highlighted where applicable. Test pinned chats, swipe actions, long presses and their visible menu equivalents. Close a kitchen page to return to the same conversation.
 2. **Composer.** Keep the draft above the keyboard, with a continuous 30-point corner radius and 44-point controls. Let the field grow with content. Move long edits into a full-screen editor on request. Keep the active kitchen strip and any recipient confirmation above the composer. Review photo text before insertion and review the draft before sending.
 3. **Conversation.** Keep the transcript and reviewed actions shared with the web beta. Follow the end while reading there, preserve the reader's place when scrolling away, and offer one jump back. Give amounts, steps, repeated dates and unsaved changes enough structure to scan quickly. Announce the latest reply once.
 
@@ -88,8 +88,8 @@ The signed app enables native controls only after the page and the app agree on 
 
 Open [a fresh beta chat](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat?new=1) on your iPhone. Use your normal kitchen. No inventory setup is needed.
 
-1. Open a fresh chat in light and dark mode. Keep the gradient in the bottom 35% of the screen, up to 360px. It should drift for about three and a half seconds, settle, then fade away when the first reply arrives. Toggle **Animated background** from the avatar to check the still version.
-2. Tap a suggestion, edit it, then try a long paste. Check that the composer stays above the keyboard, expands only on request and returns to normal when the keyboard closes.
+1. Open a fresh chat in light and dark mode. Keep the gradient in the bottom 42% of the screen, up to 410px. Tap **New** twice, including on an empty chat. Each time it should drift for 3.6 seconds, settle, then fade away when the first reply arrives. Toggle **Animated background** from the avatar to check the still version.
+2. Tap a suggestion, edit it, then try a long paste. Set dark appearance inside Arby while iOS is light, then reverse them. Check that the header and keyboard margins match the canvas. Confirm the drawer enters from the left and the text stays legible throughout. Check that the composer stays above the keyboard, expands only on request and returns to normal when the keyboard closes.
 3. Switch to Plan or Shop, type without submitting and return. Check that the text and selected day survive. Switch back to Agent.
 4. Send a question, open the top-left menu, pin the chat, search for it and start a new chat. Reopen Home. Confirm you can still find the pinned chat without it opening automatically.
 5. Switch through all five destinations. Close with × and verify the current chat, unsent draft, illustration and position. Check new titles and manual renames in History.

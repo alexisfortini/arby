@@ -20,7 +20,9 @@
 - [x] Match the iPhone window, header, keyboard margins and drawer to the selected appearance. Keep the chef credit and illustration visible while typing when space permits.
 - [x] Start the 3.6-second Ember animation when Home is ready. Replay on New, even on an empty Home, and on foreground return. Honor both motion controls.
 - [x] Search the current kitchen and the member’s conversations without a model call. Rank and group matches, support accent-insensitive terms and open the relevant item.
-- [ ] Verify the isolated web beta, native build 5 and internal TestFlight availability.
+- [x] Verify the [isolated web beta](https://rb2-preview---arby-7om57xrfla-uc.a.run.app/chat) on revision arby-00083-ret. WebKit confirmed version, password sign-in, native draft sync, New animation restart and Search with a disposable account. Public traffic stayed unchanged.
+- [x] Run the [unsigned compatibility simulator suite](https://github.com/alexisfortini/arby/actions/runs/51983423708). All 13 tests passed on the release commit.
+- [x] Verify the [signed 2.12.0 (5) upload and Arby Internal assignment](https://github.com/alexisfortini/arby/actions/runs/51988786092). The app and Share extension both use iOS SDK 27.1. Apple confirmed internal testing. No SDK exception was needed.
 - [ ] On iPhone, test dark Arby on a light phone and the reverse. Open and close both keyboards, press New twice and search a recipe ingredient, a chat message and a shopping item. Confirm the drawer slides in from the left.
 
 ## 2.11.0 · Native Agent and conversations
